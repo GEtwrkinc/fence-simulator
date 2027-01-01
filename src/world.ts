@@ -15,15 +15,32 @@ export const PILES: Record<Mat, THREE.Vector3> = {
   posts: new THREE.Vector3(-105, 0, -28), rails: new THREE.Vector3(-105, 0, -35), boards: new THREE.Vector3(-105, 0, -42),
   bags: new THREE.Vector3(-105, 0, -49), gate: new THREE.Vector3(-105, 0, -56),
 };
-export const LINE = { x: 177, z: -14 }; // front stake; the fence runs straight back from here
-export const alongZ = (ft: number) => LINE.z - ft * FT;
-export const SITE = new THREE.Vector3(LINE.x, 0, -24);
+export const SITE = new THREE.Vector3(177, 0, -24);
 export const CUSTOMER = new THREE.Vector3(181, 0, -11.5);
-export const SCRAP = new THREE.Vector3(179.5, 0, -25);
+export const SCRAP = new THREE.Vector3(180.5, 0, -25);
 export const DROP = new THREE.Vector3(171.5, 0, -9.8); // where material lands on site
 /** Moves the job site to one of the side streets. */
 export const lot = { dx: 0 };
-export function setLot(dx: number) { lot.dx = dx; LINE.x = 177 + dx; SITE.x = 177 + dx; CUSTOMER.x = 181 + dx; SCRAP.x = 179.5 + dx; DROP.x = 171.5 + dx; }
+export function setLot(dx: number) { lot.dx = dx; SITE.x = 177 + dx; CUSTOMER.x = 181 + dx; SCRAP.x = 180.5 + dx; DROP.x = 171.5 + dx; }
+
+/** A fence line on the ground: the points it runs through and the feet in each straight run. */
+export interface Frame { pts: THREE.Vector3[]; runs: number[] }
+/** PIN is the true property line. LAY is where the crew put their stakes, which is where the fence gets built. */
+export const PIN: Frame = { pts: [], runs: [] }, LAY: Frame = { pts: [], runs: [] };
+export function setPins(pins: [number, number][], runs: number[], dx: number) { PIN.pts = pins.map(([x, z]) => new THREE.Vector3(x + dx, 0, z)); PIN.runs = LAY.runs = [...runs]; LAY.pts = PIN.pts.map(p => p.clone()); }
+setPins(JOB.pins, JOB.runs, 0); // the first job's line, so the world can be built before a job is picked
+export function setStakes(st: ([number, number] | null)[]) { LAY.pts = PIN.pts.map((p, i) => st[i] ? new THREE.Vector3(st[i]![0], 0, st[i]![1]) : p.clone()); }
+function seg(F: Frame, ft: number) { let k = 0, f = ft; while (k < F.runs.length - 1 && f > F.runs[k]) f -= F.runs[k++]; const a = F.pts[k], b = F.pts[k + 1], d = b.clone().sub(a); return { a, d, t: f / F.runs[k], u: d.clone().normalize() }; }
+/** The spot this many feet along the line, and `off` metres to the house side of it. */
+export function along(ft: number, off = 0, F: Frame = LAY) { const { a, d, t, u } = seg(F, ft); return new THREE.Vector3(a.x + d.x * t - u.z * off, 0, a.z + d.z * t + u.x * off); }
+/** Turn for a group whose own -z should run down the line. */
+export function yawAt(ft: number, F: Frame = LAY) { const { u } = seg(F, ft); return Math.atan2(-u.x, -u.z); }
+/** Feet along the line and metres off it, for a spot on the ground. */
+export function local(p: THREE.Vector3, F: Frame = LAY) {
+  let best = { ft: 0, off: 1e9 }, start = 0;
+  F.runs.forEach((len, k) => { const a = F.pts[k], d = F.pts[k + 1].clone().sub(a), L = d.length(), u = d.clone().divideScalar(L), r = p.clone().sub(a), t = THREE.MathUtils.clamp((r.x * u.x + r.z * u.z) / L, 0, 1), q = a.clone().addScaledVector(d, t), dist = Math.hypot(p.x - q.x, p.z - q.z); if (dist < Math.abs(best.off)) best = { ft: start + t * len, off: (-(r.x * u.z) + r.z * u.x) >= 0 ? dist : -dist }; start += len; });
+  return best;
+}
 export const rigHome = { trailer: [-138.5, -61], machine: [-132.5, -58], barrow: [-134.6, -62.5], build: [-144.5, -61] } as const;
 // Van Duzen Lawn Care, next door to the yard
 export const VD = { x0: -246, x1: -166, z0: -126, z1: -10, lane: -175 };
@@ -38,7 +55,15 @@ export class World {
   sun = new THREE.DirectionalLight('#fff0d6', 3.4);
   customer = makePerson('#7d9bb5', null);
   scrap = new THREE.Group(); private gas = new THREE.Group();
-  setJob() { this.sitePile.position.set(DROP.x, 0.06, DROP.z); this.customer.root.position.copy(CUSTOMER); this.scrap.position.copy(SCRAP); this.gas.position.x = lot.dx; const ft = postsAt(JOB.actualFt)[JOB.gasLinePost]; this.gas.visible = ft !== undefined; if (ft !== undefined) this.gas.position.z = alongZ(ft); }
+  pins: THREE.Group[] = [];
+  setJob() {
+    this.sitePile.position.set(DROP.x, 0.06, DROP.z); this.customer.root.position.copy(CUSTOMER); this.scrap.position.copy(SCRAP);
+    const ft = postsAt(JOB.actualFt)[JOB.gasLinePost]; this.gas.visible = ft !== undefined; if (ft !== undefined) { this.gas.position.copy(along(ft, 0, PIN)); this.gas.rotation.y = yawAt(ft, PIN); }
+    this.scene.remove(...this.pins); this.pins = PIN.pts.map(p => { // survey pins: a bar in the ground with a pink flag
+      const g = new THREE.Group(), pink = new THREE.MeshBasicMaterial({ color: '#ff4fa0' }); g.add(box(0.03, 0.16, 0.03, M.galv, 0, 0.08, 0), box(0.07, 0.03, 0.07, M.orange, 0, 0.17, 0), box(0.012, 0.75, 0.012, M.galv, 0.12, 0.37, 0), box(0.2, 0.13, 0.01, pink, 0.22, 0.68, 0)); g.position.copy(p); return g;
+    });
+    if (this.pins.length) this.scene.add(...this.pins);
+  }
   bags: THREE.Object3D[] = []; crateWood = new THREE.Group(); crateStone = new THREE.Group(); dirtPile!: THREE.Mesh; sitePile = new THREE.Group(); groundSolid: Box2 = { x0: DROP.x - 1, x1: DROP.x + 1, z0: DROP.z - 1.7, z1: DROP.z + 1.3 };
   gateOpen = 0; gateTarget = 0;
   gateSolid: Box2 = { x0: GATE.x - GATE.half, x1: GATE.x + GATE.half, z0: GATE.z - 0.3, z1: GATE.z + 0.3 };
@@ -230,8 +255,8 @@ export class World {
     this.add(this.sitePile); this.customer.root.rotation.y = -0.9; this.add(this.customer.root);
     // painted gas line with flags, moved to suit the job
     const y = new THREE.MeshBasicMaterial({ color: '#f5d21f' });
-    for (let i = 0; i < 13; i++) this.gas.add(box(0.9, 0.012, 0.09, y, 169 + i * 1.5, 0.05, 0.12));
-    for (let i = 0; i < 5; i++) { const x = 170 + i * 3.4; if (Math.abs(x - 177) < 0.5) continue; this.gas.add(box(0.015, 0.5, 0.015, M.galv, x, 0.25, 0.12), box(0.16, 0.11, 0.01, y, x + 0.08, 0.45, 0.12)); }
+    for (let i = 0; i < 13; i++) this.gas.add(box(0.9, 0.012, 0.09, y, -8 + i * 1.5, 0.05, 0.12));
+    for (let i = 0; i < 5; i++) { const x = -7 + i * 3.4; if (Math.abs(x) < 0.5) continue; this.gas.add(box(0.015, 0.5, 0.015, M.galv, x, 0.25, 0.12), box(0.16, 0.11, 0.01, y, x + 0.08, 0.45, 0.12)); }
     this.add(this.gas);
     for (let i = 0; i < 9; i++) { const b = box(0.14, 0.03, 0.4 + rnd() * 0.5, M.wood, (rnd() - 0.5) * 1.1, 0.03 + i * 0.025, (rnd() - 0.5) * 0.9); b.rotation.y = rnd() * 3; this.scrap.add(b); }
     this.scrap.visible = false; this.add(this.scrap); this.setJob();

@@ -9,12 +9,14 @@ export interface JobSpec {
   gasLinePost: number; // post index the painted gas line runs past, -1 for none
   yardLumber: boolean; // small enough to load out of the yard
   lot: number; // which street in STREETS
+  pins: [number, number][]; // property pins in lot space, one per end and corner
+  runs: number[]; // feet in each straight run; they add up to actualFt
 }
 const WOOD = '6 ft wood privacy, board on board';
 /** Side streets off the main road. Every one has the same lot, shifted along x. */
 export const STREETS = [{ name: 'Canal St', dx: 0 }, { name: 'Mill St', dx: -120 }, { name: 'Oak St', dx: -240 }];
 /** The job the game was built around. Tests use it too. */
-export const CLASSIC: JobSpec = { id: 'corner-lot-wood', customer: 'The Harpers', address: '14 Canal St', fence: WOOD, blurb: 'Old fence to tear out, gas line on the lot.', saidFt: 56, actualFt: 64, gateFt: 4, payout: 6000, budgetHours: 24, oldPosts: [15, 45, 60.5], gasLinePost: 5, yardLumber: false, lot: 0 };
+export const CLASSIC: JobSpec = { id: 'corner-lot-wood', customer: 'The Harpers', address: '14 Canal St', fence: WOOD, blurb: 'Old fence to tear out, gas line on the lot.', saidFt: 56, actualFt: 64, gateFt: 4, payout: 6000, budgetHours: 24, oldPosts: [15, 45, 60.5], gasLinePost: 5, yardLumber: false, lot: 0, pins: [[177, -14], [177, -14 - 64 * FT]], runs: [64] };
 const NAMES = ['Bakers', 'Harpers', 'Morgans', 'Clarks', 'Youngs', 'Walkers', 'Reids', 'Fosters', 'Grants', 'Coles', 'Pratts', 'Dunns'];
 /** Three jobs for the morning: a small, a medium and a long one, one on each street. Same seed, same board. */
 export function makeBoard(seed: number): JobSpec[] {
@@ -24,18 +26,19 @@ export function makeBoard(seed: number): JobSpec[] {
   return [[28, 36, 44], [52, 60, 64, 68], [84, 92, 96]].map((sizes, k) => {
     const ft = sizes[Math.floor(r() * sizes.length)], n = Math.ceil((ft - 4) / 8), w = (ft - 4) / n, old = r() < (k ? 0.7 : 0.45), gas = k > 0 && r() < 0.6, short = k > 0 && r() < 0.6;
     const bays = Array.from({ length: n - 1 }, (_, i) => i), picks: number[] = []; for (let i = 0; old && i < k + 1 && bays.length; i++) picks.push(take(bays));
+    const skew = (r() - 0.5) * 0.16, ax = 177 + (r() - 0.5) * 1.2, pins: [number, number][] = [[ax, -14], [+(ax + Math.sin(skew) * ft * FT).toFixed(2), +(-14 - Math.cos(skew) * ft * FT).toFixed(2)]];
     const oldPosts = old ? [...picks.sort((x, y) => x - y), n - 1].map(b => +(4 + (b + 0.5) * w).toFixed(1)) : [], lot = take(lots);
     return {
       id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: WOOD, lot,
       blurb: [old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
       saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.95) * 100, budgetHours: Math.round(6 + 0.25 * ft + (old ? 3 : 0) + (gas ? 0.5 : 0)),
-      oldPosts, gasLinePost: gas ? 2 + Math.floor(r() * (n - 2)) : -1, yardLumber: ft <= 44,
+      pins, runs: [ft], oldPosts, gasLinePost: gas ? 2 + Math.floor(r() * (n - 2)) : -1, yardLumber: ft <= 44,
     };
   });
 }
 /** The job on the go. Picking one on the board copies it in here, so everything reads the same object. */
 export const JOB: JobSpec = { ...CLASSIC };
-export function pickJob(spec: JobSpec) { Object.assign(JOB, spec, { oldPosts: [...spec.oldPosts] }); }
+export function pickJob(spec: JobSpec) { Object.assign(JOB, { pins: CLASSIC.pins, runs: [spec.actualFt] }, spec, { oldPosts: [...spec.oldPosts] }); }
 
 /** Trucks you can take. The fourth truck in the yard is the one your crew drives with the stone trailer. */
 export const TRUCKS = [
@@ -61,7 +64,7 @@ export const DIG = { frost: 48, minSet: 36, over: 56, max: 62, auger: 16, hand: 
 
 export const HOURS = {
   remeasure: 0.25, layout: 0.5, relayout: 0.5, auger: 0.35, handDig: 0.8, setPost: 0.3,
-  section: 0.5, gate: 1, clean: 0.25, pull: 0.25, tear: 0.3, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
+  section: 0.5, gate: 1, clean: 0.25, pull: 0.25, tear: 0.3, stake: 0.1, respray: 0.05, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
   perSecond: 0.004, // the clock also runs while you walk and drive
 };
 

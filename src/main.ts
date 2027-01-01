@@ -10,7 +10,7 @@ import { Helper } from './helper';
 import { Traffic } from './traffic';
 import { fillLoad, Truck } from './truck';
 import { $, Input, sheet, sheetOpen, Sound, toast } from './ui';
-import { alongZ, BOARD, BUTTON, CRATES, CUSTOMER, DROP, DUMP, GATE, inYard, LINE, lot, PILES, SCRAP, setLot, SITE, World, YARD, YARDGUY } from './world';
+import { along, local, PIN, setPins, setStakes, BOARD, BUTTON, CRATES, CUSTOMER, DROP, DUMP, GATE, inYard, lot, PILES, SCRAP, setLot, SITE, World, YARD, YARDGUY } from './world';
 
 interface Profile { cash: number; xp: number; jobs: number; clean: number; best: number; bestBy: Record<string, number>; owned: string[]; day: number }
 interface Act { label: string; tap?: () => void; hold?: (dt: number) => void; gauge?: number }
@@ -41,13 +41,13 @@ function wipe() { try { localStorage.removeItem(KEY); } catch { /* nothing to cl
 function restore() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!s) { localStorage.removeItem(OLD); localStorage.removeItem('fence-sim-v1'); return; } // saves from older versions are dropped
-    pickJob(s.job.spec ?? CLASSIC); setJob(); job = { ...J.newJob(), ...s.job }; prof = { ...prof, ...s.prof }; applyGear(prof.owned); truck = trucks[s.cur ?? 0] ?? trucks[0]; (s.fleet ?? []).forEach((f: number[], i: number) => { trucks[i]?.pos.set(f[0], 0, f[1]); if (trucks[i]) trucks[i].yaw = f[2]; }); truck.pos.set(s.truck[0], 0, s.truck[1]); truck.yaw = s.truck[2]; trucks.forEach(t => t.place()); pos.set(s.pos[0], 0, s.pos[1]); driving = !!s.driving;
+    pickJob(s.job.spec ?? CLASSIC); setJob(); job = { ...J.newJob(), ...s.job }; setStakes(job.stakes); prof = { ...prof, ...s.prof }; applyGear(prof.owned); truck = trucks[s.cur ?? 0] ?? trucks[0]; (s.fleet ?? []).forEach((f: number[], i: number) => { trucks[i]?.pos.set(f[0], 0, f[1]); if (trucks[i]) trucks[i].yaw = f[2]; }); truck.pos.set(s.truck[0], 0, s.truck[1]); truck.yaw = s.truck[2]; trucks.forEach(t => t.place()); pos.set(s.pos[0], 0, s.pos[1]); driving = !!s.driving;
     if (job.order) job.order.wait = Math.min(job.order.wait, 5);
     rig.day = job.day; if (s.rig) rig.restore(s.rig); crew.reset(!job.stoneBought ? 'yard' : job.laidOut && job.holes.every(h => h.set) ? 'gone' : 'site');
     if (job.phase === 'done') newDay();
   } catch { wipe(); }
 }
-function setJob() { const dx = STREETS[JOB.lot].dx; setLot(dx); fence.setJob(); world.setJob(); crew.setLot(dx); }
+function setJob() { const dx = STREETS[JOB.lot].dx; setLot(dx); setPins(JOB.pins, JOB.runs, dx); fence.setJob(); world.setJob(); crew.setLot(dx); }
 function newDay() { if (job.phase === 'done') prof.day++; pickJob(makeBoard(prof.day)[1]); setJob(); job = J.newJob(); trucks.forEach(t => t.home()); truck.pos.set(-140, 0, -40); truck.yaw = 0; truck.place(); pos.set(-146, 0, -44); yaw = Math.PI; camYaw = -2.4; driving = false; arrived = false; level = null; riding = pushing = gun = false; tipT = 0; rig.day = 1; rig.home(); crew.reset(); world.dirtPile.visible = false; world.gateOpen = world.gateTarget = 0; world.scrap.visible = false; fence.reset(); van.reset(); save(); }
 
 // ---------- sheets ----------
@@ -130,7 +130,7 @@ const gateBtn = (): Act => ({ label: world.gateTarget ? 'Close gate' : 'Open gat
 /** Gap between the player and the side of the truck. */
 function truckReach(t = truck) { const x = pos.x - t.pos.x, z = pos.z - t.pos.z, s = Math.sin(t.yaw), c = Math.cos(t.yaw); return Math.hypot(Math.max(0, Math.abs(x * s + z * c) - 3.1), Math.max(0, Math.abs(x * c - z * s) - 1)); }
 const nearV = (p: THREE.Vector3, r: number) => near(p.x, p.z, r), say = (label: string, msg: string): Act => ({ label, tap: () => toast(msg) });
-const oldAt = (i: number) => new THREE.Vector3(LINE.x, 0, alongZ(JOB.oldPosts[i])), unset = () => job.holes.filter(h => !h.set).length;
+const oldAt = (i: number) => along(JOB.oldPosts[i], 0, PIN), flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z), postFt = (i: number) => J.postsAt(JOB.actualFt)[i], ftIn = (ft: number) => J.inText(Math.round(ft * 12)), unset = () => job.holes.filter(h => !h.set).length;
 const digAct = (i: number, aug: boolean, label: string): Act => ({ label, gauge: job.holes[i].depth, hold: dt => digHold(i, dt, aug) });
 function hitch() { rig.hitch(truck.pos, truck.yaw); sound.tone([180, 240], 0.08, 'square'); toast('Hooked on. Swing wide and take it slow.', 'good'); save(); }
 function tipIt() {
@@ -145,7 +145,7 @@ function machineActs(): [Act?, Act?] {
   const oi = job.old.findIndex((o, i) => o.at === 'ground' && tool.distanceTo(oldAt(i)) < 1.4);
   if (oi >= 0) return [{ label: 'Hold to pull the post', hold: dt => { digSound -= dt; if (digSound < 0) { digSound = 0.12; sound.burst(110, 0.14, 0.7); } if (J.pull(job, oi, dt / 2.4)) { sound.burst(70, 0.4, 1); toast(J.isBig(oi) ? 'That corner plug is a monster. It gets the sledge at the dump.' : 'Out it comes. Drop it in the dump trailer.', 'good', 3500); save(); } } }, off];
   if (job.laidOut) {
-    const h = job.holes.map((h, i) => ({ h, i, d: Math.hypot(tool.x - LINE.x, tool.z - fence.z[i]) })).filter(o => !o.h.set && o.d < 1.1).sort((a, b) => a.d - b.d)[0];
+    const h = job.holes.map((h, i) => ({ h, i, d: flat(tool, fence.at[i]) })).filter(o => !o.h.set && job.marks[o.i] != null && o.d < 1.1).sort((a, b) => a.d - b.d)[0];
     if (h && h.h.depth < DIG.max) {
       if (digI === h.i) { const k = digAct(h.i, true, h.h.depth < DIG.frost ? 'Augering, stop in the green' : 'Let go'); return input.held.a2 ? [undefined, k] : [k]; }
       if (h.h.depth < DIG.frost) return [digAct(h.i, true, h.i === JOB.gasLinePost ? 'Auger it, gas line here' : h.h.depth ? `Keep going, ${Math.floor(h.h.depth)} in` : 'Hold to auger'), off];
@@ -166,10 +166,10 @@ function barrowAct(): Act | undefined {
     return job.stone < 1 ? { label: 'Out of sand and stone', tap: () => sheet('Out of sand and stone', `<p>The stone trailer is empty and there are ${unset()} posts to go.</p><p class="bad">Sending your guy back next door costs ${HOURS.extraTrip} crew hours.</p>`, [['Send him', () => { J.moreStone(job); sound.tone([300, 240]); save(); }]]) } : { label: 'Out of portland', tap: outOf };
   }
   if (!job.laidOut) return undefined;
-  const by = (x: number, r: number, ok: (h: J.Hole) => boolean) => job.holes.map((h, i) => ({ h, i, d: Math.hypot(pos.x - x, pos.z - fence.z[i]) })).filter(o => ok(o.h) && o.d < r).sort((a, b) => a.d - b.d)[0];
-  const open = by(LINE.x, 2.3, h => !h.set && h.depth >= DIG.minSet);
+  const by = (off: number, r: number, ok: (h: J.Hole) => boolean) => job.holes.map((h, i) => ({ h, i, d: flat(pos, off ? along(postFt(i), off) : fence.at[i]) })).filter(o => ok(o.h) && o.d < r).sort((a, b) => a.d - b.d)[0];
+  const open = by(0, 2.3, h => !h.set && h.depth >= DIG.minSet);
   if (open && job.wet) return { label: open.h.depth >= DIG.frost ? 'Set the post' : 'Set it shallow', tap: () => J.have(job, 'posts') < 1 ? outOf() : (level = { i: open.i, t: 0 }) };
-  const pile = by(LINE.x + 0.68, 2.5, h => h.dirt > 0);
+  const pile = by(0.68, 2.5, h => h.dirt > 0);
   if (pile && !job.wet) return job.barrow > DIRT.barrow - 0.02 ? say('Barrow is full', 'Run it up into the dump trailer.') : { label: 'Hold to shovel', hold: dt => { if (J.shovel(job, pile.i, dt)) { work = 0.2; digSound -= dt; if (digSound < 0) { digSound = 0.35; sound.burst(380, 0.1, 0.5); } } } };
   return undefined;
 }
@@ -211,7 +211,11 @@ function actions(): [Act?, Act?] {
   const bAct: Act | undefined = rig.wb.on ? (atRamps ? { label: 'Take the wheelbarrow off', tap: () => { rig.wb.on = false; pushing = true; sound.burst(500, 0.15); } } : undefined) : nearV(rig.wb.pos, 1.9) ? { label: 'Grab the wheelbarrow', tap: () => { pushing = true; sound.burst(500, 0.1); } } : undefined;
   if (mAct || bAct) return bAct && mAct ? [bAct, mAct] : [bAct ?? mAct, enter];
   // the old fence comes down before anything else
-  const ti = job.phase === 'active' && Math.abs(pos.x - LINE.x) < 2.3 ? J.tearAt(job, (LINE.z - pos.z) / FT) : -1;
+  // end stakes first: on the survey pins, or at the ends of the old fence
+  const sk = job.phase === 'active' && !driving ? job.stakes.findIndex((st, k) => !st && flat(pos, PIN.pts[k]) < 3) : -1;
+  if (sk >= 0) { const e = flat(pos, PIN.pts[sk]), inch = Math.round(e / 0.0254), what = JOB.oldPosts.length ? 'old end post' : 'pin';
+    return [{ label: inch < 2 ? `Drive the stake, right on the ${what}` : `Drive the stake, ${inch} in off the ${what}`, tap: () => { J.stake(job, sk, [pos.x, pos.z], e); setStakes(job.stakes); work = 0.4; sound.burst(240, 0.12, 1); if (J.staked(job)) toast(`String is up. It tapes out at ${JOB.actualFt} ft${job.planFt !== JOB.actualFt ? `, not ${job.planFt}` : ''}.`, job.planFt !== JOB.actualFt ? 'bad' : 'good', 6000); save(); } }, enter]; }
+  const lp = local(pos, PIN), ti = job.phase === 'active' && Math.abs(lp.off) < 2.3 ? J.tearAt(job, lp.ft) : -1;
   if (ti >= 0) return [{ label: job.tear[ti] ? 'Keep tearing it out' : 'Hold to tear out the old fence', hold: dt => { work = 0.2; digSound -= dt; if (digSound < 0) { digSound = 0.45; sound.burst(500, 0.2, 0.8); } if (J.tearOut(job, ti, dt / 3.5)) { sound.burst(120, 0.5, 1); toast(J.torn(job) ? 'Old fence is down. Throw it in the dump trailer.' : 'That stretch is down.', 'good'); save(); } } }, enter];
   if (job.oldWood === 'lawn' && near(SCRAP.x, SCRAP.z, 3)) return [rig.tr.pos.distanceTo(SITE) < 45 ? { label: 'Throw the old fence in the trailer', tap: () => { J.loadOld(job); sound.burst(600, 0.3); toast('Old fence is loaded.', 'good'); save(); } } : say('Trailer is too far away', 'The old fence goes in the dump trailer. Bring it to the site.')];
   // build day: tools live in the build trailer
@@ -231,10 +235,13 @@ function actions(): [Act?, Act?] {
     if (!truckAt(PILES[m], 21)) return [say('Bring the truck closer', 'Too far to carry. Pull the truck up beside the piles.')];
     return [{ label: `Load ${tag}`, hold: dt => loadHold(m, 1, dt) }, job.bed[m] ? { label: 'Put some back', hold: dt => loadHold(m, -1, dt) } : undefined];
   }
-  if (!job.laidOut) return near(LINE.x, alongZ(0), 3.2) ? [{ label: 'Pull the tape', tap: layoutSheet }] : [enter];
+  if (!job.laidOut) return J.staked(job) && flat(pos, along(0)) < 3.2 ? [{ label: 'Pull the tape', tap: layoutSheet }] : [enter];
+  if (!J.marked(job)) { const q = local(pos); if (Math.abs(q.off) < 1.6) { // walk the string and spray each post
+    const i = job.marks.map((m, k) => k).filter(k => job.marks[k] === null).sort((a, b) => Math.abs(q.ft - postFt(a)) - Math.abs(q.ft - postFt(b)))[0], err = (q.ft - postFt(i)) * 12, n = Math.round(Math.abs(err));
+    return [{ label: n < 1 ? 'Spray the mark, dead on' : n < 36 ? `Spray the mark, ${n} in ${err > 0 ? 'long' : 'short'}` : `Post ${i + 1} goes at ${ftIn(postFt(i))}. You are at ${ftIn(q.ft)}`, tap: () => { if (J.spray(job, i, err)) { sound.burst(3200, 0.25, 0.5); if (J.marked(job)) toast('Every post is marked. Dig on the paint.', 'good'); else if (n > 3) toast(`${n} in off. It will do.`, '', 2500); } else { sound.tone([200, 150]); toast(`${n} in off. That bay would not take a rail. Spray it again.`, 'bad', 4500); } save(); } }, enter]; } }
   const site = truckAt(SITE, 40), noTruck = say('Truck is too far away', 'Tools and material are on the truck. Bring it to the site.');
   // nearest post that still needs work
-  const open = job.holes.map((h, i) => ({ h, i, d: Math.hypot(pos.x - LINE.x, pos.z - fence.z[i]) })).filter(o => !o.h.set && o.d < 1.9).sort((a, b) => a.d - b.d)[0];
+  const open = job.holes.map((h, i) => ({ h, i, d: flat(pos, fence.at[i]) })).filter(o => !o.h.set && job.marks[o.i] != null && o.d < 1.9).sort((a, b) => a.d - b.d)[0];
   if (open) {
     if (!site) return [noTruck];
     const { h, i } = open, need = say(h.depth >= DIG.frost ? 'Set the post' : 'Set it shallow', 'Bring a wheelbarrow of mixed concrete from the stone trailer.');
@@ -243,7 +250,7 @@ function actions(): [Act?, Act?] {
     return h.depth >= DIG.minSet ? [digAct(i, false, `Keep digging, ${Math.floor(h.depth)} in`), need] : [digAct(i, false, i === JOB.gasLinePost ? 'Hand dig, gas line here' : 'Hand dig, the slow way')];
   }
   if (job.holes.every(h => h.set)) {
-    const s = job.sections.map((p, i) => ({ p, i, d: Math.hypot(pos.x - LINE.x, pos.z - fence.sectionMid(i)) })).filter(o => o.p < 1 && o.d < 3.2).sort((a, b) => a.d - b.d)[0];
+    const s = job.sections.map((p, i) => ({ p, i, d: flat(pos, fence.sectionMid(i)) })).filter(o => o.p < 1 && o.d < 3.2).sort((a, b) => a.d - b.d)[0];
     if (s) {
       if (job.day === 1) return [say('Concrete has to set', 'It gets built tomorrow. Clean up the dirt, dump and punch out.')];
       if (!site) return [noTruck];
@@ -252,8 +259,8 @@ function actions(): [Act?, Act?] {
       if (J.canBuild(job, s.i)) return [gun ? { label: 'Hold to build', hold: dt => buildHold(s.i, dt) } : say('No nailer', 'Grab the nailer and hose at the compressor.')];
       return job.sections.filter((p, k) => k !== s.i && p > 0).length >= job.cut ? [say('Nothing cut for this bay', 'Cut the rails at the saw first.')] : [{ label: 'Out of material', tap: outOf }];
     }
-    const gz = alongZ(JOB.gateFt / 2);
-    if (near(LINE.x, gz, 2.6) && job.sections.every(p => p >= 1)) {
+    const gp = along(JOB.gateFt / 2);
+    if (near(gp.x, gp.z, 2.6) && job.sections.every(p => p >= 1)) {
       if (job.gateGap === null) return !site ? [noTruck] : [{ label: 'Hang the gate', tap: () => J.have(job, 'gate') ? gateSheet() : outOf() }];
       return [{ label: gateSwing ? 'Close it' : 'Try the gate', tap: () => { gateSwing = gateSwing ? 0 : 1; sound.burst(1800, 0.08, 0.3); } }];
     }
@@ -280,7 +287,7 @@ function buildHold(i: number, dt: number) { const a = Math.floor(job.sections[i]
 
 // ---------- objective ----------
 function goal(): { text: string; at: THREE.Vector3 | null } {
-  const s = J.stageOf(job), v = (x: number, z: number) => new THREE.Vector3(x, 0, z), closest = (idx: number[], f: (i: number) => number, x = LINE.x) => v(x, f(idx.sort((a, b) => Math.abs(pos.z - f(a)) - Math.abs(pos.z - f(b)))[0]));
+  const s = J.stageOf(job), v = (x: number, z: number) => new THREE.Vector3(x, 0, z), closest = (idx: number[], f: (i: number) => THREE.Vector3) => f(idx.sort((a, b) => flat(pos, f(a)) - flat(pos, f(b)))[0]);
   if (s === 'Brief') return { text: 'Check the job board on the sea can', at: BOARD };
   if (s === 'Stone') return { text: "Next door to Van Duzen's. See the yard guy about sand and stone", at: YARDGUY };
   const short = J.shortList(job, true), atYard = inYard(pos.x, pos.z), tail = rig.tail, inTruck = (t: string, at: THREE.Vector3) => driving ? { text: t, at } : { text: riding ? 'Step off and get in the truck' : 'Get in the truck', at: truck.pos };
@@ -305,39 +312,41 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
   }
   if (s === 'Hitch' && !rig.cur.hitched) return inTruck(`Back up to the ${job.day === 2 ? 'build' : 'dump'} trailer and hook on`, rig.coupler);
   if (!truckAt(SITE, 40) && !riding) { if (!driving) return { text: 'Get in the truck', at: truck.pos }; return inYard(truck.pos.x, truck.pos.z) ? { text: 'Out through the gate, turn left', at: v(GATE.x, GATE.z) } : { text: `Drive to ${JOB.customer}, ${JOB.address}`, at: v(166 + lot.dx, -20) }; }
-  if (s === 'Hitch' || s === 'Layout') return { text: driving ? 'Park and get out' : 'Pull the tape from the front stake', at: v(LINE.x, alongZ(0)) };
+  if (s === 'Stake') { const k = job.stakes.findIndex(st => !st); return driving ? { text: 'Park and get out', at: null } : { text: JOB.oldPosts.length ? 'The old fence is the line. Drive a stake at its end post' : 'Find the survey pin and drive a stake on it', at: PIN.pts[k] }; }
+  if (s === 'Mark') { const i = job.marks.findIndex(m => m === null); return { text: `Spray post ${i + 1} at ${ftIn(postFt(i))}`, at: fence.at[i] ?? along(postFt(i)) }; }
+  if (s === 'Hitch' || s === 'Layout') return { text: driving ? 'Park and get out' : 'Pull the tape from the front stake', at: along(0) };
   const idx = (f: (h: J.Hole) => boolean) => job.holes.flatMap((h, i) => f(h) ? [i] : []);
   const back = job.order?.to === 'site' ? { text: 'Delivery is on the way', at: DROP } : { text: `Short on ${shortName((J.shortList(job)[0] ?? { mat: 'bags' as Mat }).mat)}. Order it on the clipboard`, at: null };
-  if (s === 'Tear') { const i = job.tear.findIndex(t => t < 1); return driving ? { text: 'Park and get out', at: null } : { text: `Tear out the old fence. ${job.tear.filter(t => t < 1).length} stretches left`, at: v(LINE.x, alongZ((i + 0.5) * JOB.actualFt / 4)) }; }
+  if (s === 'Tear') { const i = job.tear.findIndex(t => t < 1); return driving ? { text: 'Park and get out', at: null } : { text: `Tear out the old fence. ${job.tear.filter(t => t < 1).length} stretches left`, at: along((i + 0.5) * JOB.actualFt / 4, 0, PIN) }; }
   if (s === 'Dig') {
     if (driving) return { text: 'Park and get out', at: null };
     if (job.old.some(o => o.at === 'machine')) return { text: 'Drop the plug in the dump trailer', at: tail };
     if (rig.mm.on) return { text: 'Back the Mammoth off the trailer', at: tail };
     if (!riding) return { text: 'Get on the Mammoth', at: rig.mm.pos };
     const old = job.old.flatMap((o, i) => o.at === 'ground' ? [i] : []);
-    if (old.length) return { text: `Pull the old posts. ${old.length} left`, at: closest(old, i => oldAt(i).z) };
-    const h = idx(h => !h.set && h.depth < DIG.minSet); return { text: `Auger to 48 in. ${h.length} holes left`, at: closest(h, i => fence.z[i]) };
+    if (old.length) return { text: `Pull the old posts. ${old.length} left`, at: closest(old, oldAt) };
+    const h = idx(h => !h.set && h.depth < DIG.minSet); return { text: `Auger to 48 in. ${h.length} holes left`, at: closest(h, i => fence.at[i]) };
   }
   if (s === 'Set') {
     if (riding) return { text: 'Park the Mammoth and step off', at: null };
     if (crew.state !== 'site') return { text: 'The stone trailer is on its way', at: crew.pos };
     if (!pushing) return grab();
     if (job.barrow) return { text: 'Dump the dirt in the trailer', at: tail };
-    if (job.wet) return J.have(job, 'posts') ? { text: `Set and plumb. ${unset()} posts left`, at: closest(idx(h => !h.set), i => fence.z[i]) } : back;
+    if (job.wet) return J.have(job, 'posts') ? { text: `Set and plumb. ${unset()} posts left`, at: closest(idx(h => !h.set), i => fence.at[i]) } : back;
     return J.batchSize(job) ? { text: 'Mix a batch at the stone trailer', at: crew.mixer } : job.stone < 1 ? { text: 'Out of sand and stone. See the mixer', at: crew.mixer } : back;
   }
   if (s === 'Haul' && job.oldWood === 'lawn') return { text: 'Throw the old fence in the dump trailer', at: SCRAP };
-  if (s === 'Haul') { const d = idx(h => h.dirt > 0); return !pushing ? (job.helper ? { ...grab(), text: 'Your helper is on the dirt. Grab the barrow to pitch in' } : grab()) : job.barrow > DIRT.barrow - 0.02 || !d.length ? { text: 'Run it up into the dump trailer', at: tail } : { text: `Shovel the dirt. ${d.length} piles left`, at: closest(d, i => fence.z[i], LINE.x + 0.68) }; }
+  if (s === 'Haul') { const d = idx(h => h.dirt > 0); return !pushing ? (job.helper ? { ...grab(), text: 'Your helper is on the dirt. Grab the barrow to pitch in' } : grab()) : job.barrow > DIRT.barrow - 0.02 || !d.length ? { text: 'Run it up into the dump trailer', at: tail } : { text: `Shovel the dirt. ${d.length} piles left`, at: closest(d, i => along(postFt(i), 0.68)) }; }
   if (s === 'Setup') return { text: driving ? 'Park and get out' : 'Set up the compressor and saw at the build trailer', at: rig.beside(0, 1.9) };
   if (s === 'Build' && job.comp) {
     const o = job.sections.flatMap((p, i) => p < 1 && J.canBuild(job, i) ? [i] : []), saw = rig.saw.position;
-    if (!job.measured && !job.cut) return { text: 'Measure the first bay', at: v(LINE.x, fence.sectionMid(0)) };
+    if (!job.measured && !job.cut) return { text: 'Measure the first bay', at: fence.sectionMid(0) };
     if (!job.cut) return { text: 'Cut the rails at the saw', at: saw };
     if (o.length) return gun ? { text: `Nail it up. ${job.sections.filter(p => p < 1).length} sections left`, at: closest(o, i => fence.sectionMid(i)) } : { text: 'Grab the nailer and hose at the compressor', at: rig.comp.position };
     return job.cut < job.sections.length ? { text: 'Cut the rest at the saw', at: saw } : back;
   }
   if (s === 'Build') { const o = job.sections.flatMap((p, i) => p < 1 && J.canBuild(job, i) ? [i] : []); return o.length ? { text: `Rails and boards. ${job.sections.filter(p => p < 1).length} sections left`, at: closest(o, i => fence.sectionMid(i)) } : back; }
-  if (s === 'Gate') return J.have(job, 'gate') ? { text: 'Hang the gate', at: v(LINE.x, alongZ(2)) } : back;
+  if (s === 'Gate') return J.have(job, 'gate') ? { text: 'Hang the gate', at: along(2) } : back;
   return job.scraps === 'lawn' ? { text: 'Throw the scraps in the trailer', at: SCRAP } : { text: 'Walk the fence with the customer', at: CUSTOMER };
 }
 
@@ -376,7 +385,7 @@ function drive(dt: number) {
 }
 let honk = 0, groundSig = '';
 function stoneTruck(dt: number) {
-  if (helper.update(dt, job, rig, fence.z)) { sound.burst(180, 0.12, 0.6); save(); }
+  if (helper.update(dt, job, rig, fence.at)) { sound.burst(180, 0.12, 0.6); save(); }
   const ev = crew.update(dt, job.stoneBought > 0, job.laidOut && job.holes.every(h => h.set), world.gateOpen, [truck.pos, rig.tr.pos, ...(driving ? [] : [pos])]);
   if (crew.state === 'out' && crew.pos.x > -140 && crew.pos.z < -8 && crew.pos.z > -34) { world.gateTarget = 1; gateIdle = 0; }
   if (ev === 'loaded') toast('Sand and stone are on. Your guy will meet you at the job.', 'good', 4500);
@@ -468,4 +477,4 @@ $('bClip').onclick = clipboard; $('bMute').onclick = () => { sound.mute(!sound.m
 input.onKey = k => { if (!started) return; if (k === 'KeyC') clipboard(); if (k === 'KeyQ') { if (driving) { if (Math.abs(truck.v) < 1) exit(); } else { const e = actions().find(x => x?.label === 'Drive the truck'); e?.tap?.(); } } };
 addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
 renderer.setAnimationLoop(frame);
-if (DEBUG) Object.assign(window, { sim: { JOB, lot, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, helper, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => renderer.render(world.scene, camera), stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
+if (DEBUG) Object.assign(window, { sim: { JOB, lot, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, helper, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => renderer.render(world.scene, camera), stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });

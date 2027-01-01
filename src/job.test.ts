@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { applyGear, DIG, DIRT, PER, JOB, CLASSIC, makeBoard, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
 import * as J from './job';
 
-const accept = (j: J.Job, re: boolean) => { J.accept(j, re); J.buyStone(j, 2); j.stone = 99; j.tear.forEach((_, i) => J.tearOut(j, i, 1)); J.loadOld(j); J.tossOld(j); };
+const accept = (j: J.Job, re: boolean) => { J.accept(j, re); J.buyStone(j, 2); j.stone = 99; j.tear.forEach((_, i) => J.tearOut(j, i, 1)); J.loadOld(j); J.tossOld(j); j.stakes.forEach((_, k) => J.stake(j, k, [k, 0], 0.05)); };
 const fill = (j: J.Job, ft: number) => { const t = J.takeoff(ft); MAT_KEYS.forEach(m => { j.stock = { posts: 999, rails: 999, boards: 999, bags: 999, gate: 9 }; while (j.bed[m] < t[m]) J.load(j, m, 1); }); };
 function play(j: J.Job, o: { depth?: number; lean?: number; gap?: number } = {}) {
-  J.layout(j, 8);
+  J.layout(j, 8); j.marks.forEach((m, i) => m === null && J.spray(j, i, 1));
   j.old.forEach((_, i) => { J.pull(j, i, 1); J.dropPlug(j); });
   j.holes.forEach((h, i) => { J.dig(j, i, 0.01, false); h.depth = o.depth ?? 50; });
   j.holes.forEach((_, i) => { if (!j.wet) J.mix(j); J.setPost(j, i, o.lean ?? 0); });
@@ -35,7 +35,7 @@ describe('job', () => {
   it('comes up short when the customer number is trusted', () => {
     const j = J.newJob(); accept(j, false); fill(j, JOB.saidFt);
     expect(J.shortList(j)).toEqual([]);
-    J.layout(j, 8);
+    J.layout(j, 8); j.marks.forEach((m, i) => m === null && J.spray(j, i, 1));
     expect(J.shortList(j)).toEqual([{ mat: 'posts', n: 1 }, { mat: 'rails', n: 3 }, { mat: 'boards', n: 16 }, { mat: 'bags', n: 1 }]);
     J.load(j, 'posts', 1);
     expect(j.extraTrip).toBe(true);
@@ -94,7 +94,7 @@ describe('job', () => {
     expect(J.inspect(j).score).toBe(78);
   });
   it('dig day ends at the dump, build day starts at the hitch', () => {
-    const j = J.newJob(); accept(j, true); fill(j, 64); j.rigOut = true; J.layout(j, 8);
+    const j = J.newJob(); accept(j, true); fill(j, 64); j.rigOut = true; J.layout(j, 8); j.marks = j.marks.map(() => 0);
     j.old.forEach((_, i) => { J.pull(j, i, 1); J.dropPlug(j); }); j.holes.forEach((h, i) => { h.depth = 50; h.dirt = 0; if (!j.wet) J.mix(j); J.setPost(j, i, 0); });
     expect(J.stageOf(j)).toBe('Dump'); expect(J.dumpTime(j)).toBe(true); expect(J.dumped(j)).toBe(false);
     while (J.tossPlug(j)); expect(J.dumped(j)).toBe(true);
@@ -125,12 +125,21 @@ describe('job', () => {
     pickJob(CLASSIC);
   });
   it('the old fence comes down before posts get pulled, and the wood has to leave', () => {
-    const j = J.newJob(); J.accept(j, true); expect(j.tear.length).toBe(4); expect(J.stageOf({ ...j, stoneBought: 2, bed: J.takeoff(64), rigOut: true })).toBe('Tear'); expect(J.torn(j)).toBe(false); expect(J.pull(j, 0, 1)).toBe(false);
+    const j = J.newJob(); J.accept(j, true); expect(j.tear.length).toBe(4); expect(J.stageOf({ ...j, stoneBought: 2, bed: J.takeoff(64), rigOut: true, stakes: [[0, 0], [0, 9]] })).toBe('Tear'); expect(J.torn(j)).toBe(false); expect(J.pull(j, 0, 1)).toBe(false);
     expect(J.tearAt(j, 1)).toBe(0); expect(J.tearAt(j, JOB.actualFt - 1)).toBe(3); expect(J.tearAt(j, JOB.actualFt + 5)).toBe(-1);
     const h0 = j.hours; for (let i = 0; i < 4; i++) { J.tearOut(j, i, 0.5); expect(J.tearAt(j, (i + 0.5) * JOB.actualFt / 4)).toBe(i); J.tearOut(j, i, 0.6); }
     expect(J.torn(j)).toBe(true); expect(j.oldWood).toBe('lawn'); expect(j.hours).toBeGreaterThan(h0); expect(J.tearAt(j, 1)).toBe(-1); expect(J.pull(j, 0, 1)).toBe(true);
     J.loadOld(j); expect(J.emptied(j)).toBe(false); J.tossOld(j); expect(j.oldWood).toBe('crate');
     pickJob({ ...CLASSIC, oldPosts: [] }); const b = J.newJob(); expect(b.tear).toEqual([]); expect(J.torn(b)).toBe(true); pickJob(CLASSIC);
+  });
+  it('stakes and spray marks come before digging, and sloppy ones cost points', () => {
+    const j = J.newJob(); J.accept(j, true); J.buyStone(j, 2); j.tear = []; const ready = { ...j, bed: J.takeoff(64), rigOut: true };
+    expect(J.stageOf(ready)).toBe('Stake'); J.stake(ready, 0, [1, 1], 0.1); expect(J.staked(ready)).toBe(false); J.stake(ready, 1, [1, 9], 0.5); J.stake(ready, 1, [5, 5], 0); expect(ready.stakes[1]).toEqual([1, 9]);
+    expect(J.stageOf(ready)).toBe('Layout'); J.layout(ready, 8); expect(J.stageOf(ready)).toBe('Mark'); expect(ready.marks.filter(m => m === null).length).toBe(8);
+    const h = ready.hours; expect(J.spray(ready, 1, 9)).toBe(false); expect(ready.hours).toBeGreaterThan(h); expect(ready.marks[1]).toBe(null);
+    ready.marks.forEach((m, i) => m === null && J.spray(ready, i, -6)); expect(J.marked(ready)).toBe(true); expect(J.stageOf(ready)).toBe('Dig');
+    const notes = J.inspect(ready).notes.map(n => n.text); expect(notes).toContain('Fence is 20 in off the property line'); expect(notes).toContain('Post spacing is sloppy');
+    ready.stakeErr = [1.4, 0]; expect(J.inspect(ready).notes.map(n => n.text)).toContain('Fence is built off the property line');
   });
   it('bought gear changes the numbers and selling it back resets them', () => {
     applyGear(['barrow', 'bit', 'drum']); expect([DIRT.barrow, DIG.auger, PER.batch]).toEqual([5, 24, 7]);

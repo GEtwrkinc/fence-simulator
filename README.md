@@ -19,7 +19,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 1. Read the job board. Take the customer's number or have it taped.
 2. Next door: tell the yard guy how much sand and stone you want. Your second truck gets loaded and meets you at the job.
 3. Order the lumber to the site, load portland from the yard, back up to the dump trailer and hook on.
-4. On site: tape it, pull the old posts and auger the holes with the Mammoth. Hand dig at the gas line.
+4. On site: drive a stake at each end of the line (on the survey pins, or on the end posts of the old fence), pull the tape, then walk the string and spray a mark for every post. The fence gets built where you staked it, at any angle. Off the line or sloppy marks cost points. Then pull the old posts and auger the holes with the Mammoth. Hand dig at the gas line.
 5. Mix at the stone trailer, run the barrow to the holes, set and plumb.
 6. Shovel the dirt into the barrow and run it up into the dump trailer.
 7. Load the gear, dump next door (concrete crate, dirt pile), park and punch out. The concrete sets overnight.

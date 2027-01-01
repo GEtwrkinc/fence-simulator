@@ -22,6 +22,9 @@ export interface Job {
   badLayouts: number;
   ground: Bed; // dropped at the site
   jobId: string; spec: JobSpec;
+  stakes: ([number, number] | null)[]; // where each end stake was driven, in world metres
+  stakeErr: number[]; // how far each one is off its pin, metres
+  marks: (number | null)[]; // inches off for each sprayed post mark, null until it is sprayed
   carHits: number;
   helper: boolean;
   day: number; // 1 is dig day, 2 is build day
@@ -52,7 +55,7 @@ export const emptyBed = (): Bed => ({ posts: 0, rails: 0, boards: 0, bags: 0, ga
 export const newJob = (): Job => ({
   phase: 'offer', planFt: JOB.saidFt, remeasured: false, laidOut: false, bed: emptyBed(), holes: [], sections: [],
   gateGap: null, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
-  carHits: 0, jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, helper: false, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
+  carHits: 0, stakes: JOB.pins.map(() => null), stakeErr: [], marks: [], jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, helper: false, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
   old: JOB.oldPosts.map(() => ({ pulled: 0, at: 'ground' as const, hits: 0 })), barrow: 0, wet: 0, stone: 0, stoneBought: 0, stoneRuns: 0, trailerDirt: 0, tipped: false, scraps: 'none', tear: JOB.oldPosts.length ? [0, 0, 0, 0] : [], oldWood: 'none', walked: false, rigOut: false, leftBehind: [],
   ground: emptyBed(), stock: yardStock(), order: null, orders: 0,
 });
@@ -80,6 +83,7 @@ export function layout(j: Job, sections: number): boolean {
   j.hours += HOURS.layout;
   j.holes = postsAt(JOB.actualFt).map(() => ({ depth: 0, set: false, lean: 0, dirt: 0 }));
   j.sections = Array(sections).fill(0);
+  j.marks = j.holes.map((_, i) => i === 0 || i === j.holes.length - 1 ? 0 : null); // the end posts go at the stakes
   return true;
 }
 
@@ -171,6 +175,12 @@ export function hangGate(j: Job, gap: number): boolean {
 
 // ---------- tear-out, dirt and the dump run ----------
 /** Pull with the machine. Returns true when it lets go. */
+export const staked = (j: Job) => j.stakes.every(s => s !== null);
+/** Drive an end stake. `err` is how far it is off the pin, in metres. */
+export function stake(j: Job, k: number, at: [number, number], err: number) { if (j.stakes[k]) return; j.stakes[k] = at; j.stakeErr[k] = err; j.hours += HOURS.stake; }
+export const marked = (j: Job) => j.marks.every(m => m !== null);
+/** Spray a post mark. More than 8 inches out and the bay will not take an 8 ft rail, so it has to be done again. */
+export function spray(j: Job, i: number, errIn: number): boolean { if (Math.abs(errIn) > 8) { j.hours += HOURS.respray; return false; } j.marks[i] = errIn; return true; }
 export const torn = (j: Job) => j.tear.every(t => t >= 1);
 /** Which stretch of old fence is still standing at this many feet along the line, or -1. */
 export function tearAt(j: Job, ft: number) { const i = Math.floor(ft / (JOB.actualFt / 4)); return j.tear[i] !== undefined && j.tear[i] < 1 ? i : -1; }
@@ -234,11 +244,12 @@ export function cutFirst(j: Job, inches: number): boolean {
 }
 export function cutRest(j: Job) { if (j.cut >= 1 && j.cut < j.sections.length) { j.cut = j.sections.length; j.hours += HOURS.cut; } }
 
-export type Stage = 'Brief' | 'Stone' | 'Load' | 'Hitch' | 'Tear' | 'Layout' | 'Dig' | 'Set' | 'Haul' | 'Setup' | 'Build' | 'Gate' | 'Inspect' | 'Dump';
+export type Stage = 'Brief' | 'Stone' | 'Load' | 'Hitch' | 'Stake' | 'Tear' | 'Layout' | 'Mark' | 'Dig' | 'Set' | 'Haul' | 'Setup' | 'Build' | 'Gate' | 'Inspect' | 'Dump';
 export const STAGES: Stage[] = ['Brief', 'Stone', 'Load', 'Hitch', 'Layout', 'Dig', 'Set', 'Haul', 'Setup', 'Build', 'Gate', 'Inspect', 'Dump'];
 export function stageOf(j: Job): Stage {
   if (j.phase === 'offer') return 'Brief';
-  if (!j.laidOut) return !j.stoneBought ? 'Stone' : shortList(j, true).length ? 'Load' : !j.rigOut ? 'Hitch' : torn(j) ? 'Layout' : 'Tear';
+  if (!j.laidOut) return !j.stoneBought ? 'Stone' : shortList(j, true).length ? 'Load' : !j.rigOut ? 'Hitch' : !staked(j) ? 'Stake' : torn(j) ? 'Layout' : 'Tear';
+  if (!marked(j)) return 'Mark';
   if (j.old.some(o => o.at === 'ground' || o.at === 'machine')) return 'Dig';
   if (j.holes.some(h => !h.set && h.depth < DIG.minSet)) return 'Dig';
   if (j.holes.some(h => !h.set)) return 'Set';
@@ -273,6 +284,9 @@ export function inspect(j: Job): Report {
   if (j.extraTrip) hit(6, 'Second trip to the yard for material');
   else ok('One trip for material');
   if (j.badLayouts) hit(j.badLayouts * 4, 'Layout had to be redone');
+  const off = Math.max(0, ...j.stakeErr.filter(e => e > 0)), sl = j.marks.filter(m => m !== null).reduce<number>((a, m) => a + Math.abs(m!), 0) / Math.max(1, j.marks.length - 2);
+  if (off > 1) hit(20, 'Fence is built off the property line'); else if (off > 0.3) hit(6, `Fence is ${Math.round(off / 0.0254)} in off the property line`); else if (j.stakeErr.length) ok('Fence is on the property line');
+  if (sl > 4) hit(4, 'Post spacing is sloppy');
   if (j.carHits) hit(Math.min(15, j.carHits * 5), `Hit a car, ${j.carHits} time${j.carHits > 1 ? 's' : ''}`);
   if (j.yells) hit(Math.min(8, j.yells * 2), `Speeding in the yard, ${j.yells} time${j.yells > 1 ? 's' : ''}`);
   const mess = dirtLeft(j) + j.barrow > DIRT.leave;
