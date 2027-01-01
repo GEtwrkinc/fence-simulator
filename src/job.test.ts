@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { JOB, MAT_KEYS, MATS, Mat, YARD_STOCK } from './config';
+import { JOB, JOBS, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
 import * as J from './job';
 
 const accept = (j: J.Job, re: boolean) => { J.accept(j, re); J.buyStone(j, 2); j.stone = 99; };
@@ -43,7 +43,7 @@ describe('job', () => {
   it('the yard runs out of concrete and a delivery to the yard restocks it', () => {
     const j = J.newJob(); accept(j, true);
     while (J.load(j, 'bags', 1));
-    expect(j.bed.bags).toBe(YARD_STOCK.bags); expect(j.stock.bags).toBe(0);
+    expect(j.bed.bags).toBe(yardStock().bags); expect(j.stock.bags).toBe(0);
     expect(J.order(j, 'yard', { ...J.emptyBed(), bags: 8 })).toBe(true);
     expect(J.order(j, 'yard', { ...J.emptyBed(), bags: 8 })).toBe(false); // one at a time
     J.deliver(j); expect(j.order).toBe(null); expect(j.stock.bags).toBe(8);
@@ -107,6 +107,17 @@ describe('job', () => {
     const rails = J.have(j, 'rails'); expect(J.cutFirst(j, 96)).toBe(false); expect(J.have(j, 'rails')).toBe(rails - 3); expect(j.badCuts).toBe(1);
     expect(J.cutFirst(j, 90)).toBe(true); expect(J.canBuild(j, 0)).toBe(true); J.build(j, 0, 0.5);
     expect(J.canBuild(j, 1)).toBe(false); expect(J.canBuild(j, 0)).toBe(true); J.cutRest(j); expect(J.canBuild(j, 1)).toBe(true);
+  });
+  it('every job on the board lays out, cuts and clears its old posts and gas line', () => {
+    for (const spec of JOBS) {
+      pickJob(spec.id); const j = J.newJob(); expect(j.jobId).toBe(spec.id); accept(j, true); fill(j, spec.actualFt);
+      const n = J.sectionsFor(spec.actualFt); expect(J.layout(j, n - 1)).toBe(false); expect(J.layout(j, n)).toBe(true);
+      const at = J.postsAt(spec.actualFt); expect(at.length).toBe(j.holes.length); expect(spec.gasLinePost).toBeLessThan(at.length);
+      for (const o of spec.oldPosts) expect(Math.min(...at.map(p => Math.abs(p - o)))).toBeGreaterThan(3);
+      expect(J.cutChoices(j)).toContain(J.bayIn(j)); expect(new Set(J.cutChoices(j)).size).toBe(3); expect(J.bayIn(j)).toBeLessThanOrEqual(96);
+      expect(j.old.length).toBe(spec.oldPosts.length); expect(J.shortList(j)).toEqual([]);
+    }
+    pickJob('side-yard-wood'); expect(J.newJob().stock.posts).toBeGreaterThan(0); pickJob('corner-lot-wood'); expect(J.newJob().stock.posts).toBe(0);
   });
   it('a callback wipes the pool', () => {
     for (const o of [{ depth: 40 }, { lean: 0.8 }, { gap: 0.25 }]) {

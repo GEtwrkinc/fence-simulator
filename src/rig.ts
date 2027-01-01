@@ -21,7 +21,7 @@ export class Rig {
   private plugs: THREE.Group[] = []; private scraps = new THREE.Group(); private spin = 0; private held = makePlug(true); private heldSmall = makePlug(false);
 
   constructor() {
-    for (let i = 0; i < 3; i++) { const p = makePlug(isBig(i)); p.rotation.set(Math.PI / 2, 0, i * 0.7); p.position.set(-0.55 + i * 0.5, 0.3, 3.9 - (i % 2) * 0.35); this.plugs.push(p); this.tr.deck.add(p); }
+    for (let i = 0; i < 4; i++) { const p = makePlug(i >= 2); p.rotation.set(Math.PI / 2, 0, i * 0.7); p.position.set(-0.55 + i * 0.5, 0.3, 3.9 - (i % 2) * 0.35); this.plugs.push(p); this.tr.deck.add(p); }
     for (let i = 0; i < 9; i++) { const b = box(0.14, 0.03, 0.6 + (i % 3) * 0.2, M.wood, -0.5 + (i % 4) * 0.28, 0.5 + i * 0.03, 2.7 + (i % 2) * 0.25); b.rotation.y = i * 1.3; this.scraps.add(b); } this.tr.deck.add(this.scraps);
     for (const h of [this.held, this.heldSmall]) { h.position.set(0, 0.75, 1.6); this.mm.root.add(h); }
     this.root.add(this.tr.root, this.bt.root, this.comp, this.saw, this.mm.root, this.wb.root); this.home();
@@ -75,7 +75,7 @@ export class Rig {
     if (tr.tipping) tr.tilt = Math.min(0.85, tr.tilt + dt * 0.35); else tr.tilt = Math.max(0, tr.tilt - dt * 0.3);
     tr.root.position.copy(tr.pos); tr.root.rotation.y = tr.yaw; tr.deck.rotation.x = -tr.tilt; tr.wheels.forEach(w => (w.rotation.x = this.spin)); tr.ramps.visible = tr.tilt === 0;
     const f = Math.min(1, j.trailerDirt / 10) * (tr.tipping ? Math.max(0, 1 - tr.tilt / 0.7) : 1); tr.dirt.visible = f > 0.01; tr.dirt.scale.set(0.9, 0.12 + 0.3 * f, 0.5 + 0.6 * f);
-    this.plugs.forEach((p, i) => (p.visible = j.old[i].at === 'trailer')); this.scraps.visible = j.scraps === 'trailer';
+    this.plugs.forEach((p, i) => (p.visible = j.old[i]?.at === 'trailer')); this.scraps.visible = j.scraps === 'trailer';
     mm.k = Math.min(1, mm.k + dt * 0.9); const goal = mm.on ? this.deckPose(0.35) : mm.pos, k = mm.k * mm.k * (3 - 2 * mm.k);
     mm.root.position.lerpVectors(mm.from, goal, k); mm.root.position.y = (mm.on ? k : 1 - k) * 0.62 * (mm.k < 1 || mm.on ? 1 : 0); mm.root.rotation.y = mm.on ? tr.yaw : mm.yaw;
     const big = j.old.findIndex(o => o.at === 'machine'); this.held.visible = big >= 0 && isBig(big); this.heldSmall.visible = big >= 0 && !isBig(big); mm.auger.visible = big < 0;

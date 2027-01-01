@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { DRIVE, TOW } from './config';
+import { DRIVE, TOW, TRUCKS, TruckSpec } from './config';
 import { Bed } from './job';
 import { box, M, makeTruck } from './models';
 import { Box2, gateFrame } from './world';
 
 export class Truck {
-  m = makeTruck(); pos = new THREE.Vector3(-140, 0, -40); yaw = 0; v = 0; steer = 0; private load = new THREE.Group(); private sig = ''; private pitch = 0;
-  constructor() { this.m.bed.add(this.load); }
+  m: ReturnType<typeof makeTruck>; pos = new THREE.Vector3(); yaw = 0; v = 0; steer = 0; private load = new THREE.Group(); private sig = ''; private pitch = 0;
+  constructor(public spec: TruckSpec = TRUCKS[0]) { this.m = makeTruck(spec.color || undefined); this.m.bed.add(this.load); this.home(); }
+  home() { this.pos.set(this.spec.at[0], 0, this.spec.at[1]); this.yaw = this.spec.at[2]; this.v = this.steer = 0; this.place(); }
+  place() { this.m.root.position.copy(this.pos); this.m.root.rotation.y = this.yaw; }
+  solids(): Box2[] { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return [-2.2, -0.75, 0.75, 2.2].map(o => ({ x0: this.pos.x + s * o - 0.9, x1: this.pos.x + s * o + 0.9, z0: this.pos.z + c * o - 0.9, z1: this.pos.z + c * o + 0.9 })); }
   get fwd() { return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   get door() { return this.pos.clone().add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(1.9)).addScaledVector(this.fwd, 0.5); }
   get kmh() { return Math.abs(this.v) * 3.6; }
@@ -18,11 +21,11 @@ export class Truck {
   }
   /** Returns impact speed if it ran into something. */
   update(dt: number, gas: number, turn: number, driving: boolean, solids: Box2[], tow?: (p: THREE.Vector3, yaw: number) => boolean): number {
-    const D = DRIVE, v0 = this.v;
+    const D = DRIVE, S = this.spec, v0 = this.v;
     if (!driving) this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), D.brake * dt);
     else if (gas && Math.sign(gas) !== Math.sign(this.v) && Math.abs(this.v) > 0.4) this.v += Math.sign(gas) * D.brake * Math.abs(gas) * dt;
-    else { const top = gas < 0 ? (tow ? TOW.maxRev : D.maxRev) : D.maxFwd; this.v += gas * D.accel * (tow ? TOW.accel : 1) * Math.max(0, 1 - Math.abs(this.v) / top) * dt; if (!gas) this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), (D.roll + D.drag * Math.abs(this.v)) * dt); }
-    const lim = THREE.MathUtils.lerp(D.steerLow, D.steerHigh, Math.min(1, Math.abs(this.v) / D.maxFwd)), want = turn * lim;
+    else { const top = gas < 0 ? (tow ? TOW.maxRev : D.maxRev) : D.maxFwd * S.top; this.v += gas * D.accel * S.accel * (tow ? S.tow : 1) * Math.max(0, 1 - Math.abs(this.v) / top) * dt; if (!gas) this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), (D.roll + D.drag * Math.abs(this.v)) * dt); }
+    const lim = THREE.MathUtils.lerp(D.steerLow, D.steerHigh, Math.min(1, Math.abs(this.v) / D.maxFwd)) * S.steer, want = turn * lim;
     this.steer += (want - this.steer) * Math.min(1, dt * 5);
     const yaw = this.yaw - (this.v / D.wheelbase) * Math.tan(this.steer) * dt, p = this.pos.clone().add(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(this.v * dt));
     let hit = 0;

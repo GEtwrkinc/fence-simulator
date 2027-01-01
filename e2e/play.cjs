@@ -30,13 +30,14 @@ require('fs').mkdirSync(out, { recursive: true });
     window.tailSpot = () => { const q = sim.rig.behind(4.4), y = sim.rig.tr.yaw; return [q.x - Math.cos(y) * 1.5, q.z + Math.sin(y) * 1.5]; }; // just off the ramps
     window.grab = () => { const w = sim.rig.wb.pos; walkTo(w.x, w.z, 1.4); tap('Grab'); };
     window.unloadGear = (dx, dz) => { let [x, z] = tailSpot(); walkTo(x, z, 0.7); tap('Take the wheelbarrow off'); walkTo(x + dx, z + dz, 0.8); tap('Set the barrow down'); walkTo(x, z, 0.7); tap('Back the Mammoth off'); run(45); tap('Run the Mammoth'); };
-    window.loadGear = () => { grab(); const [x, z] = tailSpot(); walkTo(x, z, 0.8); tap('Load the barrow'); const m = sim.rig.mm.pos; walkTo(m.x, m.z, 1.9); tap('Run the Mammoth'); const q = sim.rig.behind(4.6); ride(q.x, q.z, 1.2); tap('Drive it up'); run(45); };
+    window.loadGear = () => { grab(); const [x, z] = tailSpot(); walkTo(x, z, 0.8); tap('Load the barrow'); const m = sim.rig.mm.pos; walkTo(m.x, m.z, 1.9); tap('Run the Mammoth'); const b = sim.rig.behind(9), y = sim.rig.tr.yaw, rx = -Math.cos(y), rz = Math.sin(y), sd = (sim.rig.mm.pos.x - b.x) * rx + (sim.rig.mm.pos.z - b.z) * rz < 0 ? -4 : 4; ride(b.x + rx * sd, b.z + rz * sd, 1.5); ride(b.x, b.z, 1.2); const q = sim.rig.behind(4.6); ride(q.x, q.z, 1.2); tap('Drive it up'); run(45); };
   });
   const btn = t => p.locator('#sheet .btns button', { hasText: t }).first().click();
   const label = () => p.evaluate(() => document.getElementById('a1').textContent);
   const ev = (f, a) => p.evaluate(f, a);
+  const SPEC = { Bakers: [36, [], -1], Harpers: [64, [15, 45, 60.5], 5], Morgans: [96, [15.5, 38.5, 69, 92.2], 8] }, WHO = process.env.JOB || 'Harpers', [LEN, OLD, GAS] = SPEC[WHO], NSEC = Math.ceil((LEN - 4) / 8), INCH = Math.round((LEN - 4) / NSEC * 12), CUT = INCH % 12 ? `${(INCH / 12) | 0} ft ${INCH % 12} in` : `${INCH / 12} ft`;
   try {
-    await ev(() => walkTo(-148.8, -50, 0.5)); await ev(() => tap('job board')); await shot('brief'); await btn(trust ? 'Load for' : 'Have someone');
+    await ev(() => walkTo(-148.8, -50, 0.5)); await ev(() => tap('job board')); await shot('board'); await btn(WHO); await shot('brief'); await btn(trust ? 'Load for' : 'Have someone');
     // next door for sand and stone
     await ev(() => { walkTo(-126, -14); tap('Open gate'); run(90); walkTo(-130, -14); walkTo(-130, -6.5); walkTo(-172, -6.5); walkTo(-177.5, -20); walkTo(-180, -48, 0.5); tap("yard guy"); }); await shot('stone-guy', -0.4, 0.25); await btn(trust ? '1 yard' : '2 yards');
     await ev(() => run(600)); await shot('stone-loading', -2.2, 0.25);
@@ -45,19 +46,19 @@ require('fs').mkdirSync(out, { recursive: true });
     for (const z of [-28, -35, -42, -49, -56]) {
       await ev(z => { walkTo(-107.6, z); sim.step(1 / 30); }, z); const l = await label();
       if (/Spoken for/.test(l)) { await ev(() => tap('Spoken for')); await shot('order'); await btn('to the site'); }
-      else if (/^.?Load/.test(l)) await ev(() => hold('^Load', () => { const r = document.getElementById('a1').textContent.match(/(\d+) of (\d+)/); return r && +r[1] >= +r[2]; }));
+      else if (/^.?Load/.test(l)) await ev(() => hold('^Load', () => { const r = document.getElementById('a1').textContent.match(/(\d+) of (\d+)/); return !/Load/.test(document.getElementById('a1').textContent) || (r && +r[1] >= +r[2]); }));
     }
     console.log('on the truck', JSON.stringify(await ev(() => sim.job.bed)), 'ordered', JSON.stringify(await ev(() => sim.job.order && sim.job.order.mats)));
     await ev(() => { toTruck(); driveTo([[-113, -56, 3], [-120, -64, 3], [-129, -58, 3], [-130, -40, 3], [-130, -22, 2.5]]); tap('Open gate'); run(90); }); await shot('yard-out', 0, 0.35);
     await ev(() => driveTo([[-130, -5, 3], [-121, 2.5, 4], [-100, 2.5], [60, 2.5]])); await shot('towing', 1.2, 0.3);
-    await ev(() => { driveTo([[140, 2.5, 8], [155, 0, 4], [164, -9, 3.5], [164, -28, 4]]); tap('Get out'); walkTo(169, -14); walkTo(174.5, -14); tap('tape'); }); await btn(trust ? '8 sections' : '8 sections');
+    await ev(() => { driveTo([[140, 2.5, 8], [155, 0, 4], [164, -9, 3.5], [164, -28, 4]]); tap('Get out'); walkTo(169, -14); walkTo(174.5, -14); tap('tape'); }); await btn(new RegExp(`^${NSEC} sections`));
     if (trust) { await ev(() => sim.orderSheet()); await btn('to the site'); }
     await ev(() => unloadGear(5, 3)); await shot('mammoth', 2.2, 0.3);
     const zs = await ev(() => sim.fence.z), FT = 0.3048;
-    for (const [i, ft] of [[0, 15], [1, 45], [2, 60.5]]) await ev(([i, z]) => { ride(173.4, z, 0.8); ride(177, z, 1.15, true); hold('pull', () => sim.job.old[i].at === 'machine'); const q = sim.rig.behind(8); ride(q.x, q.z, 1); const t = sim.rig.tail; ride(t.x, t.z, 3, true); tap('Drop it'); }, [i, -14 - ft * FT]);
+    for (const [i, ft] of OLD.map((ft, i) => [i, ft])) await ev(([i, z]) => { ride(173.4, z, 0.8); ride(177, z, 1.15, true); hold('pull', () => sim.job.old[i].at === 'machine'); const q = sim.rig.behind(8); ride(q.x, q.z, 1); const t = sim.rig.tail; ride(t.x, t.z, 3, true); tap('Drop it'); }, [i, -14 - ft * FT]);
     await shot('plugs', 0.5, 0.5);
-    for (let i = 0; i < zs.length; i++) { if (i === 5) continue; await ev(([i, z]) => { ride(173.4, z, 0.8); ride(177, z, 0.9, true); hold('auger|Auger|Keep going|Let go', () => sim.job.holes[i].depth >= 50); }, [i, zs[i]]); if (i === 3) await shot('auger', 2.4, 0.4); }
-    await ev(z => { ride(171, -38, 1); tap('Step off'); walkTo(175.8, z, 0.5); hold('Hand dig|Digging|Keep digging|Let go', () => sim.job.holes[5].depth >= 50); }, zs[5]);
+    for (let i = 0; i < zs.length; i++) { if (i === GAS) continue; await ev(([i, z]) => { ride(173.4, z, 0.8); ride(177, z, 0.9, true); hold('auger|Auger|Keep going|Let go', () => sim.job.holes[i].depth >= 50); }, [i, zs[i]]); if (i === 3) await shot('auger', 2.4, 0.4); }
+    await ev(([z, g]) => { ride(171, -38, 1); tap('Step off'); if (g < 0) return; walkTo(175.8, z, 0.5); hold('Hand dig|Digging|Keep digging|Let go', () => sim.job.holes[g].depth >= 50); }, [zs[GAS], GAS]);
     console.log('waited for trucks', await ev(() => { let k = 0; while ((sim.crew.state !== 'site' || sim.job.order) && k++ < 9000) sim.step(1 / 30); return [(k / 30).toFixed(0) + 's', sim.crew.state, JSON.stringify(sim.job.ground)]; }));
     await ev(() => grab());
     for (let round = 0; round < 5 && await ev(() => sim.job.holes.some(h => !h.set)); round++) {
@@ -82,7 +83,7 @@ require('fs').mkdirSync(out, { recursive: true });
     await ev(() => { run(3); walkTo(-146.6, -39.5, 0.5); tap('Drive the truck'); backUp(); }); await shot('build-trailer', 0.4, 0.4);
     await ev(() => { tap('Hook up'); driveTo([[-144, -32, 3], [-138, -25, 3], [-131.5, -20, 2.5]]); tap('Open gate'); run(90); driveTo([[-130, -5, 3], [-121, 2.5, 4], [-100, 2.5], [60, 2.5]]); driveTo([[140, 2.5, 8], [155, 0, 4], [164, -9, 3.5], [164, -28, 4]]); tap('Get out'); const q = sim.rig.beside(0, 2.2); walkTo(q.x, q.z, 0.8); tap('Set up'); run(5); }); await shot('setup', 2.4, 0.35);
     const saw = () => ev(() => { walkTo(170, -14); walkTo(175.4, sim.fence.sectionMid(0)); tap('Measure'); walkTo(170, -14); const w = sim.rig.saw.position; walkTo(w.x + 1.3, w.z, 0.9); tap('Cut the rails'); });
-    await saw(); await shot('saw'); if (trust) { await btn('8 ft'); await saw(); } await btn('7 ft 6 in');
+    await saw(); await shot('saw'); if (trust) { await btn('8 ft'); await saw(); } await btn(new RegExp(`^${CUT}$`));
     if (trust) { await ev(() => sim.orderSheet()); await btn('to the site'); console.log('bad cut, rails reordered, waited', await ev(() => { let k = 0; while (sim.job.order && k++ < 9000) sim.step(1 / 30); return (k / 30).toFixed(0) + 's'; })); }
     await ev(() => { hold('cut the rest', () => sim.job.cut >= sim.job.sections.length); const c = sim.rig.comp.position; walkTo(c.x + 1.1, c.z, 0.9); tap('Grab the nailer'); walkTo(170, -14); for (let i = 0; i < sim.job.sections.length; i++) { walkTo(175.4, sim.fence.sectionMid(i)); hold('Hold to build', () => sim.job.sections[i] >= 1); if (i === 3) { sim.view(0.9, 0.35); sim.step(1 / 60); sim.render(); } } });
     await shot('nailing', 0.9, 0.35); await ev(() => { walkTo(175.4, -14.6); tap('Hang'); }); await btn('3/4 in');

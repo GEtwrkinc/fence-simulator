@@ -3,6 +3,11 @@
 A 3D browser game about running a fence job the way a crew really does it.
 One yard, the lawn care place next door, one street and one 6 ft wood privacy job.
 
+## The yard
+
+- **Three jobs on the board** each morning: a small one you load out of the yard, the corner lot, and a long back lot line. Each keeps its own best score.
+- **Three trucks to pick from.** The 19 is quick, the Yacht pulls a trailer best, Dino turns tightest. Walk up to one and take it. The fourth truck is your crew's, and it brings the stone trailer.
+
 ## The job, over two days
 
 **Day 1, dig day**

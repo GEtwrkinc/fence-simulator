@@ -2,19 +2,30 @@
 // PLACEHOLDERS: prices, hours and P4P rates are made up. This repo is public, so no real ones go in.
 export const FT = 0.3048;
 
-export const JOB = {
-  id: 'corner-lot-wood',
-  customer: 'The Harpers',
-  address: 'Corner lot, end of the street',
-  fence: '6 ft wood privacy, board on board',
-  saidFt: 56,
-  actualFt: 64,
-  gateFt: 4,
-  payout: 6000,
-  budgetHours: 24,
-  oldPosts: [15, 45, 60.5], // feet along the line; the last one is the corner, with the big plug
-  gasLinePost: 5, // post index the painted gas line runs past
-};
+export interface JobSpec {
+  id: string; customer: string; address: string; fence: string; blurb: string;
+  saidFt: number; actualFt: number; gateFt: number; payout: number; budgetHours: number;
+  oldPosts: number[]; // feet along the line; the last one is the corner, with the big plug
+  gasLinePost: number; // post index the painted gas line runs past, -1 for none
+  yardLumber: boolean; // small enough to load out of the yard
+}
+const WOOD = '6 ft wood privacy, board on board';
+export const JOBS: JobSpec[] = [
+  { id: 'side-yard-wood', customer: 'The Bakers', address: 'Number 12, side yard', fence: WOOD, blurb: 'Small one. Load it out of the yard.', saidFt: 36, actualFt: 36, gateFt: 4, payout: 3400, budgetHours: 15, oldPosts: [], gasLinePost: -1, yardLumber: true },
+  { id: 'corner-lot-wood', customer: 'The Harpers', address: 'Number 14, corner lot', fence: WOOD, blurb: 'Old fence to pull, gas line on the lot.', saidFt: 56, actualFt: 64, gateFt: 4, payout: 6000, budgetHours: 24, oldPosts: [15, 45, 60.5], gasLinePost: 5, yardLumber: false },
+  { id: 'back-line-wood', customer: 'The Morgans', address: 'Number 16, back lot line', fence: WOOD, blurb: 'Long run. Four old posts and a gas line.', saidFt: 88, actualFt: 96, gateFt: 4, payout: 9000, budgetHours: 31, oldPosts: [15.5, 38.5, 69, 92.2], gasLinePost: 8, yardLumber: false },
+];
+/** The job on the go. Picking one on the board copies it in here, so everything reads the same object. */
+export const JOB: JobSpec = { ...JOBS[1] };
+export function pickJob(id: string) { Object.assign(JOB, JOBS.find(j => j.id === id) ?? JOBS[1]); }
+
+/** Trucks you can take. The fourth truck in the yard is the one your crew drives with the stone trailer. */
+export const TRUCKS = [
+  { id: '19', name: 'the 19', note: 'Newest truck. Quick, but it feels a trailer.', color: '', accel: 1.1, top: 1, tow: 0.72, steer: 1, at: [-140, -40, 0] },
+  { id: 'yacht', name: 'the Yacht', note: 'Slow off the line, but it pulls a trailer like nothing is back there.', color: '#d9d5c7', accel: 0.8, top: 0.88, tow: 1, steer: 0.92, at: [-151, -17, 1.5708] },
+  { id: 'dino', name: 'Dino', note: 'Turns on a dime. Hates a trailer.', color: '#2f5d3a', accel: 0.95, top: 0.9, tow: 0.5, steer: 1.25, at: [-151, -23.5, 1.5708] },
+];
+export type TruckSpec = typeof TRUCKS[number];
 
 export type Mat = 'posts' | 'rails' | 'boards' | 'bags' | 'gate';
 export const MATS: Record<Mat, { name: string; step: number; price: number }> = {
@@ -37,7 +48,7 @@ export const HOURS = {
 };
 
 // What the yard has on hand each morning. Portland comes from the yard. Lumber for a job this size gets delivered.
-export const YARD_STOCK: Record<Mat, number> = { posts: 0, rails: 0, boards: 0, bags: 12, gate: 0 };
+export const yardStock = (): Record<Mat, number> => JOB.yardLumber ? { posts: 10, rails: 24, boards: 112, bags: 16, gate: 1 } : { posts: 0, rails: 0, boards: 0, bags: 16, gate: 0 };
 
 export const DIRT = { barrow: 3.5, shovel: 1.1, leave: 0.3 }; // in holes' worth; shovel is per second
 export const SLEDGE_HITS = 5;
