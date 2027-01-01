@@ -8,6 +8,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #hud{position:fixed;inset:0;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #hud button,#stick{pointer-events:auto}
 #goal{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));max-width:min(340px,calc(100vw - 150px));background:var(--glass);border-left:5px solid var(--hi);padding:8px 12px;border-radius:4px}
+#arrow{position:absolute;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);text-align:center;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}#arrow svg{display:block;margin:0 auto}#arrow span{display:block;font-weight:800;font-size:13px;color:#fff;text-shadow:0 1px 3px #000}
 #goal b{display:block;color:#ffb27d;font-size:13px}#goal i{font-style:normal;opacity:.75;margin-left:6px;white-space:nowrap}
 #map{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));width:112px;height:112px;border-radius:50%;border:3px solid var(--glass)}
 #top{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(132px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:6px;width:112px}

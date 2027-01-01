@@ -7,6 +7,7 @@ import * as J from './job';
 import { box, M, makePerson, swing } from './models';
 import { Rig, StoneCrew } from './rig';
 import { Helper } from './helper';
+import { Traffic } from './traffic';
 import { fillLoad, Truck } from './truck';
 import { $, Input, sheet, sheetOpen, Sound, toast } from './ui';
 import { alongZ, BOARD, BUTTON, CRATES, CUSTOMER, DROP, DUMP, GATE, inYard, LINE, lot, PILES, SCRAP, setLot, SITE, World, YARD, YARDGUY } from './world';
@@ -19,9 +20,10 @@ const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'),
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.55; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 5000);
 const trucks = TRUCKS.map(t => new Truck(t)); let truck = trucks[0];
-const helper = new Helper();
+const helper = new Helper(), traffic = new Traffic();
+let carCool = 0;
 const world = new World(), fence = new FenceView(), van = new Delivery(), me = makePerson('#e8571c', '#f2c521'), input = new Input(), sound = new Sound(), rig = new Rig(), crew = new StoneCrew();
-world.scene.add(helper.root, rig.root, crew.root, van.extras, van.root, ...trucks.map(t => t.m.root), fence.root, me.root);
+world.scene.add(traffic.root, helper.root, rig.root, crew.root, van.extras, van.root, ...trucks.map(t => t.m.root), fence.root, me.root);
 const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 14, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#ffa45c', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })); beacon.position.y = 7; world.scene.add(beacon);
 
 const nailer = box(0.07, 0.22, 0.3, M.red, 0, -0.62, 0.1, 0.02); me.arms[1].add(nailer);
@@ -285,8 +287,9 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
     const here = short.filter(x => job.stock[x.mat] > 0);
     if (!here.length) return { text: job.order ? 'Wait for the delivery, then load it' : JOB.yardLumber ? `Yard is short on ${shortName(short[0].mat)}. Order it on the clipboard` : 'Lumber gets delivered. Order it to the site on the clipboard', at: null };
     const m = here[0].mat;
-    if (!truckAt(PILES[m], 21)) return inTruck('Pull up beside the material', v(-111, PILES[m].z));
-    return { text: driving ? 'Get out and load' : `Load ${here.map(x => `${x.n} ${shortName(x.mat)}`).join(', ')}`, at: PILES[m] };
+    const list = here.map(x => `${x.n} ${shortName(x.mat)}`).join(', '), rest = MAT_KEYS.some(k => job.ground[k] > 0 || (job.order?.mats[k] ?? 0) > 0) ? 'The rest is covered. ' : '';
+    if (!truckAt(PILES[m], 21)) return inTruck(`${rest}Still need ${list} from the yard. Pull up beside the pile`, v(-111, PILES[m].z));
+    return { text: driving ? `Get out and load ${list}` : `Load ${list}`, at: PILES[m] };
   }
   if (s === 'Dump') {
     if (job.comp) return gun ? { text: 'Hang up the nailer', at: rig.comp.position } : { text: 'Pack up the compressor and saw', at: rig.comp.position };
@@ -339,7 +342,7 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
 // ---------- per frame ----------
 const groundSolids = () => MAT_KEYS.some(m => job.ground[m] > 0) ? [world.groundSolid] : [];
 function hitsPerson(x: number, z: number) {
-  for (const list of [world.solids, fence.solids, van.solids, crew.solids, ...trucks.filter(t => t !== truck).map(t => t.solids()), rig.trailerSolids(), rig.machineSolids(), groundSolids()]) for (const b of list) { const dx = x - Math.max(b.x0, Math.min(x, b.x1)), dz = z - Math.max(b.z0, Math.min(z, b.z1)); if (dx * dx + dz * dz < 0.1) return true; }
+  for (const list of [world.solids, fence.solids, van.solids, crew.solids, traffic.solids, ...trucks.filter(t => t !== truck).map(t => t.solids()), rig.trailerSolids(), rig.machineSolids(), groundSolids()]) for (const b of list) { const dx = x - Math.max(b.x0, Math.min(x, b.x1)), dz = z - Math.max(b.z0, Math.min(z, b.z1)); if (dx * dx + dz * dz < 0.1) return true; }
   const r = { x: x - truck.pos.x, z: z - truck.pos.z }, s = Math.sin(truck.yaw), c = Math.cos(truck.yaw); return Math.abs(r.x * s + r.z * c) < 3.4 && Math.abs(r.x * c - r.z * s) < 1.3;
 }
 function walk(dt: number) {
@@ -355,11 +358,13 @@ function walk(dt: number) {
   if (pushing) { me.arms[0].rotation.x = me.arms[1].rotation.x = -0.55; rig.wb.pos.set(pos.x + Math.sin(yaw) * 0.95, 0, pos.z + Math.cos(yaw) * 0.95); rig.wb.yaw = yaw; }
 }
 function drive(dt: number) {
-  const base = [...world.solids, ...fence.solids, ...van.solids, ...crew.solids, ...groundSolids(), ...rig.machineSolids(), ...rig.parkedSolids(), ...trucks.filter(t => t !== truck).flatMap(t => t.solids())], on = rig.cur.hitched;
+  traffic.update(dt, [...trucks.flatMap(t => t.solids()), ...rig.trailerSolids(), ...rig.machineSolids(), ...crew.solids, ...van.solids, ...(driving || riding ? [] : [{ x0: pos.x - 0.4, x1: pos.x + 0.4, z0: pos.z - 0.4, z1: pos.z + 0.4 }])]);
+  const base = [...world.solids, ...fence.solids, ...van.solids, ...crew.solids, ...traffic.solids, ...groundSolids(), ...rig.machineSolids(), ...rig.parkedSolids(), ...trucks.filter(t => t !== truck).flatMap(t => t.solids())], on = rig.cur.hitched;
   const hit = truck.update(dt, driving ? input.throttle : 0, driving ? input.x : 0, driving, base, on ? (p, y) => rig.tow(p, y, base) : undefined);
+  carCool -= dt; if (hit > 1.5 && carCool < 0 && job.phase === 'active' && traffic.near(truck.pos, 6.5)) { carCool = 3; job.carHits++; sound.burst(90, 0.5, 1); toast('You hit a car. That comes off your score.', 'bad', 4000); save(); }
   jackCool -= dt; if (rig.jack && jackCool < 0) { jackCool = 4; toast('Jackknifed. Pull ahead to straighten it out.', 'bad', 2600); }
   if (on && !inYard(truck.pos.x, truck.pos.z) && !job.rigOut && job.phase === 'active') { job.rigOut = true; save(); }
-  if (riding) { rig.driveMachine(dt, input.x, input.y, [...world.solids, ...fence.solids, ...crew.solids, ...groundSolids(), ...trucks.flatMap(t => t.solids()), ...rig.trailerSolids()]); pos.copy(rig.mm.pos); }
+  if (riding) { rig.driveMachine(dt, input.x, input.y, [...world.solids, ...fence.solids, ...crew.solids, ...traffic.solids, ...groundSolids(), ...trucks.flatMap(t => t.solids()), ...rig.trailerSolids()]); pos.copy(rig.mm.pos); }
   if (hit > 1.5 && !rig.jack) { sound.burst(120, 0.3, 1); if (hit > 3) toast('Easy! That is a company truck.', 'bad', 1800); }
   yellCool -= dt;
   if (driving) { pos.copy(truck.pos); if (inYard(truck.pos.x, truck.pos.z) && truck.kmh > DRIVE.yardLimitKmh + 3 && yellCool < 0) { yellCool = 7; if (job.phase === 'active') job.yells++; sound.tone([300, 260, 300], 0.13, 'sawtooth'); toast('SLOW DOWN IN THE YARD!', 'bad', 2400); } }
@@ -406,12 +411,13 @@ function minimap(at: THREE.Vector3 | null) {
   g.fillStyle = '#54585c'; g.fillRect(-280, -5, 560, 10); for (const st of STREETS) { g.fillRect(158 + st.dx, -80, 8, 75); g.beginPath(); g.arc(162 + st.dx, -85, 13, 0, 7); g.fill(); } g.fillStyle = '#b3aa9c'; g.fillRect(YARD.x0, YARD.z0, 60, 65); g.fillRect(-134, -10, 8, 5); g.fillStyle = '#c9b79c'; for (const st of STREETS) g.fillRect(190 + st.dx, -28, 14, 10);
   g.fillStyle = '#9c3d22'; g.fillRect(-153.2, -56, 2.4, 12); g.fillStyle = '#a39a8b'; g.fillRect(-178.5, -85, 7, 80); g.fillRect(-204, -112, 40, 30); g.fillStyle = '#8b2a20'; g.fillRect(-212.8, -36.3, 17.6, 12.6); g.fillStyle = '#2d4f5c'; g.beginPath(); g.ellipse(-226, -104, 15, 11, 0, 0, 7); g.fill();
   const dot = (x: number, z: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.arc(x, z, r / k, 0, 7); g.fill(); };
-  dot(rig.tr.pos.x, rig.tr.pos.z, 7, '#26282b'); dot(rig.bt.pos.x, rig.bt.pos.z, 7, '#2b3a4a'); if (!rig.mm.on) dot(rig.mm.pos.x, rig.mm.pos.z, 6, '#e5a913'); if (crew.state !== 'gone') dot(crew.pos.x, crew.pos.z, 9, '#8a2f22'); trucks.forEach(t => dot(t.pos.x, t.pos.z, t === truck ? 9 : 6, t.spec.color || '#16385f')); if (van.busy) dot(van.pos.x, van.pos.z, 9, '#1d7a45'); if (at) { const dx = at.x - pos.x, dz = at.z - pos.z, d = Math.hypot(dx, dz), m = Math.min(1, 104 / k / (d || 1)); dot(pos.x + dx * m, pos.z + dz * m, 12, '#ef6c1a'); } dot(pos.x, pos.z, 8, '#fff');
+  dot(rig.tr.pos.x, rig.tr.pos.z, 7, '#26282b'); dot(rig.bt.pos.x, rig.bt.pos.z, 7, '#2b3a4a'); if (!rig.mm.on) dot(rig.mm.pos.x, rig.mm.pos.z, 6, '#e5a913'); if (crew.state !== 'gone') dot(crew.pos.x, crew.pos.z, 9, '#8a2f22'); traffic.cars.forEach(c => dot(c.x, c.dir * 2.5, 4, '#d8d8d8')); trucks.forEach(t => dot(t.pos.x, t.pos.z, t === truck ? 9 : 6, t.spec.color || '#16385f')); if (van.busy) dot(van.pos.x, van.pos.z, 9, '#1d7a45'); if (at) { const dx = at.x - pos.x, dz = at.z - pos.z, d = Math.hypot(dx, dz), m = Math.min(1, 104 / k / (d || 1)); dot(pos.x + dx * m, pos.z + dz * m, 12, '#ef6c1a'); } dot(pos.x, pos.z, 8, '#fff');
 }
 const setBtn = (id: 'a1' | 'a2', a: Act | undefined, key: string) => { const b = $(id); b.hidden = !a; if (a && b.dataset.l !== a.label) { b.dataset.l = a.label; b.innerHTML = `<kbd>${key}</kbd>`; b.append(a.label); } };
 function hud(a: [Act?, Act?], g: ReturnType<typeof goal>) {
   setBtn('a1', a[0], 'E'); setBtn('a2', a[1], 'F');
   $('goalStage').textContent = job.phase === 'offer' ? 'Morning' : `Day ${job.day}, ${J.stageOf(job).toLowerCase()}`; $('goalText').textContent = g.text; $('goalDist').textContent = g.at && pos.distanceTo(g.at) > 4 ? `${Math.round(pos.distanceTo(g.at))} m` : '';
+  { const far = !!g.at && pos.distanceTo(g.at) > 4 && $('sheet').hidden; $('arrow').hidden = !far; if (far && g.at) { const f = camera.getWorldDirection(new THREE.Vector3()), rel = Math.atan2(g.at.x - pos.x, g.at.z - pos.z) - Math.atan2(f.x, f.z); $('arrow').querySelector('svg')!.style.transform = `rotate(${-Math.atan2(Math.sin(rel), Math.cos(rel))}rad)`; $('arrowDist').textContent = `${Math.round(pos.distanceTo(g.at))} m`; } }
   document.body.classList.toggle('driving', driving); $('speed').hidden = $('pedals').hidden = !driving; if (driving) { $('kmh').textContent = String(Math.round(truck.kmh)); $('speed').classList.toggle('fast', truck.kmh > (inYard(truck.pos.x, truck.pos.z) ? DRIVE.yardLimitKmh : 53)); }
   const d = a[0]?.gauge ?? a[1]?.gauge; $('gauge').hidden = d === undefined; if (d !== undefined) { const q = $('gauge'), pc = (n: number) => `${n / DIG.max * 100}%`, b = q.querySelector<HTMLElement>('.band')!; b.style.top = pc(DIG.frost); b.style.height = pc(DIG.over - DIG.frost); q.querySelector<HTMLElement>('.fill')!.style.height = pc(d); q.querySelector('span')!.textContent = `${Math.floor(d)} in`; }
   $('level').hidden = !level; if (level) document.querySelector<HTMLElement>('#level .bub')!.style.left = `${50 + Math.sin(level.t * 2.6) * 50 * 0.86}%`;
@@ -457,4 +463,4 @@ $('bClip').onclick = clipboard; $('bMute').onclick = () => { sound.mute(!sound.m
 input.onKey = k => { if (!started) return; if (k === 'KeyC') clipboard(); if (k === 'KeyQ') { if (driving) { if (Math.abs(truck.v) < 1) exit(); } else { const e = actions().find(x => x?.label === 'Drive the truck'); e?.tap?.(); } } };
 addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
 renderer.setAnimationLoop(frame);
-if (DEBUG) Object.assign(window, { sim: { JOB, lot, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, helper, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => renderer.render(world.scene, camera), stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
+if (DEBUG) Object.assign(window, { sim: { JOB, lot, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, helper, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => renderer.render(world.scene, camera), stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });

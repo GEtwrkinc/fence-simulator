@@ -70,6 +70,7 @@ export const yardStock = (): Record<Mat, number> => JOB.yardLumber ? { posts: 10
 
 export const DIRT = { barrow: 3.5, shovel: 1.1, leave: 0.3 }; // in holes' worth; shovel is per second
 export const SLEDGE_HITS = 5;
+export const TRAFFIC = { cars: 6, speed: 14, lane: 2.5, gap: 4, brake: 6 }; // m/s, metres
 
 /** Bought once with pool money, kept for good. Prices are placeholders. */
 export const GEAR = [

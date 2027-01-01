@@ -22,6 +22,7 @@ export interface Job {
   badLayouts: number;
   ground: Bed; // dropped at the site
   jobId: string; spec: JobSpec;
+  carHits: number;
   helper: boolean;
   day: number; // 1 is dig day, 2 is build day
   comp: boolean; // compressor and saw are set up
@@ -51,7 +52,7 @@ export const emptyBed = (): Bed => ({ posts: 0, rails: 0, boards: 0, bags: 0, ga
 export const newJob = (): Job => ({
   phase: 'offer', planFt: JOB.saidFt, remeasured: false, laidOut: false, bed: emptyBed(), holes: [], sections: [],
   gateGap: null, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
-  jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, helper: false, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
+  carHits: 0, jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, helper: false, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
   old: JOB.oldPosts.map(() => ({ pulled: 0, at: 'ground' as const, hits: 0 })), barrow: 0, wet: 0, stone: 0, stoneBought: 0, stoneRuns: 0, trailerDirt: 0, tipped: false, scraps: 'none', tear: JOB.oldPosts.length ? [0, 0, 0, 0] : [], oldWood: 'none', walked: false, rigOut: false, leftBehind: [],
   ground: emptyBed(), stock: yardStock(), order: null, orders: 0,
 });
@@ -272,6 +273,7 @@ export function inspect(j: Job): Report {
   if (j.extraTrip) hit(6, 'Second trip to the yard for material');
   else ok('One trip for material');
   if (j.badLayouts) hit(j.badLayouts * 4, 'Layout had to be redone');
+  if (j.carHits) hit(Math.min(15, j.carHits * 5), `Hit a car, ${j.carHits} time${j.carHits > 1 ? 's' : ''}`);
   if (j.yells) hit(Math.min(8, j.yells * 2), `Speeding in the yard, ${j.yells} time${j.yells > 1 ? 's' : ''}`);
   const mess = dirtLeft(j) + j.barrow > DIRT.leave;
   if (mess) hit(6, 'Dirt left on the lawn');
