@@ -6,6 +6,11 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 ## Work on the world
 
 - **Fences have corners.** The big job on the board is often a backyard: down the side, across the back, and sometimes back up to the house. A stake goes on every pin, every corner gets a post, and every bay is 8 ft.
+- **You run the company.** Jobs come in as leads. You quote a price and they sign or go elsewhere. A signed job pays a deposit; the rest comes in only after you send the invoice from the books.
+- **The books and the bank.** Every dollar in and out is written down. The bank has a line of credit, and going overdrawn costs more.
+- **Buy, lease or sell.** Trucks, the Mammoth and the build trailer can be bought, leased for one job, or sold back. Hire a labourer or a carpenter and pay them by the hour.
+- **Two ways to start.** Testing gives you everything. The grind starts you with a beat-up '03, a dump trailer and $1,200. Switch in the books.
+- **Your name in town** goes up with clean jobs and down with callbacks, and it moves what customers will pay.
 - **Three kinds of fence.** Board on board, a 4 ft picket, and 5 ft chain link. Each has its own material list and look.
 - **Rush jobs** show up from the third day: less time on the clock, double the bonus.
 - **More in the shop.** A second nailer, post puller jaws, and a full-time hand who comes on every job.

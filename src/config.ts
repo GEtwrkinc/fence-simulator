@@ -45,8 +45,8 @@ export function makeBoard(seed: number): JobSpec[] {
     const kr = r(), kind: Kind = kr < 0.5 ? 'board' : kr < 0.75 ? 'picket' : 'chain';
     return {
       ...(rush ? { rush } : {}), ...(kind !== 'board' ? { kind } : {}), id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: KINDS[kind].name, lot,
-      blurb: [rush ? 'Rush job: tight hours, double bonus.' : '', runs.length === 3 ? 'Three sides, ties back to the house.' : corner ? 'Side and back, one corner.' : '', old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
-      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.95) * 100 + (runs.length - 1) * 300, budgetHours: Math.round(hours * (rush ? 0.8 : 1)),
+      blurb: [rush ? 'Rush job: tight hours, and it pays for it.' : '', runs.length === 3 ? 'Three sides, ties back to the house.' : corner ? 'Side and back, one corner.' : '', old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
+      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.95 * (rush ? 1.15 : 1)) * 100 + (runs.length - 1) * 300, budgetHours: Math.round(hours * (rush ? 0.8 : 1)),
       pins, runs, oldPosts, gasLinePost: gasPost, yardLumber: ft <= 44,
     };
   });
@@ -69,7 +69,7 @@ export function pickJob(spec: JobSpec) { delete JOB.own; delete JOB.rush; delete
 export const TRUCKS = [
   { id: '19', name: 'the 19', note: 'Newest truck. Quick, but it feels a trailer.', color: '', accel: 1.1, top: 1, tow: 0.72, steer: 1, at: [-140, -40, 0] },
   { id: 'yacht', name: 'the Yacht', note: 'Slow off the line, but it pulls a trailer like nothing is back there.', color: '#d9d5c7', accel: 0.8, top: 0.88, tow: 1, steer: 0.92, at: [-151, -17, 1.5708] },
-  { id: 'dino', name: 'Dino', note: 'Turns on a dime. Hates a trailer.', color: '#2f5d3a', accel: 0.95, top: 0.9, tow: 0.5, steer: 1.25, at: [-151, -23.5, 1.5708] },
+  { id: 'dino', name: 'Dino', note: "Your beat-up '03. Turns on a dime. Hates a trailer.", color: '#2f5d3a', accel: 0.95, top: 0.9, tow: 0.5, steer: 1.25, at: [-151, -23.5, 1.5708] },
 ];
 export type TruckSpec = typeof TRUCKS[number];
 
@@ -107,7 +107,6 @@ export const GEAR = [
   { id: 'drum', name: 'Bigger mixer drum', note: 'Mixes seven posts a batch, not five.', price: 90 },
   { id: 'nailer', name: 'Second nailer', note: 'Sections go up a quarter faster.', price: 150 },
   { id: 'puller', name: 'Post puller jaws', note: 'Old posts and plugs come out twice as fast.', price: 180 },
-  { id: 'hand', name: 'Full-time hand', note: 'A helper on every job, no day fee. Rush jobs are hard without one.', price: 400 },
 ];
 export function applyGear(owned: string[]) { DIRT.barrow = owned.includes('barrow') ? 5 : 3.5; DIG.auger = owned.includes('bit') ? 24 : 16; PER.batch = owned.includes('drum') ? 7 : 5; SPEED.build = owned.includes('nailer') ? 1.25 : 1; SPEED.pull = owned.includes('puller') ? 2 : 1; }
 /** Multipliers that bought gear changes. */
