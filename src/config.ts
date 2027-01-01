@@ -9,6 +9,7 @@ export interface JobSpec {
   gasLinePost: number; // post index the painted gas line runs past, -1 for none
   yardLumber: boolean; // small enough to load out of the yard
   lot: number; // which street in STREETS
+  own?: boolean; // your own build: no customer, you pick the spot
   pins: [number, number][]; // property pins in lot space, one per end and corner
   runs: number[]; // feet in each straight run; they add up to actualFt
 }
@@ -38,7 +39,12 @@ export function makeBoard(seed: number): JobSpec[] {
 }
 /** The job on the go. Picking one on the board copies it in here, so everything reads the same object. */
 export const JOB: JobSpec = { ...CLASSIC };
-export function pickJob(spec: JobSpec) { Object.assign(JOB, { pins: CLASSIC.pins, runs: [spec.actualFt] }, spec, { oldPosts: [...spec.oldPosts] }); }
+/** A fence of your own, anywhere. The pins are placeholders until you drive the stakes. */
+export const ownJob = (ft: number): JobSpec => ({ id: 'own-' + ft, customer: 'Your own build', address: 'Anywhere you like', fence: WOOD, blurb: 'No customer. Put it where you want it.', saidFt: ft, actualFt: ft, gateFt: 4, payout: 0,
+  budgetHours: Math.round(6 + 0.25 * ft), oldPosts: [], gasLinePost: -1, yardLumber: true, lot: 0, own: true, pins: [[0, 9000], [0, 9000 - ft * FT]], runs: [ft] });
+export const GATEKIT = { price: 60 }; // a chain link gate for a gap in the yard fence
+export interface Built { a: [number, number]; b: [number, number]; ft: number }
+export function pickJob(spec: JobSpec) { delete JOB.own; Object.assign(JOB, { pins: CLASSIC.pins, runs: [spec.actualFt] }, spec, { oldPosts: [...spec.oldPosts] }); }
 
 /** Trucks you can take. The fourth truck in the yard is the one your crew drives with the stone trailer. */
 export const TRUCKS = [

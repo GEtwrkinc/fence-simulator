@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { postsAt } from './job';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FT, JOB, Mat, STREETS } from './config';
+import { Built, FT, JOB, Mat, STREETS } from './config';
 import { box, M, makeHouse, makePlug, makePerson, noiseTex, rnd, textTex } from './models';
 
 const std2 = new THREE.MeshStandardMaterial({ color: '#7f8a45', roughness: 1 });
@@ -24,6 +24,7 @@ export const lot = { dx: 0 };
 export function setLot(dx: number) { lot.dx = dx; SITE.x = 177 + dx; CUSTOMER.x = 181 + dx; SCRAP.x = 180.5 + dx; DROP.x = 171.5 + dx; }
 
 /** A fence line on the ground: the points it runs through and the feet in each straight run. */
+export interface Link { a: THREE.Vector3; b: THREE.Vector3; mid: THREE.Vector3; yaw: number; len: number; g: THREE.Group; gate: THREE.Group | null; leaf: THREE.Group | null; box: Box2; solid: Box2; state: 'up' | 'down' | 'gate'; open: number; want: number }
 export interface Frame { pts: THREE.Vector3[]; runs: number[] }
 /** PIN is the true property line. LAY is where the crew put their stakes, which is where the fence gets built. */
 export const PIN: Frame = { pts: [], runs: [] }, LAY: Frame = { pts: [], runs: [] };
@@ -57,9 +58,9 @@ export class World {
   scrap = new THREE.Group(); private gas = new THREE.Group();
   pins: THREE.Group[] = [];
   setJob() {
-    this.sitePile.position.set(DROP.x, 0.06, DROP.z); this.customer.root.position.copy(CUSTOMER); this.scrap.position.copy(SCRAP);
+    this.sitePile.position.set(DROP.x, 0.06, DROP.z); this.customer.root.position.copy(CUSTOMER); this.customer.root.visible = !JOB.own; this.scrap.position.copy(SCRAP);
     const ft = postsAt(JOB.actualFt)[JOB.gasLinePost]; this.gas.visible = ft !== undefined; if (ft !== undefined) { this.gas.position.copy(along(ft, 0, PIN)); this.gas.rotation.y = yawAt(ft, PIN); }
-    this.scene.remove(...this.pins); this.pins = PIN.pts.map(p => { // survey pins: a bar in the ground with a pink flag
+    this.scene.remove(...this.pins); this.pins = (JOB.own ? [] : PIN.pts).map(p => { // survey pins: a bar in the ground with a pink flag
       const g = new THREE.Group(), pink = new THREE.MeshBasicMaterial({ color: '#ff4fa0' }); g.add(box(0.03, 0.16, 0.03, M.galv, 0, 0.08, 0), box(0.07, 0.03, 0.07, M.orange, 0, 0.17, 0), box(0.012, 0.75, 0.012, M.galv, 0.12, 0.37, 0), box(0.2, 0.13, 0.01, pink, 0.22, 0.68, 0)); g.position.copy(p); return g;
     });
     if (this.pins.length) this.scene.add(...this.pins);
@@ -106,19 +107,58 @@ export class World {
     this.flat(0, 7.2, 560, 1.6, 0.05, M.concrete);
   }
 
-  private chain(x0: number, z0: number, x1: number, z1: number) {
-    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.round(len / 3), h = 1.9;
+  /** Every 3 m panel of chain link is its own piece: it can come down, and a gate can go in the gap. */
+  links: Link[] = []; private built: { g: THREE.Group; solids: Box2[] }[] = []; private mesh?: THREE.Material;
+  private chainMat() {
+    if (this.mesh) return this.mesh;
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!;
     g.strokeStyle = '#a9b1b5'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, 32); g.lineTo(32, 0); g.lineTo(64, 32); g.lineTo(32, 64); g.closePath(); g.stroke();
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(len * 5, h * 5); t.colorSpace = THREE.SRGBColorSpace;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 }));
-    mesh.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); mesh.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
-    const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.035, 0.035, h + 0.1, 8), M.galv, n + 1), m = new THREE.Matrix4();
-    for (let i = 0; i <= n; i++) posts.setMatrixAt(i, m.makeTranslation(x0 + (x1 - x0) * i / n, h / 2, z0 + (z1 - z0) * i / n));
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, len, 8).rotateZ(Math.PI / 2), M.galv); rail.position.copy(mesh.position); rail.position.y = h; rail.rotation.y = mesh.rotation.y;
-    posts.castShadow = rail.castShadow = true; this.add(mesh, posts, rail);
-    this.solid((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) + 0.3, Math.abs(z1 - z0) + 0.3);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(15, 9.5); t.colorSpace = THREE.SRGBColorSpace;
+    return (this.mesh = new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 }));
   }
+  private chain(x0: number, z0: number, x1: number, z1: number) {
+    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.round(len / 3), h = 1.9, L = len / n, yaw = -Math.atan2(z1 - z0, x1 - x0), at = (i: number) => new THREE.Vector3(x0 + (x1 - x0) * i / n, 0, z0 + (z1 - z0) * i / n);
+    const post = () => new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h + 0.1, 8), M.galv);
+    for (let i = 0; i < n; i++) {
+      const a = at(i), b = at(i + 1), mid = a.clone().lerp(b, 0.5), g = new THREE.Group(), net = new THREE.Mesh(new THREE.PlaneGeometry(L, h), this.chainMat()); net.position.y = h / 2;
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, L, 8).rotateZ(Math.PI / 2), M.galv); rail.position.y = h; const p = post(); p.position.set(-L / 2, h / 2, 0); p.castShadow = rail.castShadow = true;
+      g.add(net, rail, p); g.position.copy(mid); g.rotation.y = yaw; this.add(g);
+      const box = { x0: Math.min(a.x, b.x) - 0.15, x1: Math.max(a.x, b.x) + 0.15, z0: Math.min(a.z, b.z) - 0.15, z1: Math.max(a.z, b.z) + 0.15 }, solid = { ...box }; this.solids.push(solid);
+      this.links.push({ a, b, mid, yaw, len: L, g, gate: null, leaf: null, box, solid, state: 'up', open: 0, want: 0 });
+    }
+    const e = post(); e.position.set(x1, h / 2, z1); this.add(e);
+  }
+  setLink(i: number, state: Link['state']) {
+    const l = this.links[i]; if (!l) return; l.state = state; l.g.visible = state === 'up'; l.open = l.want = 0;
+    if (state === 'gate' && !l.gate) { // two posts that stay put, and a leaf that swings on the first one
+      const h = 1.75, L = l.len - 0.12, leaf = new THREE.Group(), net = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.1, h - 0.1), this.chainMat()); net.position.set(L / 2 + 0.06, h / 2 + 0.1, 0);
+      leaf.add(net, box(L, 0.05, 0.05, M.galv, L / 2 + 0.06, h + 0.08, 0), box(L, 0.05, 0.05, M.galv, L / 2 + 0.06, 0.12, 0), box(0.05, h, 0.05, M.galv, 0.08, h / 2 + 0.1, 0), box(0.05, h, 0.05, M.galv, L + 0.04, h / 2 + 0.1, 0), box(0.1, 0.16, 0.09, M.orange, L - 0.02, 1.05, 0.05));
+      l.gate = new THREE.Group(); l.gate.add(box(0.09, 2.05, 0.09, M.galv, 0, 1.02, 0), box(0.09, 2.05, 0.09, M.galv, l.len, 1.02, 0), leaf); l.leaf = leaf; l.gate.position.copy(l.a); l.gate.rotation.y = l.yaw; this.add(l.gate);
+    }
+    if (l.gate) { l.gate.visible = state === 'gate'; l.leaf!.rotation.y = 0; }
+    this.linkSolid(l);
+  }
+  private linkSolid(l: Link) { Object.assign(l.solid, l.state === 'up' || (l.state === 'gate' && l.open < 0.5) ? l.box : { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 }); }
+  /** The panel within reach of this spot, or -1. */
+  linkNear(p: THREE.Vector3, r: number) {
+    let best = -1, d = r;
+    this.links.forEach((l, i) => { const ab = l.b.clone().sub(l.a), t = THREE.MathUtils.clamp(p.clone().sub(l.a).dot(ab) / ab.lengthSq(), 0.08, 0.92), q = l.a.clone().addScaledVector(ab, t), k = Math.hypot(p.x - q.x, p.z - q.z); if (k < d) { d = k; best = i; } });
+    return best;
+  }
+  /** Fences you built for yourself stay in the world. */
+  setBuilt(list: Built[]) {
+    for (const b of this.built) { this.scene.remove(b.g); for (const s of b.solids) { const k = this.solids.indexOf(s); if (k >= 0) this.solids.splice(k, 1); } }
+    this.built = list.map(f => {
+      const g = new THREE.Group(), solids: Box2[] = [], A = new THREE.Vector3(f.a[0], 0, f.a[1]), B = new THREE.Vector3(f.b[0], 0, f.b[1]), at = postsAt(f.ft).map(ft => A.clone().lerp(B, ft / f.ft)), yaw = Math.atan2(-(B.x - A.x), -(B.z - A.z));
+      at.forEach(p => { g.add(box(0.1, 1.95, 0.1, M.wood, p.x, 0.97, p.z)); solids.push({ x0: p.x - 0.1, x1: p.x + 0.1, z0: p.z - 0.1, z1: p.z + 0.1 }); });
+      for (let i = 1; i < at.length - 1; i++) { const a = at[i], b = at[i + 1], len = a.distanceTo(b), bay = new THREE.Group(), n = Math.ceil(len / 0.3); bay.position.copy(a); bay.rotation.y = yaw;
+        bay.add(...[0.3, 0.98, 1.66].map(y => box(0.045, 0.09, len, M.woodDark, 0.07, y, -len / 2)), box(0.04, 1.8, len - 0.02, M.wood, 0.115, 0.98, -len / 2)); g.add(bay);
+        for (let k = 0; k <= n; k++) { const q = a.clone().lerp(b, k / n); solids.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); } }
+      const gate = gateFrame(), hinge = new THREE.Group(); gate.position.set(0.1, 0.02, -0.08); hinge.add(gate); hinge.position.copy(A); hinge.rotation.y = yaw + 1.2; g.add(hinge); // left standing open
+      g.traverse(o => { o.castShadow = true; }); this.scene.add(g); this.solids.push(...solids); return { g, solids };
+    });
+  }
+  builtNear(list: Built[], p: THREE.Vector3, r: number) { return list.findIndex(f => { const a = new THREE.Vector3(f.a[0], 0, f.a[1]), ab = new THREE.Vector3(f.b[0], 0, f.b[1]).sub(a), t = THREE.MathUtils.clamp(p.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1), q = a.addScaledVector(ab, t); return Math.hypot(p.x - q.x, p.z - q.z) < r; }); }
   private sign(x: number, z: number, lines: string[], bg: string, fg: string, w = 1.3, h = 0.65, yaw = 0, y = 1.7) {
     const g = new THREE.Group();
     const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: textTex(lines, bg, fg, 512, Math.round(512 * h / w)), roughness: 0.6 }));
@@ -263,6 +303,7 @@ export class World {
   }
 
   update(dt: number) {
+    for (const l of this.links) if (l.state === 'gate' && l.open !== l.want) { l.open += Math.sign(l.want - l.open) * Math.min(Math.abs(l.want - l.open), dt * 1.6); l.leaf!.rotation.y = l.open * 1.5; this.linkSolid(l); }
     this.gateOpen += Math.sign(this.gateTarget - this.gateOpen) * Math.min(Math.abs(this.gateTarget - this.gateOpen), dt * 0.45);
     this.gate.position.x = GATE.x - this.gateOpen * GATE.half * 2;
     this.gateSolid.x1 = GATE.x + GATE.half - this.gateOpen * GATE.half * 2;

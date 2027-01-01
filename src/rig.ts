@@ -89,6 +89,9 @@ const curve = (...p: [number, number][]) => new THREE.CatmullRomCurve3(p.map(([x
 // Out of the yard, next door to get loaded, around the pad, then down the road to the customer's driveway.
 const routeTo = (dx: number) => curve([-122, -66], [-122, -54], [-122, -42], [-126, -28], [-130, -14], [-130.5, -5], [-138, -2.5], [-150, -2.5], [-165, -2.5], [-172.5, -5], [-175, -14], [-175.5, -30], [-179, -42], [-186, -50],
   [-190, -57], [-187, -63], [-181, -63], [-176.5, -56], [-175, -44], [-175, -28], [-175, -14], [-173, -4], [-165, 2.5], [-150, 2.5], ...(dx > -200 ? [[dx / 2, 2.5] as [number, number]] : []), [150 + dx, 2.5], [172 + dx, 2.5], [181 + dx, 0.5], [185.3 + dx, -6], [185.5 + dx, -14], [185.5 + dx, -20]);
+/** The same run next door for sand and stone, then off the road to a spot beside a fence of your own. */
+const routeOwn = (x: number, z: number) => { const e = x >= -150 ? 1 : -1, side = z > 0 ? 1 : -1, pre = routeTo(0).points.slice(0, 24).map(p => [p.x, p.z] as [number, number]);
+  return curve(...pre, ...(Math.abs(x + 150) > 60 ? [[(x - 150) / 2, 2.5] as [number, number]] : []), [x - 16 * e, 2.5], [x - 5 * e, 2.5 + side * 3], [x, side * Math.max(9, Math.abs(z) * 0.5)], [x, z]); };
 const PARK = 23;
 
 /** Your second truck. Once the yard guy has the order it pulls in next door to get loaded, then parks in the customer's driveway until the posts are in. */
@@ -97,10 +100,12 @@ export class StoneCrew {
   private truck = makeTruck('#8a2f22'); private tr = makeStoneTrailer(); private s = PARK; private v = 0; private route = routeTo(0); private len = 0; private stop = 0; private c = this.route; private yaw = 0; private t = 0; private loaded = false;
   constructor() { this.root.add(this.truck.root, this.tr.root); this.setLot(0); }
   /** Points the route at the street the job is on. */
-  setLot(dx: number, at: 'yard' | 'site' | 'gone' = 'yard') {
-    this.route = routeTo(dx); this.len = this.route.getLength(); let d = 1e9;
+  setLot(dx: number, at: 'yard' | 'site' | 'gone' = 'yard') { this.use(routeTo(dx)); this.reset(at); }
+  /** Send the crew to a fence of your own instead of a customer's driveway. */
+  setTarget(x: number, z: number) { const at = this.state; this.use(routeOwn(x, z)); if (at === 'yard' || at === 'site' || at === 'gone') this.reset(at); }
+  private use(route: THREE.CatmullRomCurve3) {
+    this.route = route; this.len = this.route.getLength(); let d = 1e9;
     for (let i = 0; i < 1200; i++) { const u = i / 2000, q = this.route.getPointAt(u), k = Math.hypot(q.x + 186, q.z + 50); if (k < d) { d = k; this.stop = u * this.len; } }
-    this.reset(at);
   }
   reset(at: 'yard' | 'site' | 'gone' = 'yard') { this.state = at; this.c = this.route; this.s = at === 'site' ? this.len : PARK; this.v = this.t = 0; this.loaded = at !== 'yard'; this.root.visible = at !== 'gone'; this.fill(this.loaded ? 1 : 0); this.place(0); }
   get mixer() { return dirOf(this.tyaw).multiplyScalar(-2.9).add(this.tpos); }

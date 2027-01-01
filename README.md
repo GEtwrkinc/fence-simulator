@@ -3,6 +3,12 @@
 A 3D browser game about running a fence job the way a crew really does it.
 One yard, the lawn care place next door, one street and one 6 ft wood privacy job.
 
+## Work on the world
+
+- **Chain link comes apart.** Walk up to any panel of the yard fence and hold to take it down. A gap on the west side is a shortcut to Van Duzen's.
+- **Hang a gate in the gap** for $60, then open and close it. Or put the panel back.
+- **Build a fence of your own, anywhere.** Pick it on the job board (28, 36 or 44 ft). Load up, drive wherever you like, drive the first stake, walk the length and drive the end stake. The stone trailer comes to you. No pay, but the fence stays in the world. Hold beside it to tear it out.
+
 ## The yard
 
 - **Three streets, three jobs.** Every morning the board deals a small, a medium and a long job, one on each street. Some lots have an old fence to tear out and haul away, some are bare, some have a gas line.
