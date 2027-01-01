@@ -1,8 +1,10 @@
 // Job rules and scoring. No graphics in here, so it can move to a server later as is.
-import { DELIVERY, DIG, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, YARD_STOCK } from './config';
+import { DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, YARD_STOCK } from './config';
 
 export type Bed = Record<Mat, number>;
-export interface Hole { depth: number; set: boolean; lean: number }
+export interface Hole { depth: number; set: boolean; lean: number; dirt: number }
+/** An old post and its concrete plug, on its way from the ground to the crate. */
+export interface Old { pulled: number; at: 'ground' | 'machine' | 'trailer' | 'crate'; hits: number }
 export interface Order { to: 'yard' | 'site'; mats: Bed; wait: number }
 export interface Job {
   phase: 'offer' | 'active' | 'done';
@@ -13,14 +15,25 @@ export interface Job {
   holes: Hole[];
   sections: number[]; // 0..1 built
   gateGap: number | null; // inches
-  cleaned: boolean;
   hours: number;
   yells: number;
   extraTrip: boolean;
   gasHit: boolean;
   badLayouts: number;
   ground: Bed; // dropped at the site
-  stock: Partial<Bed>; // left in the yard
+  old: Old[];
+  barrow: number; // dirt in the wheelbarrow
+  wet: number; // mixed concrete in the wheelbarrow, in posts
+  stone: number; // sand and stone left on the stone trailer, in posts
+  stoneBought: number; // yards
+  stoneRuns: number; // times the crew had to go back for more
+  trailerDirt: number;
+  tipped: boolean;
+  scraps: 'none' | 'lawn' | 'trailer' | 'crate';
+  walked: boolean; // customer has seen it
+  rigOut: boolean; // trailer has left the yard
+  leftBehind: string[];
+  stock: Bed; // left in the yard
   order: Order | null;
   orders: number;
 }
@@ -28,7 +41,8 @@ export interface Job {
 export const emptyBed = (): Bed => ({ posts: 0, rails: 0, boards: 0, bags: 0, gate: 0 });
 export const newJob = (): Job => ({
   phase: 'offer', planFt: JOB.saidFt, remeasured: false, laidOut: false, bed: emptyBed(), holes: [], sections: [],
-  gateGap: null, cleaned: false, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
+  gateGap: null, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
+  old: JOB.oldPosts.map(() => ({ pulled: 0, at: 'ground' as const, hits: 0 })), barrow: 0, wet: 0, stone: 0, stoneBought: 0, stoneRuns: 0, trailerDirt: 0, tipped: false, scraps: 'none', walked: false, rigOut: false, leftBehind: [],
   ground: emptyBed(), stock: { ...YARD_STOCK }, order: null, orders: 0,
 });
 
@@ -53,7 +67,7 @@ export function layout(j: Job, sections: number): boolean {
   j.planFt = JOB.actualFt;
   j.laidOut = true;
   j.hours += HOURS.layout;
-  j.holes = postsAt(JOB.actualFt).map(() => ({ depth: 0, set: false, lean: 0 }));
+  j.holes = postsAt(JOB.actualFt).map(() => ({ depth: 0, set: false, lean: 0, dirt: 0 }));
   j.sections = Array(sections).fill(0);
   return true;
 }
@@ -64,7 +78,7 @@ export function remaining(j: Job): Bed {
   if (!j.laidOut) return need;
   const posts = j.holes.filter(h => !h.set).length;
   const secs = j.sections.filter(s => s === 0).length;
-  return { posts, bags: posts * PER.bagsPerPost, rails: secs * PER.rails, boards: secs * PER.boards, gate: j.gateGap === null ? 1 : 0 };
+  return { posts, bags: Math.max(0, posts - j.wet) * PER.bagsPerPost, rails: secs * PER.rails, boards: secs * PER.boards, gate: j.gateGap === null ? 1 : 0 };
 }
 export const have = (j: Job, m: Mat) => j.bed[m] + j.ground[m];
 /** What is still missing. Pass true to count a delivery already on its way to the site. */
@@ -74,10 +88,10 @@ export function shortList(j: Job, counting = false): { mat: Mat; n: number }[] {
 }
 
 export function load(j: Job, m: Mat, dir: 1 | -1): boolean {
-  const s = j.stock[m], n = dir > 0 ? Math.min(MATS[m].step, s ?? Infinity) : Math.min(MATS[m].step, j.bed[m]);
+  const n = dir > 0 ? Math.min(MATS[m].step, j.stock[m]) : Math.min(MATS[m].step, j.bed[m]);
   if (n <= 0) return false;
   j.bed[m] += dir * n;
-  if (s !== undefined) j.stock[m] = s - dir * n;
+  j.stock[m] -= dir * n;
   if (j.laidOut && dir > 0 && !j.extraTrip) { j.extraTrip = true; j.hours += HOURS.extraTrip; } // crew stands around
   return true;
 }
@@ -85,7 +99,8 @@ export function load(j: Job, m: Mat, dir: 1 | -1): boolean {
 export function dig(j: Job, i: number, dt: number, auger: boolean): 'ok' | 'gas' {
   const h = j.holes[i];
   if (h.depth === 0) j.hours += auger ? HOURS.auger : HOURS.handDig;
-  h.depth = Math.min(DIG.max, h.depth + dt * (auger ? DIG.auger : DIG.hand));
+  const d0 = h.depth; h.depth = Math.min(DIG.max, h.depth + dt * (auger ? DIG.auger : DIG.hand));
+  h.dirt += (h.depth - d0) / DIG.frost;
   if (auger && i === JOB.gasLinePost && !j.gasHit && h.depth > 20) { j.gasHit = true; j.hours += HOURS.gasHit; return 'gas'; }
   return 'ok';
 }
@@ -115,7 +130,7 @@ export function order(j: Job, to: Order['to'], mats: Bed): boolean {
 }
 export function deliver(j: Job) {
   const o = j.order; if (!o) return;
-  for (const m of MAT_KEYS) { if (o.to === 'site') j.ground[m] += o.mats[m]; else if (j.stock[m] !== undefined) j.stock[m]! += o.mats[m]; }
+  for (const m of MAT_KEYS) { if (o.to === 'site') j.ground[m] += o.mats[m]; else j.stock[m] += o.mats[m]; }
   j.order = null;
 }
 
@@ -123,14 +138,14 @@ export function deliver(j: Job) {
 export const isPlumb = (lean: number) => Math.abs(lean) <= 0.3;
 export function setPost(j: Job, i: number, lean: number): boolean {
   const h = j.holes[i];
-  if (h.set || h.depth < DIG.minSet || have(j, 'posts') < 1 || have(j, 'bags') < PER.bagsPerPost) return false;
-  take(j, 'posts', 1); take(j, 'bags', PER.bagsPerPost);
+  if (h.set || h.depth < DIG.minSet || have(j, 'posts') < 1 || j.wet < 1) return false;
+  take(j, 'posts', 1); j.wet--;
   h.set = true; h.lean = lean; j.hours += HOURS.setPost;
   return true;
 }
 
 export const canBuild = (j: Job, i: number) =>
-  j.sections[i] > 0 || (have(j, 'rails') >= PER.rails && have(j, 'boards') >= PER.boards);
+  j.old.every(o => o.at !== 'ground') && (j.sections[i] > 0 || (have(j, 'rails') >= PER.rails && have(j, 'boards') >= PER.boards));
 export function build(j: Job, i: number, amount: number) {
   if (!canBuild(j, i)) return;
   if (j.sections[i] === 0) { take(j, 'rails', PER.rails); take(j, 'boards', PER.boards); j.hours += HOURS.section; }
@@ -139,21 +154,58 @@ export function build(j: Job, i: number, amount: number) {
 
 export function hangGate(j: Job, gap: number): boolean {
   if (have(j, 'gate') < 1 || j.gateGap !== null) return false;
-  take(j, 'gate', 1); j.gateGap = gap; j.hours += HOURS.gate;
+  take(j, 'gate', 1); j.gateGap = gap; j.scraps = 'lawn'; j.hours += HOURS.gate;
   return true;
 }
-export function cleanUp(j: Job) { if (!j.cleaned) { j.cleaned = true; j.hours += HOURS.clean; } }
 
-export type Stage = 'Brief' | 'Load' | 'Layout' | 'Dig' | 'Set' | 'Build' | 'Gate' | 'Inspect';
-export const STAGES: Stage[] = ['Brief', 'Load', 'Layout', 'Dig', 'Set', 'Build', 'Gate', 'Inspect'];
+// ---------- tear-out, dirt and the dump run ----------
+/** Pull with the machine. Returns true when it lets go. */
+export function pull(j: Job, i: number, amount: number): boolean {
+  const o = j.old[i]; if (o.at !== 'ground' || j.old.some(x => x.at === 'machine')) return false;
+  if (o.pulled === 0) j.hours += HOURS.pull;
+  o.pulled = Math.min(1, o.pulled + amount); if (o.pulled < 1) return false;
+  o.at = 'machine'; return true;
+}
+export function dropPlug(j: Job) { const o = j.old.find(x => x.at === 'machine'); if (o) o.at = 'trailer'; }
+export const dirtLeft = (j: Job) => j.holes.reduce((t, h) => t + h.dirt, 0);
+/** One mixer batch: portland off the pile, sand and stone off the trailer. Never mixes more than the posts need. */
+export function batchSize(j: Job) { return Math.min(PER.batch, j.holes.filter(h => !h.set).length, Math.floor(have(j, 'bags') / PER.bagsPerPost), j.stone); }
+export function buyStone(j: Job, yards: number) { j.stoneBought += yards; j.stone += yards * PER.postsPerYard; }
+export function moreStone(j: Job) { j.stoneRuns++; j.stone += PER.postsPerYard; j.hours += HOURS.extraTrip; }
+export function mix(j: Job): number {
+  const n = j.wet || j.barrow ? 0 : batchSize(j); if (n < 1) return 0;
+  take(j, 'bags', n * PER.bagsPerPost); j.stone -= n; j.wet = n; j.hours += HOURS.mix; return n;
+}
+export function shovel(j: Job, i: number, dt: number): boolean {
+  if (j.wet) return false;
+  const h = j.holes[i], n = Math.min(h.dirt, DIRT.barrow - j.barrow, dt * DIRT.shovel);
+  h.dirt -= n; j.barrow += n; if (h.dirt < 0.01) h.dirt = 0; return n > 0;
+}
+export function dumpBarrow(j: Job) { if (j.barrow > 0) { j.trailerDirt += j.barrow; j.barrow = 0; j.hours += HOURS.barrowRun; } }
+export function loadScraps(j: Job) { if (j.scraps === 'lawn') { j.scraps = 'trailer'; j.hours += HOURS.clean; } }
+export function tossScraps(j: Job) { if (j.scraps === 'trailer') j.scraps = 'crate'; }
+/** The corner plug is too big to throw until it has been broken up. */
+export const isBig = (i: number) => i === JOB.oldPosts.length - 1;
+export function tossPlug(j: Job): 'smash' | 'tossed' | null {
+  const i = j.old.findIndex(o => o.at === 'trailer'); if (i < 0) return null;
+  if (isBig(i) && j.old[i].hits < SLEDGE_HITS) { j.old[i].hits++; return 'smash'; }
+  j.old[i].at = 'crate'; return 'tossed';
+}
+export function tip(j: Job) { j.tipped = true; j.trailerDirt = 0; j.hours += HOURS.dump; }
+export const dumped = (j: Job) => j.scraps !== 'trailer' && j.old.every(o => o.at !== 'trailer') && j.trailerDirt === 0;
+
+export type Stage = 'Brief' | 'Stone' | 'Load' | 'Hitch' | 'Layout' | 'Dig' | 'Set' | 'Haul' | 'Build' | 'Gate' | 'Inspect' | 'Dump';
+export const STAGES: Stage[] = ['Brief', 'Stone', 'Load', 'Hitch', 'Layout', 'Dig', 'Set', 'Haul', 'Build', 'Gate', 'Inspect', 'Dump'];
 export function stageOf(j: Job): Stage {
   if (j.phase === 'offer') return 'Brief';
-  if (!j.laidOut) return shortList(j, true).length ? 'Load' : 'Layout';
+  if (!j.laidOut) return !j.stoneBought ? 'Stone' : shortList(j, true).length ? 'Load' : j.rigOut ? 'Layout' : 'Hitch';
+  if (j.old.some(o => o.at === 'ground' || o.at === 'machine')) return 'Dig';
   if (j.holes.some(h => !h.set && h.depth < DIG.minSet)) return 'Dig';
   if (j.holes.some(h => !h.set)) return 'Set';
+  if (j.sections.every(s => s === 0) && dirtLeft(j) + j.barrow > DIRT.leave) return 'Haul';
   if (j.sections.some(s => s < 1)) return 'Build';
   if (j.gateGap === null) return 'Gate';
-  return 'Inspect';
+  return j.walked ? 'Dump' : 'Inspect';
 }
 
 export interface Report {
@@ -179,7 +231,15 @@ export function inspect(j: Job): Report {
   else ok('One trip for material');
   if (j.badLayouts) hit(j.badLayouts * 4, 'Layout had to be redone');
   if (j.yells) hit(Math.min(8, j.yells * 2), `Speeding in the yard, ${j.yells} time${j.yells > 1 ? 's' : ''}`);
-  j.cleaned ? ok('Site left clean') : hit(6, 'Scraps left on the lawn');
+  const mess = dirtLeft(j) + j.barrow > DIRT.leave;
+  if (mess) hit(6, 'Dirt left on the lawn');
+  if (j.scraps === 'lawn') hit(6, 'Scraps left on the lawn');
+  if (!mess && j.scraps !== 'lawn') ok('Site left clean');
+  if (j.leftBehind.length) hit(10 * j.leftBehind.length, `Did not make it home: ${j.leftBehind.join(', ')}`);
+  else if (!dumped(j)) hit(6, 'Trailer came home full');
+  else ok('Dump run done, all the gear came home');
+  if (j.stoneRuns) hit(4 * j.stoneRuns, 'Ran out of sand and stone');
+  if (j.stoneBought * PER.postsPerYard - j.holes.length >= PER.postsPerYard) hit(2, 'Hauled more stone than the job needed');
   const waste = MAT_KEYS.reduce((t, m) => t + have(j, m) * MATS[m].price, 0);
   if (waste > 60) hit(Math.min(10, Math.ceil(waste / 60)), `$${waste} of extra material hauled around`);
 

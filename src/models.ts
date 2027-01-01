@@ -66,7 +66,8 @@ function profile(pts: [number, number][], width: number, mat: THREE.Material, be
 
 export interface TruckModel { root: THREE.Group; body: THREE.Group; front: THREE.Group[]; wheels: THREE.Object3D[]; bed: THREE.Group; brake: THREE.MeshStandardMaterial }
 /** Crew cab pickup, generic badging. Nose points to +z. */
-export function makeTruck(): TruckModel {
+export function makeTruck(color?: string): TruckModel {
+  const paint = color ? M.paint.clone() : M.paint; if (color) paint.color.set(color);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   // lower body with wheel arches
   const s = new THREE.Shape();
@@ -75,21 +76,21 @@ export function makeTruck(): TruckModel {
   s.lineTo(-0.95, 0.95); s.lineTo(-3.05, 0.95);
   const g = new THREE.ExtrudeGeometry(s, { depth: 1.88, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.06, bevelSegments: 3, curveSegments: 14 });
   g.translate(0, 0, -0.94); g.rotateY(-Math.PI / 2);
-  const low = new THREE.Mesh(g, M.paint); low.castShadow = low.receiveShadow = true; body.add(low);
+  const low = new THREE.Mesh(g, paint); low.castShadow = low.receiveShadow = true; body.add(low);
   // cab: glass block, then painted roof and pillars
   body.add(profile([[-0.9, 1.4], [1.25, 1.4], [0.55, 2.02], [-0.75, 2.05]], 1.72, M.glass, 0.03));
-  body.add(box(1.62, 0.08, 1.4, M.paint, 0, 2.07, -0.1, 0.04));
+  body.add(box(1.62, 0.08, 1.4, paint, 0, 2.07, -0.1, 0.04));
   for (const x of [-0.84, 0.84]) {
-    body.add(box(0.09, 0.64, 0.12, M.paint, x, 1.72, -0.82), box(0.07, 0.62, 0.1, M.paint, x * 1.01, 1.72, 0.0));
-    const a = box(0.08, 0.95, 0.08, M.paint, x, 1.72, 0.9); a.rotation.x = -0.84; body.add(a);
+    body.add(box(0.09, 0.64, 0.12, paint, x, 1.72, -0.82), box(0.07, 0.62, 0.1, paint, x * 1.01, 1.72, 0.0));
+    const a = box(0.08, 0.95, 0.08, paint, x, 1.72, 0.9); a.rotation.x = -0.84; body.add(a);
     body.add(box(0.03, 0.05, 0.2, M.chrome, x * 1.2, 1.2, 0.2), box(0.03, 0.05, 0.2, M.chrome, x * 1.2, 1.2, -0.75));
     body.add(box(0.24, 0.24, 0.1, M.black, x * 1.36, 1.55, 0.85, 0.04));
     body.add(box(0.14, 0.1, 2.3, M.black, x * 1.18, 0.45, 0, 0.04));
-    body.add(box(0.1, 0.5, 2.15, M.paint, x * 1.14, 1.2, -2.0, 0.04)); // bed sides
+    body.add(box(0.1, 0.5, 2.15, paint, x * 1.14, 1.2, -2.0, 0.04)); // bed sides
     body.add(box(0.13, 0.05, 2.15, M.black, x * 1.14, 1.47, -2.0));
   }
   for (const z of [0.56, -0.9]) body.add(box(2.01, 0.8, 0.012, M.black, 0, 1.0, z)); // door seams
-  body.add(box(1.96, 0.5, 0.08, M.paint, 0, 1.2, -3.07, 0.03), box(1.8, 0.5, 0.06, M.black, 0, 1.2, -0.95));
+  body.add(box(1.96, 0.5, 0.08, paint, 0, 1.2, -3.07, 0.03), box(1.8, 0.5, 0.06, M.black, 0, 1.2, -0.95));
   body.add(box(1.82, 0.04, 2.1, M.black, 0, 1.0, -2.0));
   // face
   body.add(box(1.3, 0.42, 0.08, M.black, 0, 1.0, 3.1, 0.03), box(1.34, 0.06, 0.1, M.chrome, 0, 1.0, 3.12));
@@ -120,6 +121,66 @@ export function makeFlatbed() {
   const tire = new THREE.CylinderGeometry(0.48, 0.48, 0.36, 24).rotateZ(Math.PI / 2), rim = new THREE.CylinderGeometry(0.26, 0.26, 0.38, 6).rotateZ(Math.PI / 2);
   for (const z of [2.9, -1.9, -3.0]) for (const x of [-0.92, 0.92]) { const w = new THREE.Group(), t = new THREE.Mesh(tire, M.rubber); t.castShadow = true; w.add(t, new THREE.Mesh(rim, M.chrome)); w.position.set(x, 0.48, z); root.add(w); wheels.push(w); }
   return { root, wheels };
+}
+
+/** Tandem trailer. Origin sits between the axles, coupler toward +z. `deck` tips about its back edge. */
+function trailerBase(len: number, w: number, color: string) {
+  const root = new THREE.Group(), deck = new THREE.Group(), steel = std(color, 0.55, 0.3), wheels: THREE.Object3D[] = [];
+  const tire = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 22).rotateZ(Math.PI / 2), rim = new THREE.CylinderGeometry(0.2, 0.2, 0.26, 8).rotateZ(Math.PI / 2);
+  for (const z of [-0.42, 0.42]) for (const x of [-1, 1]) { const g = new THREE.Group(), t = new THREE.Mesh(tire, M.rubber); t.castShadow = true; g.add(t, new THREE.Mesh(rim, M.chrome)); g.position.set(x * (w / 2 + 0.16), 0.36, z); root.add(g); wheels.push(g); }
+  for (const x of [-1, 1]) root.add(box(0.3, 0.06, 1.75, steel, x * (w / 2 + 0.16), 0.8, 0, 0.02));
+  root.add(box(w * 0.7, 0.12, len, M.black, 0, 0.48, 0));
+  for (const s of [-1, 1]) { const a = box(0.09, 0.1, 1.6, M.black, s * 0.36, 0.48, len / 2 + 0.62); a.rotation.y = -s * 0.46; root.add(a); }
+  root.add(box(0.14, 0.12, 0.3, M.galv, 0, 0.5, 3.5), box(0.07, 0.6, 0.07, M.galv, 0.14, 0.5, 3.1));
+  deck.position.set(0, 0.58, -len / 2); root.add(deck); deck.add(box(w, 0.07, len, steel, 0, 0, len / 2));
+  return { root, deck, wheels, steel };
+}
+export function makeDumpTrailer() {
+  const L = 4.4, W = 1.9, t = trailerBase(L, W, '#26282b'), h = 0.75;
+  for (const x of [-1, 1]) { t.deck.add(box(0.06, h, L, t.steel, x * W / 2, h / 2, L / 2)); for (let i = 0; i < 6; i++) t.deck.add(box(0.06, h, 0.08, t.steel, x * (W / 2 + 0.05), h / 2, 0.15 + i * (L - 0.3) / 5)); }
+  t.deck.add(box(W, h, 0.06, t.steel, 0, h / 2, L));
+  const ramps = new THREE.Group(); for (const x of [-0.6, 0.6]) { const r = box(0.42, 0.06, 1.7, M.galv, x, -0.28, -0.8); r.rotation.x = -0.34; ramps.add(r); } t.deck.add(ramps);
+  const dirt = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.dirt); dirt.position.set(0, 0.03, L * 0.8); dirt.castShadow = dirt.receiveShadow = true; t.deck.add(dirt);
+  return { ...t, ramps, dirt };
+}
+/** Stone trailer: bulk stone, bulk sand and a mixer on the back. */
+export function makeStoneTrailer() {
+  const L = 4.8, W = 1.95, t = trailerBase(L, W, '#3a3f44');
+  for (const x of [-1, 1]) t.deck.add(box(0.06, 0.55, 3.3, M.woodDark, x * W / 2, 0.28, L - 1.65));
+  for (const z of [L, L - 1.65, L - 3.3]) t.deck.add(box(W, 0.55, 0.06, M.woodDark, 0, 0.28, z));
+  const heap = (z: number, c: string) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 8, 0, 6.3, 0, 1.57), new THREE.MeshStandardMaterial({ map: noiseTex(c, ['#6f6a62', '#d8d0c0', '#8d867a'], 3000, 5, [2, 2]), roughness: 1 })); m.scale.set(0.9, 0.62, 0.76); m.position.set(0, 0.16, z); m.castShadow = true; t.deck.add(m); return m; };
+  const heaps = [heap(L - 0.83, '#8f8b85'), heap(L - 2.48, '#cdb07a')];
+  const drum = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.8, 20, 1, true), new THREE.MeshStandardMaterial({ color: '#e0a21b', roughness: 0.5, side: THREE.DoubleSide })); body.castShadow = true;
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 8, 0, 6.3, 1.57, 1.57), M.orange); cap.position.y = -0.4; drum.add(body, cap); for (let i = 0; i < 3; i++) { const f = box(0.06, 0.7, 0.05, M.black, 0.36 * Math.cos(i * 2.1), 0, 0.36 * Math.sin(i * 2.1)); drum.add(f); }
+  const tilt = new THREE.Group(); tilt.position.set(0, 0.95, 0.62); tilt.rotation.x = -0.75; tilt.add(drum); t.deck.add(tilt, box(0.1, 0.9, 0.1, M.black, -0.52, 0.45, 0.62), box(0.1, 0.9, 0.1, M.black, 0.52, 0.45, 0.62), box(0.35, 0.4, 0.35, M.red, 0.72, 0.3, 0.7, 0.04));
+  return { ...t, drum, heaps };
+}
+/** Stand-on mini skid with an auger. Tool end points to +z. */
+export function makeMammoth() {
+  const root = new THREE.Group(), yel = std('#e5a913', 0.45, 0.2);
+  for (const x of [-0.42, 0.42]) { root.add(box(0.22, 0.42, 1.35, M.rubber, x, 0.23, 0, 0.18)); for (let i = 0; i < 4; i++) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.25, 12).rotateZ(Math.PI / 2), M.galv); w.position.set(x, 0.2, -0.45 + i * 0.3); root.add(w); } }
+  root.add(box(0.6, 0.62, 1.0, yel, 0, 0.72, -0.05, 0.07), box(0.56, 0.3, 0.3, M.black, 0, 1.1, -0.35, 0.05), box(0.56, 0.05, 0.42, M.black, 0, 0.26, -0.86), box(0.5, 0.04, 0.04, M.black, 0, 1.28, -0.5));
+  for (const x of [-0.38, 0.38]) { const a = box(0.09, 0.13, 1.45, yel, x, 1.02, 0.35, 0.02); a.rotation.x = 0.16; root.add(a); }
+  root.add(box(0.86, 0.34, 0.08, M.black, 0, 0.82, 1.02));
+  const auger = new THREE.Group(), n = 64, g = new THREE.InstancedMesh(new THREE.BoxGeometry(0.17, 0.018, 0.1), M.galv, n), o = new THREE.Object3D();
+  for (let i = 0; i < n; i++) { const a = i * 0.52; o.position.set(Math.cos(a) * 0.09, -0.15 - i * 0.0175, Math.sin(a) * 0.09); o.rotation.set(0, -a, 0); o.updateMatrix(); g.setMatrixAt(i, o.matrix); } g.castShadow = true;
+  auger.add(box(0.06, 1.3, 0.06, M.galv, 0, -0.65, 0), g, box(0.24, 0.26, 0.24, M.black, 0, 0.06, 0, 0.04)); auger.position.set(0, 1.42, 1.6);
+  const mast = new THREE.Group(); mast.add(box(0.1, 0.1, 0.62, M.black, 0, 1.5, 1.3)); root.add(mast, auger, box(0.1, 0.72, 0.08, M.black, 0, 1.18, 1.04));
+  return { root, auger };
+}
+export function makeBarrow() {
+  const root = new THREE.Group(), s = new THREE.Shape([new THREE.Vector2(-0.34, 0), new THREE.Vector2(0.3, 0), new THREE.Vector2(0.56, 0.36), new THREE.Vector2(-0.5, 0.36)]);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.56, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.04, bevelSegments: 2 }); g.translate(0, 0, -0.28); g.rotateY(-Math.PI / 2);
+  const tub = new THREE.Mesh(g, std('#2f6b46', 0.5, 0.2)); tub.position.y = 0.36; tub.castShadow = true; root.add(tub);
+  const w = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.06, 8, 18).rotateY(Math.PI / 2), M.rubber); w.position.set(0, 0.21, 0.6); w.castShadow = true; root.add(w);
+  for (const x of [-0.27, 0.27]) { const h = box(0.045, 0.045, 1.5, M.wood, x, 0.42, -0.2); h.rotation.x = 0.16; root.add(h, box(0.04, 0.34, 0.04, M.black, x, 0.18, -0.3)); }
+  const fill = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, 6.3, 0, 1.57), M.dirt); fill.position.set(0, 0.68, 0.02); root.add(fill);
+  return { root, fill };
+}
+/** Concrete footing with the rotten stub of a post still in it. */
+export function makePlug(big: boolean) {
+  const g = new THREE.Group(), r = big ? 0.3 : 0.17, h = big ? 0.85 : 0.65, c = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.86, h, 11), M.concrete); c.castShadow = true;
+  g.add(c, box(0.09, 0.35, 0.09, std('#7d7568', 1), 0, h / 2 + 0.16, 0)); return g;
 }
 
 export interface Person { root: THREE.Group; legs: THREE.Group[]; arms: THREE.Group[] }

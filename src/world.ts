@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FT, JOB, Mat } from './config';
-import { box, M, makeHouse, makePerson, noiseTex, rnd, textTex } from './models';
+import { box, M, makeHouse, makePlug, makePerson, noiseTex, rnd, textTex } from './models';
 
+const std2 = new THREE.MeshStandardMaterial({ color: '#7f8a45', roughness: 1 });
 export interface Box2 { x0: number; x1: number; z0: number; z1: number; truckOnly?: boolean }
 export const YARD = { x0: -160, x1: -100, z0: -75, z1: -10 };
 export const GATE = { x: -130, z: -10, half: 4.2 };
@@ -19,6 +20,12 @@ export const SITE = new THREE.Vector3(LINE.x, 0, -24);
 export const CUSTOMER = new THREE.Vector3(181, 0, -11.5);
 export const SCRAP = new THREE.Vector3(179.5, 0, -25);
 export const DROP = new THREE.Vector3(171.5, 0, -9.8); // where material lands on site
+export const rigHome = { trailer: [-138.5, -61], machine: [-132.5, -58], barrow: [-134.6, -62.5] } as const;
+// Van Duzen Lawn Care, next door to the yard
+export const VD = { x0: -246, x1: -166, z0: -126, z1: -10, lane: -175 };
+export const DUMP = new THREE.Vector3(-171, 0, -102);
+export const YARDGUY = new THREE.Vector3(-181, 0, -50);
+export const CRATES = { wood: new THREE.Vector3(-189, 0, -108), stone: new THREE.Vector3(-182, 0, -108) };
 export const inYard = (x: number, z: number) => x > YARD.x0 && x < YARD.x1 && z > YARD.z0 && z < YARD.z1;
 
 export class World {
@@ -27,13 +34,13 @@ export class World {
   sun = new THREE.DirectionalLight('#fff0d6', 3.4);
   customer = makePerson('#7d9bb5', null);
   scrap = new THREE.Group();
-  bags: THREE.Object3D[] = []; sitePile = new THREE.Group(); groundSolid: Box2 = { x0: DROP.x - 1, x1: DROP.x + 1, z0: DROP.z - 1.7, z1: DROP.z + 1.3 };
+  bags: THREE.Object3D[] = []; crateWood = new THREE.Group(); crateStone = new THREE.Group(); dirtPile!: THREE.Mesh; sitePile = new THREE.Group(); groundSolid: Box2 = { x0: DROP.x - 1, x1: DROP.x + 1, z0: DROP.z - 1.7, z1: DROP.z + 1.3 };
   gateOpen = 0; gateTarget = 0;
   gateSolid: Box2 = { x0: GATE.x - GATE.half, x1: GATE.x + GATE.half, z0: GATE.z - 0.3, z1: GATE.z + 0.3 };
   private gate = new THREE.Group();
 
   constructor() {
-    this.light(); this.ground(); this.yard(); this.street(); this.site();
+    this.light(); this.ground(); this.yard(); this.vanDuzen(); this.street(); this.site();
   }
   private add(...o: THREE.Object3D[]) { this.scene.add(...o); }
   private solid(x: number, z: number, w: number, d: number) { this.solids.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }); }
@@ -58,12 +65,13 @@ export class World {
     this.flat(0, 0, 900, 900, 0, grass);
     const tar = (r: [number, number]) => new THREE.MeshStandardMaterial({ map: noiseTex('#4a4b4d', ['#3a3b3d', '#5f6062', '#6a6a6a'], 5000, 2, r), roughness: 0.95 });
     this.flat(0, 0, 560, 10, 0.03, tar([90, 2])); this.flat(162, -42.5, 8, 75, 0.028, tar([2, 12]));
+    const bulb = new THREE.Mesh(new THREE.CircleGeometry(13, 44).rotateX(-Math.PI / 2), tar([4, 4])); bulb.position.set(162, 0.027, -85); bulb.receiveShadow = true; this.add(bulb); // room to swing a trailer around
     const gravel = (r: [number, number]) => new THREE.MeshStandardMaterial({ map: noiseTex('#9a938a', ['#7d776e', '#b8b1a5', '#6b665e', '#c9c3b8'], 7000, 4, r), roughness: 1 });
     this.flat(-130, -42.5, 59, 64, 0.02, gravel([12, 13])); this.flat(-130, -7.5, 9, 6, 0.025, gravel([2, 1]));
     const line = new THREE.MeshStandardMaterial({ color: '#e8c33f', roughness: 0.8 }), n = 70;
     const dash = new THREE.InstancedMesh(new THREE.BoxGeometry(3, 0.01, 0.14), line, n), m = new THREE.Matrix4();
     for (let i = 0; i < n; i++) dash.setMatrixAt(i, m.makeTranslation(-276 + i * 8, 0.04, 0)); this.add(dash);
-    for (const z of [5.15, -5.15]) for (const [a, b] of z > 0 ? [[-280, 280]] : [[-280, -134.5], [-125.5, 158], [166, 280]]) this.add(box(b - a, 0.14, 0.3, M.concrete, (a + b) / 2, 0.07, z));
+    for (const z of [5.15, -5.15]) for (const [a, b] of z > 0 ? [[-280, 280]] : [[-280, -179], [-171, -134.5], [-125.5, 158], [166, 280]]) this.add(box(b - a, 0.14, 0.3, M.concrete, (a + b) / 2, 0.07, z));
     this.flat(0, 7.2, 560, 1.6, 0.05, M.concrete);
   }
 
@@ -120,9 +128,50 @@ export class World {
     for (let y = 0; y < 5; y++) for (let i = 0; i < 6; i++) bags.add(box(0.62, 0.15, 0.42, M.bag, (i % 2 - 0.5) * 0.66, 0.24 + y * 0.145, ((i >> 1) - 1) * 0.45, 0.06));
     this.bags = [...bags.children]; bags.position.copy(P.bags); this.add(bags, box(1.5, 0.16, 1.5, M.woodDark, P.bags.x, 0.08, P.bags.z)); this.solid(P.bags.x, P.bags.z, 1.5, 1.5);
     for (let i = 0; i < 3; i++) { const g = gateFrame(); g.position.set(P.gate.x + 0.2 * i, 0.02, P.gate.z + 0.6); g.rotation.set(0, Math.PI / 2, 0.14); this.add(g); } this.solid(P.gate.x + 0.2, P.gate.z, 0.9, 1.4);
-    const names: Record<Mat, string> = { posts: 'POSTS', rails: 'RAILS', boards: 'BOARDS', bags: 'CONCRETE', gate: 'GATE KITS' };
+    const names: Record<Mat, string> = { posts: 'POSTS', rails: 'RAILS', boards: 'BOARDS', bags: 'PORTLAND', gate: 'GATE KITS' };
     for (const k of Object.keys(P) as Mat[]) this.sign(P[k].x + 2.6, P[k].z, [names[k]], '#ef6c1a', '#ffffff', 1.5, 0.45, -Math.PI / 2, 1.9);
     for (const [x, z] of [[-158, -25], [-158, -30], [-157, -68]]) this.add(box(1.2, 0.9, 1.2, M.woodDark, x, 0.45, z, 0.03));
+  }
+
+  private vanDuzen() {
+    const gravel = new THREE.MeshStandardMaterial({ map: noiseTex('#a39a8b', ['#857d70', '#c2b8a6', '#6f685d'], 6000, 4, [3, 22]), roughness: 1 }), pad = gravel.clone(); pad.map = gravel.map!.clone(); pad.map.repeat.set(10, 8);
+    this.flat(VD.lane, -45, 7, 80, 0.022, gravel); this.flat(-184, -97, 40, 30, 0.024, pad); this.flat(-189, -48, 24, 46, 0.02, pad);
+    this.sign(-181.5, -9, ['VAN DUZEN', 'LAWN CARE'], '#1f5a34', '#ffffff', 2.6, 1.1, 0, 1.9);
+    // barn
+    const barn = new THREE.Group(), red = new THREE.MeshStandardMaterial({ color: '#8b2a20', roughness: 0.85 }), white = new THREE.MeshStandardMaterial({ color: '#eee9dd', roughness: 0.8 }), tin = new THREE.MeshStandardMaterial({ color: '#8f979b', roughness: 0.4, metalness: 0.6 });
+    const sh = new THREE.Shape(); [[-6, 0], [6, 0], [6, 4.6], [4.1, 7.4], [0, 9.2], [-4.1, 7.4], [-6, 4.6]].forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y)));
+    const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 17, bevelEnabled: false }), red); shell.position.z = -8.5; shell.castShadow = shell.receiveShadow = true; barn.add(shell);
+    for (const s of [-1, 1]) for (const [x0, y0, x1, y1] of [[6.4, 4.2, 4.1, 7.5], [4.1, 7.5, 0, 9.35]]) { const L = Math.hypot(x1 - x0, y1 - y0), r = box(L + 0.1, 0.12, 18, tin, s * (x0 + x1) / 2, (y0 + y1) / 2, 0); r.rotation.z = -s * Math.atan2(y1 - y0, x0 - x1); barn.add(r); }
+    barn.add(box(4.2, 4, 0.12, white, 0, 2, 8.52), box(3.9, 3.7, 0.16, red, 0, 1.95, 8.52)); for (const a of [-0.76, 0.76]) { const c = box(0.2, 5.1, 0.2, white, 0, 1.95, 8.55); c.rotation.z = a; barn.add(c); } barn.add(box(1.4, 1.4, 0.15, white, 0, 6.4, 8.52));
+    barn.position.set(-204, 0, -30); barn.rotation.y = Math.PI / 2; this.add(barn); this.solid(-204, -30, 17.6, 12.6);
+    // salt dome
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(8.5, 40, 18, 0.5, Math.PI * 2 - 1, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c9ccc6', roughness: 0.75, side: THREE.DoubleSide })); dome.scale.y = 0.95; dome.position.set(-202, 1.2, -60); dome.rotation.y = Math.PI; dome.castShadow = true; this.add(dome);
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(8.55, 8.55, 1.3, 40, 1, true, 2.08, Math.PI * 2 - 1), M.concrete); (wall.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; wall.position.set(-202, 0.65, -60); this.add(wall);
+    const salt = new THREE.Mesh(new THREE.ConeGeometry(5.6, 3.9, 28), new THREE.MeshStandardMaterial({ color: '#e6ebee', roughness: 0.9 })); salt.position.set(-203, 1.95, -60); salt.castShadow = true; this.add(salt); this.solid(-202, -60, 15, 15);
+    // sand and stone bays, a loader and the yard guy
+    for (const [z, c] of [[-41.5, '#cdb07a'], [-46.5, '#8f8b85']] as const) { const h = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 8, 0, 6.3, 0, 1.57), new THREE.MeshStandardMaterial({ color: c, roughness: 1 })); h.scale.set(2.6, 1.5, 2.1); h.position.set(-196.6, 0, z); h.castShadow = true; this.add(h); }
+    for (const z of [-39, -44, -49]) this.add(box(5, 1.5, 0.6, M.concrete, -196.5, 0.75, z)); this.add(box(0.6, 1.5, 10.6, M.concrete, -199.2, 0.75, -44)); this.solid(-196.8, -44, 5.6, 10.8);
+    const ld = new THREE.Group(), yel = new THREE.MeshStandardMaterial({ color: '#e0a21b', roughness: 0.5 });
+    ld.add(box(1.5, 0.9, 2.6, yel, 0, 1, 0, 0.1), box(1.2, 1, 1.2, M.black, 0, 1.9, -0.4, 0.08), box(1.9, 0.7, 0.9, yel, 0, 0.6, 2.2, 0.05)); for (const x of [-0.85, 0.85]) { ld.add(box(0.14, 0.14, 1.6, yel, x * 0.8, 1, 1.5)); for (const z of [-0.8, 0.8]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 16).rotateZ(Math.PI / 2), M.rubber); w.position.set(x, 0.55, z); w.castShadow = true; ld.add(w); } }
+    ld.position.set(-191.5, 0, -40); ld.rotation.y = 0.5; this.add(ld); this.solid(-191.5, -40, 2.6, 3.4);
+    const guy = makePerson('#2d6a3e', '#f4f4f0'); guy.root.position.copy(YARDGUY); guy.root.rotation.y = 0.6; this.add(guy.root);
+    // pond at the back
+    const pond = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2d4f5c', roughness: 0.06, metalness: 0.35 })); pond.scale.set(15, 1, 11); pond.position.set(-226, 0.05, -104); this.add(pond);
+    const bank = new THREE.Mesh(new THREE.RingGeometry(0.98, 1.1, 48).rotateX(-Math.PI / 2), M.dirt); bank.scale.copy(pond.scale); bank.position.set(-226, 0.045, -104); bank.receiveShadow = true; this.add(bank); this.solid(-226, -104, 27, 18);
+    for (let i = 0; i < 26; i++) { const a = rnd() * 6.3; const r = box(0.03, 1 + rnd() * 0.6, 0.03, std2, -226 + Math.cos(a) * 15.6, 0.6, -104 + Math.sin(a) * 11.5); r.rotation.z = (rnd() - 0.5) * 0.3; this.add(r); }
+    // two open-top crates, like sea cans with the lids off
+    for (const [p, c] of [[CRATES.wood, '#2c5c82'], [CRATES.stone, '#a5602a']] as const) {
+      const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: 0.3 }), g = new THREE.Group();
+      g.add(box(4.6, 0.1, 9, m, 0, 0.1, 0), box(0.1, 1.5, 9, m, -2.3, 0.8, 0), box(0.1, 1.5, 9, m, 2.3, 0.8, 0), box(4.6, 1.5, 0.1, m, 0, 0.8, -4.5), box(4.6, 1.5, 0.1, m, 0, 0.8, 4.5));
+      for (let i = 0; i < 14; i++) for (const x of [-2.37, 2.37]) g.add(box(0.07, 1.4, 0.3, m, x, 0.8, -4.2 + i * 0.646)); for (let i = 0; i < 7; i++) g.add(box(0.3, 1.4, 0.07, m, -1.95 + i * 0.65, 0.8, 4.57));
+      g.position.copy(p); this.add(g); this.solid(p.x, p.z, 4.9, 9.3);
+    }
+    this.sign(CRATES.wood.x, -103, ['WOOD'], '#f4f4f0', '#15181b', 1.3, 0.5, 0, 1.15); this.sign(CRATES.stone.x, -103, ['CONCRETE'], '#f4f4f0', '#15181b', 1.3, 0.5, 0, 1.15);
+    for (let i = 0; i < 70; i++) { const b = box(0.14, 0.03, 0.7 + rnd() * 1.2, i % 3 ? M.woodDark : M.wood, (rnd() - 0.5) * 3.4, 0.3 + i * 0.007, (rnd() - 0.5) * 7); b.rotation.set((rnd() - 0.5) * 0.5, rnd() * 3, 0); b.castShadow = false; b.position.add(CRATES.wood); this.add(b); }
+    for (let i = 0; i < 16; i++) { const g = makePlug(i % 5 === 0); g.position.set(CRATES.stone.x + (rnd() - 0.5) * 3.4, 0.45, CRATES.stone.z + (rnd() - 0.5) * 7); g.rotation.set(1.57, 0, rnd() * 6); this.add(g); }
+    for (let i = 0; i < 9; i++) { const b = box(0.14, 0.03, 0.9, M.wood, (rnd() - 0.5) * 2.4, 0.95 + i * 0.03, 2.6 + rnd()); b.rotation.y = rnd() * 3; this.crateWood.add(b); } this.crateWood.position.copy(CRATES.wood); this.add(this.crateWood);
+    for (let i = 0; i < 3; i++) { const g = makePlug(i === 2); g.position.set(-1 + i, 0.95, 3); g.rotation.set(1.57, 0, i * 2); this.crateStone.add(g); } this.crateStone.position.copy(CRATES.stone); this.add(this.crateStone);
+    this.dirtPile = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.dirt); this.dirtPile.castShadow = this.dirtPile.receiveShadow = true; this.dirtPile.visible = false; this.add(this.dirtPile);
   }
 
   private street() {
@@ -140,7 +189,7 @@ export class World {
     const spots: [number, number, number][] = [];
     for (let i = 0; i < 1500 && spots.length < 210; i++) {
       const x = -290 + rnd() * 580, z = -150 + rnd() * 250;
-      const clear = Math.abs(z) < 11 || (x > -166 && x < -94 && z > -81 && z < 0) || (x > 153 && x < 222 && z > -90 && z < 0) || houses.some(h => Math.hypot(h[0] - x, h[1] - z) < 11) || (Math.abs(z) < 34 && rnd() < 0.72);
+      const clear = Math.abs(z) < 11 || (x > -250 && x < -94 && z > -130 && z < 0) || (x > 145 && x < 222 && z > -102 && z < 0) || houses.some(h => Math.hypot(h[0] - x, h[1] - z) < 11) || (Math.abs(z) < 34 && rnd() < 0.72);
       if (!clear) spots.push([x, z, 0.8 + rnd() * 0.7]);
     }
     spots.push([205, -42, 1.2], [194, -46, 1], [211, -12, 0.8]);
@@ -155,7 +204,7 @@ export class World {
         o.position.set(x + (rnd() - 0.5) * 1.6 * s, (3.1 + k * 0.85) * s, z + (rnd() - 0.5) * 1.6 * s); o.scale.set(1.75 * s, 1.35 * s, 1.75 * s).multiplyScalar(1 - k * 0.15); o.updateMatrix();
         leaf.setMatrixAt(i * 3 + k, o.matrix); leaf.setColorAt(i * 3 + k, c.setHSL(0.24 + rnd() * 0.06, 0.38, 0.27 + rnd() * 0.08));
       }
-      if (Math.abs(x) < 255 && z > -95 && z < 65) this.solid(x, z, 0.6, 0.6);
+      if (Math.abs(x) < 255 && z > -130 && z < 65) this.solid(x, z, 0.6, 0.6);
     });
     trunk.castShadow = leaf.castShadow = leaf.receiveShadow = true; this.add(trunk, leaf);
     const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.15, 8, 8), M.woodDark, 15), m = new THREE.Matrix4(); poles.castShadow = true;

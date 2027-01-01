@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { JOB, MAT_KEYS, MATS, Mat } from './config';
+import { JOB, MAT_KEYS, MATS, Mat, YARD_STOCK } from './config';
 import * as J from './job';
 
-const fill = (j: J.Job, ft: number) => { const t = J.takeoff(ft); MAT_KEYS.forEach(m => { j.stock = {}; while (j.bed[m] < t[m]) J.load(j, m, 1); }); };
+const accept = (j: J.Job, re: boolean) => { J.accept(j, re); J.buyStone(j, 2); j.stone = 99; };
+const fill = (j: J.Job, ft: number) => { const t = J.takeoff(ft); MAT_KEYS.forEach(m => { j.stock = { posts: 999, rails: 999, boards: 999, bags: 999, gate: 9 }; while (j.bed[m] < t[m]) J.load(j, m, 1); }); };
 function play(j: J.Job, o: { depth?: number; lean?: number; gap?: number } = {}) {
   J.layout(j, 8);
+  j.old.forEach((_, i) => { J.pull(j, i, 1); J.dropPlug(j); });
   j.holes.forEach((h, i) => { J.dig(j, i, 0.01, false); h.depth = o.depth ?? 50; });
-  j.holes.forEach((_, i) => J.setPost(j, i, o.lean ?? 0));
+  j.holes.forEach((_, i) => { if (!j.wet) J.mix(j); J.setPost(j, i, o.lean ?? 0); });
+  j.holes.forEach((h, i) => { h.dirt = 1; while (h.dirt > 0) { J.shovel(j, i, 1); J.dumpBarrow(j); } });
   j.sections.forEach((_, i) => J.build(j, i, 1));
   J.hangGate(j, o.gap ?? 0.75);
-  J.cleanUp(j);
+  J.loadScraps(j); j.walked = true; J.tossScraps(j); while (J.tossPlug(j)); J.tip(j);
 }
 
 describe('job', () => {
@@ -23,65 +26,93 @@ describe('job', () => {
     for (const ft of [56, 64]) { const t = J.takeoff(ft); (Object.keys(t) as Mat[]).forEach(m => expect(t[m] % MATS[m].step).toBe(0)); }
   });
   it('scores a clean job 100 and pays the pool', () => {
-    const j = J.newJob(); J.accept(j, true); fill(j, 64); play(j);
-    j.hours = 15;
+    const j = J.newJob(); accept(j, true); fill(j, 64); play(j);
+    j.hours = 21;
     const r = J.inspect(j);
     expect(r.score).toBe(100); expect(r.callback).toBe(false); expect(r.pool).toBe(45);
   });
   it('comes up short when the customer number is trusted', () => {
-    const j = J.newJob(); J.accept(j, false); fill(j, JOB.saidFt);
+    const j = J.newJob(); accept(j, false); fill(j, JOB.saidFt);
     expect(J.shortList(j)).toEqual([]);
     J.layout(j, 8);
-    expect(J.shortList(j)).toEqual([{ mat: 'posts', n: 1 }, { mat: 'rails', n: 3 }, { mat: 'boards', n: 16 }, { mat: 'bags', n: 2 }]);
+    expect(J.shortList(j)).toEqual([{ mat: 'posts', n: 1 }, { mat: 'rails', n: 3 }, { mat: 'boards', n: 16 }, { mat: 'bags', n: 1 }]);
     J.load(j, 'posts', 1);
     expect(j.extraTrip).toBe(true);
   });
   it('the yard runs out of concrete and a delivery to the yard restocks it', () => {
-    const j = J.newJob(); J.accept(j, true);
+    const j = J.newJob(); accept(j, true);
     while (J.load(j, 'bags', 1));
-    expect(j.bed.bags).toBe(12); expect(j.stock.bags).toBe(0);
+    expect(j.bed.bags).toBe(YARD_STOCK.bags); expect(j.stock.bags).toBe(0);
     expect(J.order(j, 'yard', { ...J.emptyBed(), bags: 8 })).toBe(true);
     expect(J.order(j, 'yard', { ...J.emptyBed(), bags: 8 })).toBe(false); // one at a time
     J.deliver(j); expect(j.order).toBe(null); expect(j.stock.bags).toBe(8);
   });
   it('a site delivery counts once ordered, can be built from, and one order costs no points', () => {
-    const j = J.newJob(); J.accept(j, true); fill(j, 64); j.bed.bags = 12;
+    const j = J.newJob(); accept(j, true); fill(j, 64); j.bed.bags = 2;
     expect(J.stageOf(j)).toBe('Load');
     J.order(j, 'site', { ...J.emptyBed(), bags: 8 });
-    expect(J.stageOf(j)).toBe('Layout'); expect(J.shortList(j)).toEqual([{ mat: 'bags', n: 8 }]);
+    expect(J.stageOf(j)).toBe('Hitch'); expect(J.shortList(j)).toEqual([{ mat: 'bags', n: 8 }]);
     J.deliver(j); play(j); j.hours = 15;
     expect(J.inspect(j).score).toBe(100); expect(j.ground.bags + j.bed.bags).toBe(0);
   });
   it('unloading and picking up never loses or makes material', () => {
-    const j = J.newJob(); J.accept(j, true); fill(j, 64); const t = J.takeoff(64);
+    const j = J.newJob(); accept(j, true); fill(j, 64); const t = J.takeoff(64);
     while (J.unload(j, 'site')); expect(j.ground).toEqual(t); expect(j.bed).toEqual(J.emptyBed());
     while (J.pickUp(j)); expect(j.bed).toEqual(t); expect(j.ground).toEqual(J.emptyBed());
   });
   it('dings extra deliveries and leftovers on the lawn', () => {
-    const j = J.newJob(); J.accept(j, true); fill(j, 64); play(j); j.hours = 15; j.orders = 2; j.ground.bags = 2;
+    const j = J.newJob(); accept(j, true); fill(j, 64); play(j); j.hours = 15; j.orders = 2; j.ground.bags = 2;
     expect(J.inspect(j).score).toBe(93);
+  });
+  it('the corner plug has to be smashed before it can be tossed', () => {
+    const j = J.newJob(); j.old.forEach(o => (o.at = 'trailer'));
+    const r: unknown[] = []; for (let k = J.tossPlug(j); k; k = J.tossPlug(j)) r.push(k);
+    expect(r).toEqual(['tossed', 'tossed', 'smash', 'smash', 'smash', 'smash', 'smash', 'tossed']);
+  });
+  it('no building over old posts, and the machine carries one plug at a time', () => {
+    const j = J.newJob(); accept(j, true); fill(j, 64); J.layout(j, 8);
+    expect(J.canBuild(j, 0)).toBe(false);
+    expect(J.pull(j, 0, 1)).toBe(true); expect(J.pull(j, 1, 1)).toBe(false); J.dropPlug(j); expect(J.pull(j, 1, 1)).toBe(true);
+  });
+  it('mixes only what the posts need and never in a dirty barrow', () => {
+    const j = J.newJob(); accept(j, true); fill(j, 64); J.layout(j, 8); j.holes.forEach(h => (h.depth = 50));
+    expect(J.setPost(j, 0, 0)).toBe(false); // nothing mixed yet
+    j.barrow = 1; expect(J.mix(j)).toBe(0); j.barrow = 0;
+    expect(J.mix(j)).toBe(5); expect(J.mix(j)).toBe(0); for (let i = 0; i < 5; i++) expect(J.setPost(j, i, 0)).toBe(true);
+    expect(J.mix(j)).toBe(5); expect(J.have(j, 'bags')).toBe(0);
+    const k = J.newJob(); accept(k, true); fill(k, 64); J.layout(k, 8); k.stone = 2; expect(J.batchSize(k)).toBe(2); k.stone = 0; expect(J.mix(k)).toBe(0); J.moreStone(k); expect(J.mix(k)).toBe(5);
+  });
+  it('dirt goes hole to barrow to trailer without getting lost, and a full barrow stops', () => {
+    const j = J.newJob(); accept(j, true); J.layout(j, 8); j.holes.forEach((_, i) => J.dig(j, i, 6, false));
+    const all = J.dirtLeft(j); j.holes.forEach((_, i) => J.shovel(j, i, 99));
+    expect(j.barrow).toBeCloseTo(3.5); expect(J.shovel(j, 9, 1)).toBe(false);
+    J.dumpBarrow(j); expect(J.dirtLeft(j) + j.trailerDirt).toBeCloseTo(all);
+  });
+  it('dings dirt, scraps and gear left behind', () => {
+    const j = J.newJob(); accept(j, true); fill(j, 64); play(j); j.holes[0].dirt = 1; j.scraps = 'lawn'; j.leftBehind = ['the Mammoth'];
+    expect(J.inspect(j).score).toBe(78);
   });
   it('a callback wipes the pool', () => {
     for (const o of [{ depth: 40 }, { lean: 0.8 }, { gap: 0.25 }]) {
-      const j = J.newJob(); J.accept(j, true); fill(j, 64); play(j, o); j.hours = 10;
+      const j = J.newJob(); accept(j, true); fill(j, 64); play(j, o); j.hours = 10;
       expect(J.inspect(j)).toMatchObject({ callback: true, pool: 0 });
     }
   });
   it('augering the marked post hits gas once, hand digging does not', () => {
-    const j = J.newJob(); J.accept(j, true); J.layout(j, 8);
-    expect(J.dig(j, JOB.gasLinePost, 3, false)).toBe('ok');
+    const j = J.newJob(); accept(j, true); J.layout(j, 8);
+    expect(J.dig(j, JOB.gasLinePost, 7, false)).toBe('ok');
     expect(J.dig(j, JOB.gasLinePost, 0.1, true)).toBe('gas');
     expect(J.dig(j, JOB.gasLinePost, 0.1, true)).toBe('ok');
   });
   it('cannot build with an empty truck', () => {
-    const j = J.newJob(); J.accept(j, true); J.layout(j, 8);
+    const j = J.newJob(); accept(j, true); J.layout(j, 8);
     J.build(j, 0, 1); expect(j.sections[0]).toBe(0);
     expect(J.hangGate(j, 0.75)).toBe(false);
   });
   it('walks through the stages in order', () => {
     const j = J.newJob(); expect(J.stageOf(j)).toBe('Brief');
-    J.accept(j, true); expect(J.stageOf(j)).toBe('Load');
-    fill(j, 64); expect(J.stageOf(j)).toBe('Layout');
-    play(j); expect(J.stageOf(j)).toBe('Inspect');
+    accept(j, true); expect(J.stageOf(j)).toBe('Load');
+    fill(j, 64); expect(J.stageOf(j)).toBe('Hitch'); j.rigOut = true; expect(J.stageOf(j)).toBe('Layout');
+    play(j); expect(J.stageOf(j)).toBe('Dump'); expect(J.dumped(j)).toBe(true); j.walked = false; expect(J.stageOf(j)).toBe('Inspect');
   });
 });

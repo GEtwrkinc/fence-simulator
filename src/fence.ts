@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FT, JOB, PER } from './config';
-import { Job, postsAt } from './job';
-import { box, M } from './models';
+import { isBig, Job, postsAt } from './job';
+import { box, M, makePlug } from './models';
 import { alongZ, Box2, gateFrame, LINE } from './world';
 
 /** Draws the fence exactly as the job state says it stands. */
@@ -11,21 +11,25 @@ export class FenceView {
   z: number[] = [];
   private posts: THREE.Group[] = []; private holes: THREE.Group[] = []; private stakes: THREE.Object3D[] = [];
   private rails: THREE.Mesh[][] = []; private boards: THREE.InstancedMesh[] = [];
+  private piles: THREE.Mesh[] = []; private old: THREE.Group[] = [];
   private gate: THREE.Group | null = null; private string: THREE.Object3D; swing = 0;
 
   constructor() {
     const e0 = box(0.05, 0.5, 0.05, M.orange, LINE.x, 0.25, alongZ(0)), e1 = box(0.05, 0.5, 0.05, M.orange, LINE.x, 0.25, alongZ(JOB.actualFt));
     this.string = box(0.012, 0.012, JOB.actualFt * FT, new THREE.MeshBasicMaterial({ color: '#ff5fa2' }), LINE.x, 0.4, alongZ(JOB.actualFt / 2));
-    this.root.add(e0, e1, this.string);
+    JOB.oldPosts.forEach((ft, i) => { // leaning old posts, footing still in the ground
+      const g = new THREE.Group(), plug = makePlug(isBig(i)), grey = new THREE.MeshStandardMaterial({ color: '#8b857a', roughness: 1 }); plug.position.y = -0.36; g.add(plug, box(0.1, 1.25, 0.1, grey, 0, 0.62, 0)); g.position.set(LINE.x, 0, alongZ(ft)); g.rotation.set(0.1 * (i - 1), 0, 0.13); this.old.push(g);
+    });
+    this.root.add(e0, e1, this.string, ...this.old);
   }
-  reset() { for (const o of [...this.posts, ...this.holes, ...this.stakes, ...this.rails.flat(), ...this.boards]) this.root.remove(o); if (this.gate) this.root.remove(this.gate); this.posts = []; this.holes = []; this.stakes = []; this.rails = []; this.boards = []; this.gate = null; this.z = []; this.swing = 0; }
+  reset() { for (const o of [...this.posts, ...this.holes, ...this.piles, ...this.stakes, ...this.rails.flat(), ...this.boards]) this.root.remove(o); if (this.gate) this.root.remove(this.gate); this.posts = []; this.holes = []; this.piles = []; this.stakes = []; this.rails = []; this.boards = []; this.gate = null; this.z = []; this.swing = 0; }
 
   private build() {
     this.z = postsAt(JOB.actualFt).map(alongZ);
     this.z.forEach(z => {
       const s = box(0.04, 0.45, 0.04, M.orange, LINE.x, 0.22, z); this.stakes.push(s);
       const h = new THREE.Group(), disc = new THREE.Mesh(new THREE.CircleGeometry(0.19, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1c130c' })); disc.position.y = 0.05;
-      const pile = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8, 0, 6.3, 0, 1.5), M.dirt); pile.position.set(0.62, 0, 0); pile.castShadow = true; h.add(disc, pile); h.position.set(LINE.x, 0, z); this.holes.push(h);
+      const pile = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8, 0, 6.3, 0, 1.5), M.dirt); pile.position.set(LINE.x + 0.68, 0, z); pile.castShadow = true; this.piles.push(pile); h.add(disc); h.position.set(LINE.x, 0, z); this.holes.push(h);
       const p = new THREE.Group(); p.add(box(0.1, 1.95, 0.1, M.wood, 0, 0.97, 0), box(0.13, 0.03, 0.13, M.woodDark, 0, 1.96, 0)); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 18), M.concrete); c.position.y = 0.04; p.add(c); p.position.set(LINE.x, 0, z); this.posts.push(p);
     });
     for (let i = 1; i < this.z.length - 1; i++) {
@@ -37,17 +41,18 @@ export class FenceView {
       im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.boards.push(im);
     }
     this.gate = gateFrame(); this.gate.position.set(LINE.x + 0.1, 0.02, this.z[0] - 0.08);
-    this.root.add(...this.stakes, ...this.holes, ...this.posts, ...this.rails.flat(), ...this.boards, this.gate);
+    this.root.add(...this.piles, ...this.stakes, ...this.holes, ...this.posts, ...this.rails.flat(), ...this.boards, this.gate);
   }
 
   sync(j: Job) {
+    this.old.forEach((g, i) => { g.visible = j.old[i].at === 'ground'; g.position.y = j.old[i].pulled * 0.7; });
     if (!j.laidOut) { if (this.z.length) this.reset(); this.string.visible = j.phase === 'active'; return; }
     if (!this.z.length) this.build();
     this.string.visible = j.sections.some(s => s === 0);
     this.solids = [];
     j.holes.forEach((h, i) => {
       this.stakes[i].visible = h.depth === 0; this.holes[i].visible = h.depth > 0 && !h.set; this.posts[i].visible = h.set;
-      const s = Math.min(1, h.depth / 48); this.holes[i].children[0].scale.setScalar(0.4 + 0.6 * s); this.holes[i].children[1].scale.setScalar(0.25 + 0.75 * s);
+      const s = Math.min(1, h.depth / 48); this.holes[i].children[0].scale.setScalar(0.4 + 0.6 * s); this.piles[i].visible = h.dirt > 0.02; this.piles[i].scale.setScalar(0.3 + 0.75 * Math.cbrt(Math.min(1.3, h.dirt)));
       this.posts[i].rotation.x = h.lean * 0.09;
       if (h.set) this.solids.push({ x0: LINE.x - 0.1, x1: LINE.x + 0.1, z0: this.z[i] - 0.1, z1: this.z[i] + 0.1 });
     });
