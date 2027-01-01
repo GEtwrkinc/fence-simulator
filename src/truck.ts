@@ -1,0 +1,44 @@
+import * as THREE from 'three';
+import { DRIVE } from './config';
+import { Bed } from './job';
+import { box, M, makeTruck } from './models';
+import { Box2, gateFrame } from './world';
+
+export class Truck {
+  m = makeTruck(); pos = new THREE.Vector3(-140, 0, -40); yaw = 0; v = 0; steer = 0; private load = new THREE.Group(); private sig = ''; private pitch = 0;
+  constructor() { this.m.bed.add(this.load); }
+  get fwd() { return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
+  get door() { return this.pos.clone().add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(1.9)).addScaledVector(this.fwd, 0.5); }
+  get kmh() { return Math.abs(this.v) * 3.6; }
+
+  private blocked(p: THREE.Vector3, yaw: number, solids: Box2[]) {
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    for (const o of [-2.2, -0.75, 0.75, 2.2]) { const x = p.x + s * o, z = p.z + c * o; for (const b of solids) { const dx = x - Math.max(b.x0, Math.min(x, b.x1)), dz = z - Math.max(b.z0, Math.min(z, b.z1)); if (dx * dx + dz * dz < 1.1) return true; } }
+    return Math.abs(p.x) > 250 || p.z > 60 || p.z < -90;
+  }
+  /** Returns impact speed if it ran into something. */
+  update(dt: number, gas: number, turn: number, driving: boolean, solids: Box2[]): number {
+    const D = DRIVE, v0 = this.v;
+    if (!driving) this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), D.brake * dt);
+    else if (gas && Math.sign(gas) !== Math.sign(this.v) && Math.abs(this.v) > 0.4) this.v += Math.sign(gas) * D.brake * Math.abs(gas) * dt;
+    else { const top = gas < 0 ? D.maxRev : D.maxFwd; this.v += gas * D.accel * Math.max(0, 1 - Math.abs(this.v) / top) * dt; if (!gas) this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), (D.roll + D.drag * Math.abs(this.v)) * dt); }
+    const lim = THREE.MathUtils.lerp(D.steerLow, D.steerHigh, Math.min(1, Math.abs(this.v) / D.maxFwd)), want = turn * lim;
+    this.steer += (want - this.steer) * Math.min(1, dt * 5);
+    const yaw = this.yaw - (this.v / D.wheelbase) * Math.tan(this.steer) * dt, p = this.pos.clone().add(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(this.v * dt));
+    let hit = 0;
+    if (this.v && this.blocked(p, yaw, solids) && !this.blocked(this.pos, this.yaw, solids)) { hit = Math.abs(this.v); this.v *= -0.15; } else { this.pos.copy(p); this.yaw = yaw; }
+    this.pitch += ((v0 - this.v) / Math.max(dt, 0.001) * 0.004 - this.pitch) * Math.min(1, dt * 6);
+    this.m.root.position.copy(this.pos); this.m.root.rotation.y = this.yaw; this.m.body.rotation.x = THREE.MathUtils.clamp(this.pitch, -0.05, 0.05); this.m.body.rotation.z = -this.steer * this.v * 0.006;
+    this.m.front.forEach(f => (f.rotation.y = -this.steer)); this.m.wheels.forEach(w => (w.rotation.x += this.v * dt / 0.43));
+    this.m.brake.emissiveIntensity = driving && gas < 0 && this.v > 0.3 ? 3 : 0.15;
+    return hit;
+  }
+  /** What you loaded is what you see in the box. */
+  showLoad(b: Bed) {
+    const sig = Object.values(b).join(); if (sig === this.sig) return; this.sig = sig; this.load.clear();
+    const row = (n: number, per: number, w: number, h: number, len: number, mat: THREE.Material, x: number, y: number, z = 0.0) => { if (!n) return; const im = new THREE.InstancedMesh(new THREE.BoxGeometry(w * 0.94, h * 0.92, len), mat, n), m = new THREE.Matrix4(); for (let i = 0; i < n; i++) im.setMatrixAt(i, m.makeTranslation(x + (i % per) * w, y + h * (((i / per) | 0) + 0.5), z)); im.castShadow = true; this.load.add(im); };
+    row(b.posts, 4, 0.11, 0.11, 2.7, M.wood, -0.72, 0, -0.35); row(b.rails, 4, 0.1, 0.05, 2.4, M.woodDark, -0.2, 0, -0.2); row(Math.ceil(b.boards / 2), 5, 0.15, 0.03, 1.85, M.wood, 0.2, 0);
+    for (let i = 0; i < Math.min(b.bags, 30); i++) this.load.add(box(0.42, 0.14, 0.34, M.bag, -0.58 + (i % 4) * 0.39, 0.52 + ((i / 8) | 0) * 0.14, 0.7 - (((i % 8) / 4) | 0) * 0.37, 0.05));
+    if (b.gate) { const g = gateFrame(); g.rotation.set(0, 0, 1.45); g.position.set(0.85, 0.7, -0.1); this.load.add(g); }
+  }
+}

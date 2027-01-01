@@ -1,0 +1,148 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+export const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+
+/** Small procedural textures, so there are no image files to load. */
+export function noiseTex(base: string, specks: string[], n: number, size: number, repeat: [number, number]) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = specks[(rnd() * specks.length) | 0]; g.globalAlpha = 0.15 + rnd() * 0.5;
+    const s = 0.5 + rnd() * size; g.fillRect(rnd() * 256, rnd() * 256, s, s);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+function woodTex() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#c49a66'; g.fillRect(0, 0, 64, 256);
+  for (let i = 0; i < 70; i++) {
+    g.strokeStyle = rnd() > 0.5 ? '#8f6537' : '#dcb888'; g.globalAlpha = 0.12 + rnd() * 0.25; g.lineWidth = 0.5 + rnd() * 1.5;
+    const x = rnd() * 64; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 5, 80, x - 5, 170, x + 2, 256); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+export function textTex(lines: string[], bg: string, fg: string, w = 512, h = 256) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d')!;
+  g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.lineWidth = 8; g.strokeRect(12, 12, w - 24, h - 24);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lh = (h - 50) / lines.length;
+  lines.forEach((l, i) => {
+    let s = lh * 0.8; g.font = `800 ${s}px Arial`;
+    while (g.measureText(l).width > w - 70 && s > 10) g.font = `800 ${--s}px Arial`;
+    g.fillText(l, w / 2, 25 + lh * (i + 0.5));
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+const std = (color: string | number, rough = 0.8, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+export const M = {
+  wood: new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.85 }),
+  woodDark: new THREE.MeshStandardMaterial({ map: woodTex(), color: '#cfae86', roughness: 0.9 }),
+  paint: new THREE.MeshPhysicalMaterial({ color: '#16385f', roughness: 0.35, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12 }),
+  glass: std('#10161c', 0.08, 0.6), black: std('#17181a', 0.7), rubber: std('#1b1b1c', 0.95),
+  chrome: std('#c9ced3', 0.22, 0.95), galv: std('#9aa3a8', 0.45, 0.7), orange: std('#ef6c1a', 0.6),
+  concrete: std('#a9a69e', 0.95), bag: std('#d8cfb8', 0.95), dirt: std('#5d4430', 1), red: std('#a31515', 0.4), lamp: new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff3d0', emissiveIntensity: 0.6 }),
+};
+
+export function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0, r = 0) {
+  const m = new THREE.Mesh(r ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m;
+}
+
+/** Side profile (z forward, y up) pushed out to a width, with softened edges. */
+function profile(pts: [number, number][], width: number, mat: THREE.Material, bevel = 0.05) {
+  const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+  const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 });
+  g.translate(0, 0, -(width - bevel * 2) / 2); g.rotateY(-Math.PI / 2);
+  const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m;
+}
+
+export interface TruckModel { root: THREE.Group; body: THREE.Group; front: THREE.Group[]; wheels: THREE.Object3D[]; bed: THREE.Group; brake: THREE.MeshStandardMaterial }
+/** Crew cab pickup, generic badging. Nose points to +z. */
+export function makeTruck(): TruckModel {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  // lower body with wheel arches
+  const s = new THREE.Shape();
+  s.moveTo(-3.05, 0.55); s.lineTo(-2.5, 0.55); s.absarc(-1.95, 0.5, 0.55, Math.PI, 0, true); s.lineTo(1.4, 0.5);
+  s.absarc(1.95, 0.5, 0.55, Math.PI, 0, true); s.lineTo(3.0, 0.55); s.lineTo(3.08, 1.18); s.lineTo(2.9, 1.34); s.lineTo(1.3, 1.42); s.lineTo(-0.95, 1.42);
+  s.lineTo(-0.95, 0.95); s.lineTo(-3.05, 0.95);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1.88, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.06, bevelSegments: 3, curveSegments: 14 });
+  g.translate(0, 0, -0.94); g.rotateY(-Math.PI / 2);
+  const low = new THREE.Mesh(g, M.paint); low.castShadow = low.receiveShadow = true; body.add(low);
+  // cab: glass block, then painted roof and pillars
+  body.add(profile([[-0.9, 1.4], [1.25, 1.4], [0.55, 2.02], [-0.75, 2.05]], 1.72, M.glass, 0.03));
+  body.add(box(1.62, 0.08, 1.4, M.paint, 0, 2.07, -0.1, 0.04));
+  for (const x of [-0.84, 0.84]) {
+    body.add(box(0.09, 0.64, 0.12, M.paint, x, 1.72, -0.82), box(0.07, 0.62, 0.1, M.paint, x * 1.01, 1.72, 0.0));
+    const a = box(0.08, 0.95, 0.08, M.paint, x, 1.72, 0.9); a.rotation.x = -0.84; body.add(a);
+    body.add(box(0.03, 0.05, 0.2, M.chrome, x * 1.2, 1.2, 0.2), box(0.03, 0.05, 0.2, M.chrome, x * 1.2, 1.2, -0.75));
+    body.add(box(0.24, 0.24, 0.1, M.black, x * 1.36, 1.55, 0.85, 0.04));
+    body.add(box(0.14, 0.1, 2.3, M.black, x * 1.18, 0.45, 0, 0.04));
+    body.add(box(0.1, 0.5, 2.15, M.paint, x * 1.14, 1.2, -2.0, 0.04)); // bed sides
+    body.add(box(0.13, 0.05, 2.15, M.black, x * 1.14, 1.47, -2.0));
+  }
+  for (const z of [0.56, -0.9]) body.add(box(2.01, 0.8, 0.012, M.black, 0, 1.0, z)); // door seams
+  body.add(box(1.96, 0.5, 0.08, M.paint, 0, 1.2, -3.07, 0.03), box(1.8, 0.5, 0.06, M.black, 0, 1.2, -0.95));
+  body.add(box(1.82, 0.04, 2.1, M.black, 0, 1.0, -2.0));
+  // face
+  body.add(box(1.3, 0.42, 0.08, M.black, 0, 1.0, 3.1, 0.03), box(1.34, 0.06, 0.1, M.chrome, 0, 1.0, 3.12));
+  body.add(box(2.02, 0.24, 0.22, M.chrome, 0, 0.58, 3.1, 0.06), box(2.0, 0.2, 0.2, M.chrome, 0, 0.58, -3.15, 0.05));
+  const brake = new THREE.MeshStandardMaterial({ color: '#8e0f0f', emissive: '#ff1a0a', emissiveIntensity: 0.15 });
+  for (const x of [-0.84, 0.84]) body.add(box(0.3, 0.3, 0.1, M.lamp, x, 1.02, 3.08, 0.04), box(0.14, 0.42, 0.06, brake, x * 1.1, 1.18, -3.1, 0.02));
+  const bed = new THREE.Group(); bed.position.set(0, 1.03, -2.0); body.add(bed);
+
+  const front: THREE.Group[] = [], wheels: THREE.Object3D[] = [];
+  const tire = new THREE.CylinderGeometry(0.43, 0.43, 0.3, 28).rotateZ(Math.PI / 2), rim = new THREE.CylinderGeometry(0.25, 0.25, 0.32, 18).rotateZ(Math.PI / 2);
+  for (const z of [1.95, -1.95]) for (const x of [-0.86, 0.86]) {
+    const steer = new THREE.Group(); steer.position.set(x, 0.43, z);
+    const w = new THREE.Group(); const t = new THREE.Mesh(tire, M.rubber); t.castShadow = true; w.add(t, new THREE.Mesh(rim, M.chrome));
+    for (let i = 0; i < 3; i++) { const sp = box(0.335, 0.08, 0.44, M.black); sp.rotation.x = i * Math.PI / 3; w.add(sp); }
+    steer.add(w); root.add(steer); wheels.push(w); if (z > 0) front.push(steer);
+  }
+  return { root, body, front, wheels, bed, brake };
+}
+
+export interface Person { root: THREE.Group; legs: THREE.Group[]; arms: THREE.Group[] }
+export function makePerson(shirt: string, hat: string | null): Person {
+  const root = new THREE.Group(), skin = std('#c98f6b', 0.8), pants = std('#3a4250', 0.95), top = std(shirt, 0.85);
+  const limb = (r: number, len: number, mat: THREE.Material, x: number, y: number, end: THREE.Mesh) => {
+    const p = new THREE.Group(); p.position.set(x, y, 0);
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), mat); m.position.y = -len / 2; m.castShadow = true;
+    p.add(m, end); root.add(p); return p;
+  };
+  const legs = [-0.11, 0.11].map(x => limb(0.09, 0.66, pants, x, 0.86, box(0.15, 0.11, 0.3, M.black, 0, -0.8, 0.05, 0.04)));
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.36, 6, 14), top); torso.position.y = 1.18; torso.scale.set(1.1, 1, 0.75); torso.castShadow = true;
+  const hand = () => { const h = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), skin); h.position.y = -0.56; return h; };
+  const arms = [-0.28, 0.28].map(x => limb(0.06, 0.46, top, x, 1.4, hand()));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 18, 14), skin); head.position.y = 1.65; head.scale.y = 1.12; head.castShadow = true;
+  root.add(torso, head);
+  if (hat) {
+    const hm = std(hat, 0.5), dome = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), hm); dome.position.y = 1.68; dome.castShadow = true;
+    root.add(dome, box(0.26, 0.02, 0.2, hm, 0, 1.69, 0.13, 0.01));
+    const tape = std('#e9f0a0', 0.4); for (const x of [-0.11, 0.11]) root.add(box(0.05, 0.46, 0.32, tape, x, 1.2, 0, 0.02)); root.add(box(0.45, 0.05, 0.33, tape, 0, 1.06, 0, 0.02));
+  } else { const hair = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 10, 0, Math.PI * 2, 0, 1.5), std('#59402b')); hair.position.set(0, 1.68, -0.015); root.add(hair); }
+  return { root, legs, arms };
+}
+export function swing(p: Person, phase: number, amt: number) {
+  const s = Math.sin(phase) * amt;
+  p.legs[0].rotation.x = s; p.legs[1].rotation.x = -s; p.arms[0].rotation.x = -s * 0.8; p.arms[1].rotation.x = s * 0.8;
+}
+
+export function makeHouse(wall: string, roof: string, w = 12, d = 9) {
+  const g = new THREE.Group(), wm = std(wall, 0.9), rm = std(roof, 0.95), trim = std('#f2efe8', 0.7);
+  g.add(box(w, 3.1, d, wm, 0, 1.75, 0), box(w + 0.2, 0.4, d + 0.2, M.concrete, 0, 0.2, 0));
+  const s = new THREE.Shape(); s.moveTo(-d / 2 - 0.5, 0); s.lineTo(d / 2 + 0.5, 0); s.lineTo(0, 2.5);
+  const rg = new THREE.ExtrudeGeometry(s, { depth: w + 0.9, bevelEnabled: false }); rg.translate(0, 0, -(w + 0.9) / 2); rg.rotateY(Math.PI / 2);
+  const r = new THREE.Mesh(rg, rm); r.position.y = 3.3; r.castShadow = r.receiveShadow = true; g.add(r);
+  for (const side of [1, -1]) for (const x of [-w * 0.32, w * 0.32]) g.add(box(1.8, 1.3, 0.1, trim, x, 1.95, side * d / 2), box(1.6, 1.1, 0.14, M.glass, x, 1.95, side * d / 2), box(0.05, 1.1, 0.17, trim, x, 1.95, side * d / 2));
+  g.add(box(1.15, 2.2, 0.1, trim, 0, 1.45, d / 2), box(0.95, 2.05, 0.15, std('#7c2f22', 0.6), 0, 1.4, d / 2), box(2.4, 0.3, 1.4, M.concrete, 0, 0.15, d / 2 + 0.7));
+  g.add(box(0.8, 1.6, 0.8, std('#8d5a48'), w * 0.3, 5.3, -d * 0.2));
+  return g;
+}

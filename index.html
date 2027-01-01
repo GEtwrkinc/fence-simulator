@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#22303a">
+<title>Fence Simulator</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%23ef6c1a' d='M4 10l4-6 4 6v20H4zM13 10l3-6 4 6v20h-7zM21 10l4-6 4 6v20h-8z'/></svg>">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+  <div id="goal"><b id="goalStage"></b><span id="goalText"></span><i id="goalDist"></i></div>
+  <canvas id="map" width="240" height="240"></canvas>
+  <div id="top"><button id="bClip">Clipboard</button><button id="bMute" aria-label="Sound">Sound on</button></div>
+  <div id="speed" hidden><b id="kmh">0</b> km/h</div>
+  <div id="gauge" hidden><div class="band"></div><div class="fill"></div><span></span></div>
+  <div id="level" hidden><div class="ok"></div><div class="bub"></div></div>
+  <div id="toast" role="status"></div>
+  <div id="stick"><div></div></div>
+  <div id="pedals" hidden><button id="bBrake">Brake<br>Reverse</button><button id="bGas">Gas</button></div>
+  <div id="acts"><button id="a2" hidden></button><button id="a1" hidden></button></div>
+</div>
+<div id="sheet" hidden><div class="paper" role="dialog" aria-modal="true"><div class="clip"></div><h2></h2><div class="body"></div><div class="btns"></div></div></div>
+<div id="start"><div><h1>Fence Simulator</h1><p>Load the truck, drive to site, build it right.</p><button id="go">Start the day</button><small id="keys">WASD to move or drive. Drag to look. E to use, F for the other choice, Q in and out of the truck, C for the clipboard.</small></div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
