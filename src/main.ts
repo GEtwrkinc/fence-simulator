@@ -14,7 +14,7 @@ import { alongZ, BOARD, BUTTON, CRATES, CUSTOMER, DROP, DUMP, GATE, inYard, LINE
 
 interface Profile { cash: number; xp: number; jobs: number; clean: number; best: number; bestBy: Record<string, number>; owned: string[]; day: number }
 interface Act { label: string; tap?: () => void; hold?: (dt: number) => void; gauge?: number }
-const KEY = 'fence-sim-v2', OLD = 'fence-sim-v1', DEBUG = new URLSearchParams(location.search).has('debug');
+const KEY = 'fence-sim-v3', OLD = 'fence-sim-v2', DEBUG = new URLSearchParams(location.search).has('debug');
 
 const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.55; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -36,14 +36,16 @@ let riding = false, pushing = false, gun = false, tipT = 0, mixT = 0, cutT = 0, 
 
 // ---------- save ----------
 function save() { try { localStorage.setItem(KEY, JSON.stringify({ job, prof, truck: [truck.pos.x, truck.pos.z, truck.yaw], cur: trucks.indexOf(truck), fleet: trucks.map(t => [t.pos.x, t.pos.z, t.yaw]), pos: [pos.x, pos.z], driving, rig: rig.data() })); } catch { /* private mode: play without saving */ } }
+/** A save that will not load is thrown away and the day starts clean. */
+function wipe() { try { localStorage.removeItem(KEY); } catch { /* nothing to clear */ } pickJob(CLASSIC); setJob(); job = J.newJob(); truck = trucks[0]; trucks.forEach(t => t.home()); truck.pos.set(-140, 0, -40); truck.yaw = 0; truck.place(); pos.set(-146, 0, -44); driving = false; rig.day = 1; rig.home(); crew.reset('yard'); }
 function restore() {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!s) { const o = JSON.parse(localStorage.getItem(OLD) || 'null'); if (o?.prof) prof = { ...prof, ...o.prof }; return; }
+    const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!s) { localStorage.removeItem(OLD); localStorage.removeItem('fence-sim-v1'); return; } // saves from older versions are dropped
     pickJob(s.job.spec ?? CLASSIC); setJob(); job = { ...J.newJob(), ...s.job }; prof = { ...prof, ...s.prof }; applyGear(prof.owned); truck = trucks[s.cur ?? 0] ?? trucks[0]; (s.fleet ?? []).forEach((f: number[], i: number) => { trucks[i]?.pos.set(f[0], 0, f[1]); if (trucks[i]) trucks[i].yaw = f[2]; }); truck.pos.set(s.truck[0], 0, s.truck[1]); truck.yaw = s.truck[2]; trucks.forEach(t => t.place()); pos.set(s.pos[0], 0, s.pos[1]); driving = !!s.driving;
     if (job.order) job.order.wait = Math.min(job.order.wait, 5);
     rig.day = job.day; if (s.rig) rig.restore(s.rig); crew.reset(!job.stoneBought ? 'yard' : job.laidOut && job.holes.every(h => h.set) ? 'gone' : 'site');
     if (job.phase === 'done') newDay();
-  } catch { localStorage.removeItem(KEY); }
+  } catch { wipe(); }
 }
 function setJob() { const dx = STREETS[JOB.lot].dx; setLot(dx); fence.setJob(); world.setJob(); crew.setLot(dx); }
 function newDay() { if (job.phase === 'done') prof.day++; pickJob(makeBoard(prof.day)[1]); setJob(); job = J.newJob(); trucks.forEach(t => t.home()); truck.pos.set(-140, 0, -40); truck.yaw = 0; truck.place(); pos.set(-146, 0, -44); yaw = Math.PI; camYaw = -2.4; driving = false; arrived = false; level = null; riding = pushing = gun = false; tipT = 0; rig.day = 1; rig.home(); crew.reset(); world.dirtPile.visible = false; world.gateOpen = world.gateTarget = 0; world.scrap.visible = false; fence.reset(); van.reset(); save(); }
@@ -450,14 +452,17 @@ function step(dt: number) {
 let ratio = Math.min(devicePixelRatio, 2), slow = 0;
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
-let last = performance.now(), avg = 16;
+let last = performance.now(), avg = 16, crashes = 0;
 function frame(t: number) {
-  const ms = t - last; last = t; step(Math.min(0.05, ms / 1000)); renderer.render(world.scene, camera);
+  const ms = t - last; last = t;
+  try { step(Math.min(0.05, ms / 1000)); crashes = 0; } catch (e) { console.error(e); if (++crashes > 3) { crashes = 0; wipe(); toast('Something broke, so the day was reset.', 'bad', 6000); } } // never leave the game frozen
+  renderer.render(world.scene, camera);
   // drop resolution if the phone is struggling
   if (ms < 200) avg += (ms - avg) * 0.05; if (avg > 27) { if (++slow > 90 && ratio > 0.8) { ratio = Math.max(0.8, ratio - 0.3); slow = 0; resize(); } } else slow = 0;
 }
 
-restore(); resize(); fence.sync(job); step(0.016);
+restore(); resize();
+try { fence.sync(job); step(0.016); } catch (e) { console.error(e); wipe(); fence.sync(job); step(0.016); } // a save that breaks the first frame is dropped, so Start always works
 $('go').onclick = () => { started = true; $('start').hidden = true; $('hud').hidden = false; sound.start(); camInit = false; if (driving) camYaw = truck.yaw; };
 $('bClip').onclick = clipboard; $('bMute').onclick = () => { sound.mute(!sound.muted); $('bMute').textContent = sound.muted ? 'Sound off' : 'Sound on'; };
 input.onKey = k => { if (!started) return; if (k === 'KeyC') clipboard(); if (k === 'KeyQ') { if (driving) { if (Math.abs(truck.v) < 1) exit(); } else { const e = actions().find(x => x?.label === 'Drive the truck'); e?.tap?.(); } } };
