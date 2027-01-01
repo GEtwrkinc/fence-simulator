@@ -20,7 +20,7 @@ const WOOD = '6 ft wood privacy, board on board';
 export type Kind = 'board' | 'picket' | 'chain';
 /** What it is made of. Wood comes pressure treated or cedar; chain link comes galvanized or black. Cost and price factors are placeholders. */
 export type Grade = 'std' | 'cedar' | 'black';
-export const GRADES: Record<Grade, { name: string; cost: number; price: number }> = { std: { name: '', cost: 1, price: 1 }, cedar: { name: 'Cedar', cost: 1.8, price: 1.3 }, black: { name: 'Black', cost: 1.4, price: 1.18 } };
+export const GRADES: Record<Grade, { name: string; cost: number; price: number }> = { std: { name: '', cost: 1, price: 1 }, cedar: { name: 'Cedar', cost: 1.8, price: 1.5 }, black: { name: 'Black', cost: 1.4, price: 1.25 } };
 export const fenceName = (kind: Kind, grade: Grade = 'std') => grade === 'cedar' ? KINDS[kind].name.replace('wood', 'cedar') : grade === 'black' ? KINDS[kind].name.replace('galvanized', 'black vinyl coated') : KINDS[kind].name;
 /** The better material for this kind of fence, if the customer can be talked into it. */
 export const upgradeOf = (kind: Kind = 'board'): Grade => kind === 'chain' ? 'black' : 'cedar';
@@ -36,7 +36,7 @@ export const KINDS: Record<Kind, { name: string; rails: number; boards: number; 
 /** Side streets off the main road. Every one has the same lot, shifted along x. */
 export const STREETS = [{ name: 'Canal St', dx: 0 }, { name: 'Mill St', dx: -120 }, { name: 'Oak St', dx: -240 }];
 /** The job the game was built around. Tests use it too. */
-export const CLASSIC: JobSpec = { id: 'corner-lot-wood', customer: 'The Harpers', address: '14 Canal St', fence: WOOD, blurb: 'Old fence to tear out, gas line on the lot.', saidFt: 56, actualFt: 64, gateFt: 4, payout: 6000, budgetHours: 24, oldPosts: [15, 45, 60.5], gasLinePost: 5, yardLumber: false, lot: 0, pins: [[177, -14], [177, -14 - 64 * FT]], runs: [64] };
+export const CLASSIC: JobSpec = { id: 'corner-lot-wood', customer: 'The Harpers', address: '14 Canal St', fence: WOOD, blurb: 'Old fence to tear out, gas line on the lot.', saidFt: 56, actualFt: 64, gateFt: 4, payout: 3200, budgetHours: 24, oldPosts: [15, 45, 60.5], gasLinePost: 5, yardLumber: false, lot: 0, pins: [[177, -14], [177, -14 - 64 * FT]], runs: [64] };
 const NAMES = ['Bakers', 'Harpers', 'Morgans', 'Clarks', 'Youngs', 'Walkers', 'Reids', 'Fosters', 'Grants', 'Coles', 'Pratts', 'Dunns'];
 /** Three jobs for the morning: a small, a medium and a long one, one on each street. Same seed, same board. */
 export function makeBoard(seed: number): JobSpec[] {
@@ -56,7 +56,7 @@ export function makeBoard(seed: number): JobSpec[] {
     return {
       ...(rush ? { rush } : {}), ...(kind !== 'board' ? { kind } : {}), id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: KINDS[kind].name, lot,
       blurb: [rush ? 'Rush job: tight hours, and it pays for it.' : '', runs.length === 3 ? 'Three sides, ties back to the house.' : corner ? 'Side and back, one corner.' : '', old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
-      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.95 * (rush ? 1.15 : 1)) * 100 + (runs.length - 1) * 300, budgetHours: Math.round(hours * (rush ? 0.8 : 1)),
+      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.5 * (rush ? 1.15 : 1)) * 100 + (runs.length - 1) * 200, budgetHours: Math.round(hours * (rush ? 0.8 : 1)),
       pins, runs, oldPosts, gasLinePost: gasPost, yardLumber: ft <= 44,
     };
   });

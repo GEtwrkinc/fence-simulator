@@ -26,20 +26,21 @@ describe('running the company', () => {
   it('nothing comes in until the invoice is sent, then it pays a day or two later', () => {
     const b = books(), j = makeBoard(3)[1]; B.quote(b, j, j.payout); const dep = b.won!.deposit, inv = B.bill(b, j, false)!;
     expect(inv.amt).toBe(j.payout - dep); expect(b.won).toBeNull();
-    for (let d = 0; d < 4; d++) { b.day++; B.morning(b); } expect(b.cash).toBe(B.START.grind + dep); expect(b.invoices.length).toBe(1);
+    for (let d = 0; d < 4; d++) { b.day++; B.morning(b); } expect(b.cash).toBe(B.START.grind + dep - 1000); expect(b.invoices.length).toBe(1);
     B.send(b, inv); expect(inv.due - b.day).toBeGreaterThanOrEqual(1); expect(inv.due - b.day).toBeLessThanOrEqual(2);
-    b.day = inv.due; const paid = B.morning(b); expect(paid.length).toBe(1); expect(b.cash).toBe(B.START.grind + j.payout); expect(b.invoices.length).toBe(0); expect(B.jobNet(b, j.id)).toBe(j.payout);
+    b.day = inv.due; const paid = B.morning(b); expect(paid.length).toBe(1); expect(b.cash).toBe(B.START.grind + j.payout - 1250); expect(b.invoices.length).toBe(0); expect(B.jobNet(b, j.id)).toBe(j.payout);
   });
   it('a callback gets money held back and costs your name', () => {
     const b = books(), j = makeBoard(3)[1]; B.quote(b, j, j.payout); const dep = b.won!.deposit, inv = B.bill(b, j, true)!;
     expect(inv.amt).toBeLessThan(j.payout - dep); expect(inv.note).toContain('held back');
-    expect(B.rate(b, 60, true)).toBeLessThan(0); expect(b.rep).toBe(38); expect(B.rate(b, 100, false)).toBe(5); b.rep = 99; B.rate(b, 100, false); expect(b.rep).toBe(100);
+    expect(B.rate(b, 60, true)).toBeLessThan(0); expect(b.rep).toBe(38); expect(B.rate({ ...b }, 100, false, 0.05)).toBe(2); expect(B.rate({ ...b }, 100, false, 0.3)).toBe(-1); expect(B.leadCount(20)).toBe(2);
+    const rush = { ...j, rush: true as const }, c = books(); B.quote(c, rush, 1000); expect(B.bill(c, rush, false, true)!.amt).toBe(1000 - 300 - 100); const calm = { ...j, rush: false }, d = books(); B.quote(d, calm, 1000); expect(B.bill(d, calm, false, true)!.amt).toBe(700); expect(B.rate(b, 100, false)).toBe(5); b.rep = 99; B.rate(b, 100, false); expect(b.rep).toBe(100);
   });
   it('the bank lends up to a limit that grows with jobs, and charges for it', () => {
     const b = books(); expect(B.creditLimit(b)).toBe(3000); for (let i = 0; i < 3; i++) expect(B.borrow(b)).toBe(true); expect(B.borrow(b)).toBe(false); expect(b.debt).toBe(3000); expect(b.cash).toBe(4200);
-    b.jobs = 4; expect(B.creditLimit(b)).toBe(5000); b.day++; B.morning(b); expect(b.cash).toBe(4170);
+    b.jobs = 4; expect(B.creditLimit(b)).toBe(5000); b.day++; B.morning(b); expect(b.cash).toBe(3920);
     expect(B.repay(b)).toBe(true); expect(b.debt).toBe(2000); b.cash = 0; expect(B.repay(b)).toBe(false);
-    B.post(b, 'Lumber', -500); expect(b.cash).toBe(-500); b.day++; B.morning(b); expect(b.cash).toBe(-500 - 20 - 16); // line interest, then the overdraft charge
+    B.post(b, 'Lumber', -500); expect(b.cash).toBe(-500); b.day++; B.morning(b); expect(b.cash).toBe(-500 - 250 - 20 - 24); // overhead, line interest, then the overdraft charge
   });
   it('crew are paid by the hour, and the estimate covers material', () => {
     const b = books(); expect(B.wages(b, 10)).toBe(0); b.staff.push('labourer'); expect(B.wages(b, 10)).toBe(180); b.staff.push('carpenter'); expect(B.wages(b, 10)).toBe(460);

@@ -15,17 +15,17 @@ export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 5
 
 /** The big stuff. Buy it, lease it for one job, or sell it back for a bit over half. The beat-up '03 and the dump trailer are yours from the start. */
 export const ASSETS = [
-  { id: 'build', name: 'Build trailer', the: 'the build trailer', note: 'Compressor, nailer and chop saw. No building without one.', price: 2500, lease: 45 },
-  { id: 'mammoth', name: 'Mammoth', the: 'the Mammoth', note: 'Augers the holes and pulls old posts. Without it you dig by hand and cannot pull posts set in concrete.', price: 7000, lease: 110 },
-  { id: 'yacht', name: 'The Yacht', the: 'the Yacht', note: 'Pulls a trailer like nothing is back there.', price: 6500, lease: 90 },
-  { id: '19', name: 'The 19', the: 'the 19', note: 'Newest truck. Quick.', price: 9000, lease: 120 },
+  { id: 'build', name: 'Build trailer', the: 'the build trailer', note: 'Compressor, nailer and chop saw. No building without one.', price: 4000, lease: 60 },
+  { id: 'mammoth', name: 'Mammoth', the: 'the Mammoth', note: 'Augers the holes and pulls old posts. Without it you dig by hand and cannot pull posts set in concrete.', price: 12000, lease: 150 },
+  { id: 'yacht', name: 'The Yacht', the: 'the Yacht', note: 'Pulls a trailer like nothing is back there.', price: 9000, lease: 120 },
+  { id: '19', name: 'The 19', the: 'the 19', note: 'Newest truck. Quick.', price: 14000, lease: 160 },
 ];
 export const STAFF = [
   { id: 'labourer', name: 'Labourer', note: 'Runs the dirt on dig day and feeds you boards on build day.', rate: 18 },
   { id: 'carpenter', name: 'Carpenter', note: 'Sections go up a third faster.', rate: 28 },
 ];
 export const BANK = { base: 3000, perJob: 500, max: 15000, rate: 0.01, overdraft: 0.03, chunk: 1000 };
-export const TERMS = { deposit: 0.3, holdback: 0.2, resale: 0.6, stone: 40 };
+export const TERMS = { deposit: 0.3, holdback: 0.2, lateRush: 0.1, resale: 0.6, stone: 40, overhead: 250 };
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 10000) / 10000; };
 const round = (n: number, to = 10) => Math.round(n / to) * to;
@@ -60,18 +60,18 @@ export function quote(b: Books, spec: JobSpec, price: number): boolean {
   const deposit = round(price * TERMS.deposit); b.won = { id: spec.id, price, deposit, ...(spec.grade ? { up: true } : {}) }; post(b, `Deposit, ${spec.customer}`, deposit, spec.id); return true;
 }
 /** Job is done: the balance becomes an invoice. Nothing comes in until you send it. */
-export function bill(b: Books, spec: JobSpec, callback: boolean) {
-  if (!b.won) return null; const hold = callback ? round(b.won.price * TERMS.holdback) : 0;
-  const inv: Invoice = { id: spec.id, customer: spec.customer, amt: b.won.price - b.won.deposit - hold, sent: -1, due: -1, paid: false, ...(hold ? { note: `They held back $${hold} over the callback.` } : {}) };
+export function bill(b: Books, spec: JobSpec, callback: boolean, late = false) {
+  if (!b.won) return null; const slow = late && !!spec.rush, hold = (callback ? round(b.won.price * TERMS.holdback) : 0) + (slow ? round(b.won.price * TERMS.lateRush) : 0);
+  const inv: Invoice = { id: spec.id, customer: spec.customer, amt: b.won.price - b.won.deposit - hold, sent: -1, due: -1, paid: false, ...(hold ? { note: `They held back $${hold} ${callback && slow ? 'over the callback and for running late' : callback ? 'over the callback' : 'because the rush job ran late'}.` } : {}) };
   b.invoices.push(inv); b.won = null; return inv;
 }
 export function send(b: Books, inv: Invoice) { if (inv.sent >= 0) return; inv.sent = b.day; inv.due = b.day + 1 + (hash(inv.id + 'pay') < 0.35 ? 1 : 0); }
 export const creditLimit = (b: Books) => Math.min(BANK.max, BANK.base + b.jobs * BANK.perJob);
 export function borrow(b: Books) { if (b.debt + BANK.chunk > creditLimit(b)) return false; b.debt += BANK.chunk; post(b, 'Line of credit, drawn', BANK.chunk); return true; }
 export function repay(b: Books) { const n = Math.min(BANK.chunk, b.debt, Math.max(0, b.cash)); if (n <= 0) return false; b.debt -= n; post(b, 'Line of credit, paid down', -n); return true; }
-/** A new morning: sent invoices that are due get paid, the bank takes its interest, and one-job leases are over. */
+/** A new morning: the overhead comes out whether you worked or not, sent invoices that are due get paid, the bank takes its interest, and one-job leases are over. */
 export function morning(b: Books) {
-  const paid: Invoice[] = [];
+  const paid: Invoice[] = []; post(b, 'Overhead: insurance, truck and yard', -TERMS.overhead);
   for (const i of b.invoices) if (!i.paid && i.sent >= 0 && b.day >= i.due) { i.paid = true; post(b, `Paid, ${i.customer}`, i.amt, i.id); paid.push(i); }
   b.invoices = b.invoices.filter(i => !i.paid);
   if (b.debt > 0) post(b, 'Interest, line of credit', -Math.ceil(b.debt * BANK.rate));
@@ -79,6 +79,9 @@ export function morning(b: Books) {
   b.lease = []; b.lost = []; return paid;
 }
 /** Word gets around. A clean job lifts what people will pay you; a callback costs you the street. */
-export function rate(b: Books, score: number, callback: boolean) { const d = callback ? -12 : score >= 95 ? 5 : score >= 85 ? 2 : score >= 70 ? -2 : -6; b.rep = Math.max(0, Math.min(100, b.rep + d)); return d; }
+/** `over` is how far past the promised hours the job ran, as a fraction. */
+export function rate(b: Books, score: number, callback: boolean, over = 0) { const d = (callback ? -12 : score >= 95 ? 5 : score >= 85 ? 2 : score >= 70 ? -2 : -6) - (over > 0.1 ? 6 : over > 0 ? 3 : 0); b.rep = Math.max(0, Math.min(100, b.rep + d)); return d; }
+/** A bad name means the phone rings less. */
+export const leadCount = (rep: number) => rep < 30 ? 2 : 3;
 export const wages = (b: Books, hours: number) => Math.round(STAFF.filter(s => b.staff.includes(s.id)).reduce((t, s) => t + s.rate, 0) * hours);
 export const repWord = (rep: number) => rep >= 80 ? 'The name people ask for' : rep >= 60 ? 'Well thought of' : rep >= 40 ? 'Nobody knows you yet' : rep >= 20 ? 'People have heard things' : 'Bad name in town';
