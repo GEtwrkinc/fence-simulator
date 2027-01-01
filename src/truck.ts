@@ -42,7 +42,9 @@ export function fillLoad(g0: THREE.Group, b: Bed) {
   g0.clear();
   const row = (n: number, per: number, w: number, h: number, len: number, mat: THREE.Material, x: number, y: number, z = 0.0) => { if (!n) return; const im = new THREE.InstancedMesh(new THREE.BoxGeometry(w * 0.94, h * 0.92, len), mat, n), m = new THREE.Matrix4(); for (let i = 0; i < n; i++) im.setMatrixAt(i, m.makeTranslation(x + (i % per) * w, y + h * (((i / per) | 0) + 0.5), z)); im.castShadow = true; g0.add(im); };
   row(b.posts, 4, 0.11, 0.11, 2.7, M.wood, -0.72, 0, -0.35); row(b.rails, 4, 0.1, 0.05, 2.4, M.woodDark, -0.2, 0, -0.2); row(Math.ceil(b.boards / 2), 5, 0.15, 0.03, 1.85, M.wood, 0.2, 0);
-  const base = b.posts + b.rails + b.boards > 0 ? 0.52 : 0; // bags ride on top of the lumber
-  for (let i = 0; i < Math.min(b.bags, 30); i++) g0.add(box(0.42, 0.14, 0.34, M.bag, -0.58 + (i % 4) * 0.39, base + 0.07 + ((i / 8) | 0) * 0.14, 0.7 - (((i % 8) / 4) | 0) * 0.37, 0.05));
+  // bags sit on whatever is really under them, or on the ground
+  const pile = { posts: Math.ceil(b.posts / 4) * 0.11, rails: Math.ceil(b.rails / 4) * 0.05, boards: Math.ceil(Math.ceil(b.boards / 2) / 5) * 0.03 };
+  const under = (x: number) => (x < -0.27 ? pile.posts : x < 0.13 ? pile.rails : pile.boards), base = Math.max(pile.posts, pile.rails, pile.boards);
+  for (let i = 0; i < Math.min(b.bags, 30); i++) { const x = -0.58 + (i % 4) * 0.39; g0.add(box(0.42, 0.14, 0.34, M.bag, x, under(x) + 0.07 + ((i / 8) | 0) * 0.14, 0.7 - (((i % 8) / 4) | 0) * 0.37, 0.05)); }
   if (b.gate) { const g = gateFrame(); g.rotation.set(0, 0, 1.45); g.position.set(0.85, base + 0.24, -0.1); g0.add(g); }
 }
