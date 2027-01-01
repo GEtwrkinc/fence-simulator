@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DIRT, MACHINE, TOW } from './config';
 import { isBig, Job } from './job';
-import { box, M, makeBarrow, makeDumpTrailer, makeMammoth, makePlug, makeStoneTrailer, makeTruck } from './models';
+import { box, M, makeBarrow, makeBuildTrailer, makeCompressor, makeDumpTrailer, makeSaw, makeMammoth, makePlug, makeStoneTrailer, makeTruck } from './models';
 import { Box2, rigHome } from './world';
 
 const V = THREE.Vector3, dirOf = (yaw: number) => new V(Math.sin(yaw), 0, Math.cos(yaw));
@@ -15,6 +15,8 @@ export class Rig {
   tr = { ...makeDumpTrailer(), pos: new V(), yaw: 0, hitched: false, tilt: 0, tipping: false };
   mm = { ...makeMammoth(), pos: new V(), yaw: 0, on: false, k: 1, from: new V(), v: 0 };
   wb = { ...makeBarrow(), pos: new V(), yaw: 0, on: false };
+  bt = { ...makeBuildTrailer(), pos: new V(), yaw: 0, hitched: false };
+  comp = makeCompressor(); saw = makeSaw(); day = 1; // day two tows the build trailer
   root = new THREE.Group(); jack = false;
   private plugs: THREE.Group[] = []; private scraps = new THREE.Group(); private spin = 0; private held = makePlug(true); private heldSmall = makePlug(false);
 
@@ -22,33 +24,38 @@ export class Rig {
     for (let i = 0; i < 3; i++) { const p = makePlug(isBig(i)); p.rotation.set(Math.PI / 2, 0, i * 0.7); p.position.set(-0.55 + i * 0.5, 0.3, 3.9 - (i % 2) * 0.35); this.plugs.push(p); this.tr.deck.add(p); }
     for (let i = 0; i < 9; i++) { const b = box(0.14, 0.03, 0.6 + (i % 3) * 0.2, M.wood, -0.5 + (i % 4) * 0.28, 0.5 + i * 0.03, 2.7 + (i % 2) * 0.25); b.rotation.y = i * 1.3; this.scraps.add(b); } this.tr.deck.add(this.scraps);
     for (const h of [this.held, this.heldSmall]) { h.position.set(0, 0.75, 1.6); this.mm.root.add(h); }
-    this.root.add(this.tr.root, this.mm.root, this.wb.root); this.home();
+    this.root.add(this.tr.root, this.bt.root, this.comp, this.saw, this.mm.root, this.wb.root); this.home();
   }
-  home() { const H = rigHome; this.tr.pos.set(H.trailer[0], 0, H.trailer[1]); this.tr.yaw = 0; this.tr.hitched = this.tr.tipping = false; this.tr.tilt = 0; this.mm.pos.set(H.machine[0], 0, H.machine[1]); this.mm.yaw = Math.PI; this.mm.on = this.wb.on = true; this.mm.k = 1; this.mm.v = 0; this.wb.pos.set(H.barrow[0], 0, H.barrow[1]); this.wb.yaw = Math.PI; }
-  data() { const f = (o: { pos: THREE.Vector3; yaw: number }, b: boolean) => [o.pos.x, o.pos.z, o.yaw, +b]; return { t: f(this.tr, this.tr.hitched), m: f(this.mm, this.mm.on), b: f(this.wb, this.wb.on) }; }
-  restore(d: ReturnType<Rig['data']>) { const f = (o: { pos: THREE.Vector3; yaw: number }, a: number[]) => { o.pos.set(a[0], 0, a[1]); o.yaw = a[2]; return !!a[3]; }; this.tr.hitched = f(this.tr, d.t); this.mm.on = f(this.mm, d.m); this.wb.on = f(this.wb, d.b); }
+  home() { const H = rigHome; this.bt.pos.set(H.build[0], 0, H.build[1]); this.bt.yaw = 0; this.bt.hitched = false; this.tr.pos.set(H.trailer[0], 0, H.trailer[1]); this.tr.yaw = 0; this.tr.hitched = this.tr.tipping = false; this.tr.tilt = 0; this.mm.pos.set(H.machine[0], 0, H.machine[1]); this.mm.yaw = Math.PI; this.mm.on = this.wb.on = true; this.mm.k = 1; this.mm.v = 0; this.wb.pos.set(H.barrow[0], 0, H.barrow[1]); this.wb.yaw = Math.PI; }
+  data() { const f = (o: { pos: THREE.Vector3; yaw: number }, b: boolean) => [o.pos.x, o.pos.z, o.yaw, +b]; return { bt: f(this.bt, this.bt.hitched), t: f(this.tr, this.tr.hitched), m: f(this.mm, this.mm.on), b: f(this.wb, this.wb.on) }; }
+  restore(d: ReturnType<Rig['data']>) { const f = (o: { pos: THREE.Vector3; yaw: number }, a: number[]) => { o.pos.set(a[0], 0, a[1]); o.yaw = a[2]; return !!a[3]; }; if (d.bt) this.bt.hitched = f(this.bt, d.bt); this.tr.hitched = f(this.tr, d.t); this.mm.on = f(this.mm, d.m); this.wb.on = f(this.wb, d.b); }
 
-  get coupler() { return dirOf(this.tr.yaw).multiplyScalar(TOW.tongue).add(this.tr.pos); }
+  /** The trailer this day's work tows. */
+  get cur() { return this.day === 2 ? this.bt : this.tr; }
+  get coupler() { return dirOf(this.cur.yaw).multiplyScalar(TOW.tongue).add(this.cur.pos); }
+  /** Where you stand to get at the toolboxes, and where the tools go when they come out. */
+  beside(along: number, out: number) { const y = this.bt.yaw; return new V(-Math.cos(y), 0, Math.sin(y)).multiplyScalar(out).addScaledVector(dirOf(y), along).add(this.bt.pos); }
   get tail() { return dirOf(this.tr.yaw).multiplyScalar(-2.9).add(this.tr.pos); }
   get tool() { return dirOf(this.mm.yaw).multiplyScalar(MACHINE.tool).add(this.mm.pos); }
   behind(d: number) { return dirOf(this.tr.yaw).multiplyScalar(-d).add(this.tr.pos); }
-  trailerSolids(): Box2[] { return row(this.tr.pos, this.tr.yaw, [-1.6, -0.5, 0.6, 1.6], 0.72); }
+  trailerSolids(): Box2[] { return [this.tr, this.bt].flatMap(t => row(t.pos, t.yaw, [-1.6, -0.5, 0.6, 1.6], 0.72)); }
+  parkedSolids(): Box2[] { return [this.tr, this.bt].filter(t => !t.hitched).flatMap(t => row(t.pos, t.yaw, [-1.6, -0.5, 0.6, 1.6], 0.72)); }
   machineSolids(): Box2[] { return this.mm.on ? [] : row(this.mm.pos, this.mm.yaw, [-0.3, 0.4], 0.4); }
 
   // ---- towing ----
   hitchOf(p: THREE.Vector3, yaw: number) { return dirOf(yaw).multiplyScalar(-TOW.hitchBack).add(p); }
-  canHitch(p: THREE.Vector3, yaw: number) { return !this.tr.hitched && this.hitchOf(p, yaw).distanceTo(this.coupler) < TOW.reach && Math.abs(wrap(yaw - this.tr.yaw)) < 0.7; }
-  hitch(p: THREE.Vector3, yaw: number) { this.tr.hitched = true; this.tr.pos.copy(dirOf(this.tr.yaw).multiplyScalar(-TOW.tongue).add(this.hitchOf(p, yaw))); }
+  canHitch(p: THREE.Vector3, yaw: number) { return !this.cur.hitched && this.hitchOf(p, yaw).distanceTo(this.coupler) < TOW.reach && Math.abs(wrap(yaw - this.cur.yaw)) < 0.7; }
+  hitch(p: THREE.Vector3, yaw: number) { const c = this.cur; c.hitched = true; c.pos.copy(dirOf(c.yaw).multiplyScalar(-TOW.tongue).add(this.hitchOf(p, yaw))); }
   /** Try to drag or push the trailer to where the truck wants to go. False means the truck cannot go there. */
   tow(p: THREE.Vector3, yaw: number, solids: Box2[]): boolean {
-    this.jack = false; if (!this.tr.hitched) return true;
-    const t = dirOf(this.tr.yaw), h = this.hitchOf(p, yaw), d = h.clone().sub(this.coupler);
-    const ny = this.tr.yaw + (d.x * t.z - d.z * t.x) / TOW.tongue, np = dirOf(ny).multiplyScalar(-TOW.tongue).add(h);
+    const c = this.cur; this.jack = false; if (!c.hitched) return true;
+    const t = dirOf(c.yaw), h = this.hitchOf(p, yaw), d = h.clone().sub(this.coupler);
+    const ny = c.yaw + (d.x * t.z - d.z * t.x) / TOW.tongue, np = dirOf(ny).multiplyScalar(-TOW.tongue).add(h);
     const bend = Math.abs(wrap(yaw - ny));
-    if (bend > TOW.jack && bend > Math.abs(wrap(yaw - this.tr.yaw)) + 1e-5) { this.jack = true; return false; } // folding up: only pulling ahead gets you out
+    if (bend > TOW.jack && bend > Math.abs(wrap(yaw - c.yaw)) + 1e-5) { this.jack = true; return false; } // folding up: only pulling ahead gets you out
     const hits = (q: THREE.Vector3, y: number) => [-1.6, 0, 1.6].some(o => { const c = dirOf(y).multiplyScalar(o).add(q); return touching(c.x, c.z, 0.98, solids); });
-    if (hits(np, ny) && !hits(this.tr.pos, this.tr.yaw)) return false;
-    this.spin += d.dot(t) / 0.36; this.tr.pos.copy(np); this.tr.yaw = ny; return true;
+    if (hits(np, ny) && !hits(c.pos, c.yaw)) return false;
+    this.spin += d.dot(t) / 0.36; c.pos.copy(np); c.yaw = ny; return true;
   }
 
   // ---- machine ----
@@ -63,7 +70,8 @@ export class Rig {
   private deckPose(o: number) { const p = dirOf(this.tr.yaw).multiplyScalar(o).add(this.tr.pos); p.y = 0.62; return p; }
 
   update(dt: number, j: Job, augerDepth: number, spinning: boolean) {
-    const { tr, mm, wb } = this;
+    const { tr, mm, wb, bt } = this; bt.root.position.copy(bt.pos); bt.root.rotation.y = bt.yaw; bt.wheels.forEach(w => (w.rotation.x = this.spin));
+    if (j.comp) { const a = this.beside(0.9, 2.7), b = this.beside(-1.6, 3); this.comp.position.copy(a); this.saw.position.copy(b); this.comp.rotation.y = this.saw.rotation.y = bt.yaw; } else { this.comp.position.copy(dirOf(bt.yaw).multiplyScalar(0.9).add(bt.pos)).setY(0.62); this.saw.position.copy(dirOf(bt.yaw).multiplyScalar(-0.9).add(bt.pos)).setY(0.62); this.comp.rotation.y = bt.yaw; this.saw.rotation.y = bt.yaw + Math.PI / 2; this.saw.scale.setScalar(1); } this.saw.scale.y = j.comp ? 1 : 0.35;
     if (tr.tipping) tr.tilt = Math.min(0.85, tr.tilt + dt * 0.35); else tr.tilt = Math.max(0, tr.tilt - dt * 0.3);
     tr.root.position.copy(tr.pos); tr.root.rotation.y = tr.yaw; tr.deck.rotation.x = -tr.tilt; tr.wheels.forEach(w => (w.rotation.x = this.spin)); tr.ramps.visible = tr.tilt === 0;
     const f = Math.min(1, j.trailerDirt / 10) * (tr.tipping ? Math.max(0, 1 - tr.tilt / 0.7) : 1); tr.dirt.visible = f > 0.01; tr.dirt.scale.set(0.9, 0.12 + 0.3 * f, 0.5 + 0.6 * f);

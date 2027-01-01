@@ -1,4 +1,4 @@
-// Plays a full dig day through the real controls. Usage: node e2e/play.cjs <url> [outDir] [trust]
+// Plays the whole job, dig day and build day, through the real controls. Usage: node e2e/play.cjs <url> [outDir] [trust]
 // "trust" takes the customer's number and one yard of stone, so it has to order more of both.
 const { chromium } = require('playwright');
 const [url, out = '/tmp/shots', mode = 'ask', only = trust0()] = process.argv.slice(2), trust = mode === 'trust';
@@ -70,14 +70,25 @@ require('fs').mkdirSync(out, { recursive: true });
     for (let i = 0; i < zs.length; i++) await ev(([z, i]) => { const h = sim.job.holes[i], j = sim.job, dump = () => { const [x, y] = tailSpot(); walkTo(170, -13); walkTo(x, y, 0.8); tap('Dump it'); walkTo(170, -13); };
       while (h.dirt > 0) { walkTo(175.8, z, 0.5); hold('shovel|full', () => h.dirt === 0 || j.barrow > 3.45); if (j.barrow > 3.45) dump(); } if (i === sim.fence.z.length - 1 && j.barrow) dump(); }, [zs[i], i]);
     await shot('hauled', 0.6, 0.45);
-    await ev(() => { tap('Set the barrow down'); for (let i = 0; i < sim.job.sections.length; i++) { walkTo(175.4, sim.fence.sectionMid(i)); hold('Hold to build', () => sim.job.sections[i] >= 1); } walkTo(175.4, -14.6); tap('Hang'); }); await btn('3/4 in');
-    await ev(() => { walkTo(175.4, -12); walkTo(179, -12.5); walkTo(179.6, -23.4, 0.8); tap('scraps'); walkTo(180, -12.8, 0.8); }); await shot('finished-fence', 2.85, 0.15); await ev(() => tap('Walk it')); await btn('On it');
-    await ev(() => { walkTo(178.5, -11.5); walkTo(172, -12); loadGear(); }); await shot('loaded-up', 0.6, 0.4);
-    await ev(() => { toTruck(); driveTo([[164, -68, 5], [168.5, -80, 3], [168, -90, 3], [161, -94.5, 3], [154.5, -89, 3], [155, -79, 3], [160, -68, 4], [160, -22, 6], [160, -9, 3], [150, -2.5, 4], [60, -2.5]]); }); await shot('heading-back', -1.2, 0.3);
-    await ev(() => { driveTo([[-140, -2.5], [-163, -2.5, 6], [-173, -6, 3], [-175, -16, 3], [-175, -78, 5], [-178, -90, 3]]); tap('Get out'); walkTo(-185, -97); walkTo(-189, -101, 0.8); tap('scraps'); walkTo(-182, -101, 0.8); }); await shot('crates', 3.14, 0.35);
+    const toDump = () => ev(() => { toTruck(); driveTo([[164, -68, 5], [168.5, -80, 3], [168, -90, 3], [161, -94.5, 3], [154.5, -89, 3], [155, -79, 3], [160, -68, 4], [160, -22, 6], [160, -9, 3], [150, -2.5, 4], [60, -2.5]]); driveTo([[-140, -2.5], [-163, -2.5, 6], [-173, -6, 3], [-175, -16, 3], [-175, -78, 5], [-178, -90, 3]]); tap('Get out'); walkTo(-185, -97); });
+    const toYard = () => ev(() => { toTruck(); driveTo([[-190, -95, 3], [-194, -87, 3], [-188, -79, 3], [-179, -77, 3], [-175, -66, 4], [-175, -14, 5], [-171, -5, 3], [-160, 2.5, 4], [-140, 2.5, 5], [-133, -1, 3]]); tap('Open gate'); run(90); driveTo([[-130, -12, 3], [-130, -32, 3], [-136, -44, 3]]); tap('Get out'); walkTo(-146, -46); walkTo(-148.8, -50, 0.5); tap('Punch out'); });
+    // day one wraps: gear on, plugs and dirt out next door, home
+    await ev(() => { tap('Set the barrow down'); walkTo(175.4, sim.fence.sectionMid(2)); sim.step(1 / 30); }); console.log('day one, at a bay:', await label());
+    await ev(() => { walkTo(172, -12); loadGear(); }); await toDump();
+    await ev(() => { walkTo(-182, -101, 0.8); }); await shot('crates', 3.14, 0.35);
     await ev(() => { while (sim.job.old.some(o => o.at === 'trailer')) tap('Toss|Swing'); walkTo(-170, -98); walkTo(-167, -84); unloadGear(4, 2); const m = sim.rig.mm.pos; ride(m.x + 6, m.z + 3, 1); tap('Step off'); walkTo(-167, -84); walkTo(-170, -98); toTruck(); tap('Tip'); run(60); }); await shot('tipping', 0.8, 0.3);
-    await ev(() => { run(80); tap('Get out'); walkTo(-170, -98); walkTo(-167, -84); loadGear(); walkTo(-167, -84); walkTo(-170, -98); toTruck(); driveTo([[-190, -95, 3], [-194, -87, 3], [-188, -79, 3], [-179, -77, 3], [-175, -66, 4], [-175, -14, 5], [-171, -5, 3], [-160, 2.5, 4], [-140, 2.5, 5], [-133, -1, 3]]); tap('Open gate'); run(90); driveTo([[-130, -12, 3], [-130, -32, 3], [-136, -44, 3]]); tap('Get out'); walkTo(-146, -46); walkTo(-148.8, -50, 0.5); }); await shot('home', -1.2, 0.3);
-    await ev(() => tap('Punch out')); await shot('report'); console.log(await p.locator('#sheet .paper').innerText());
+    await ev(() => { run(80); tap('Get out'); walkTo(-170, -98); walkTo(-167, -84); loadGear(); walkTo(-167, -84); walkTo(-170, -98); }); await toYard(); await shot('day-one'); console.log((await p.locator('#sheet .paper').innerText()).replace(/\n+/g, ' | ')); await btn('Next morning');
+    // day two: build trailer, compressor, measure, cut, nail
+    await ev(() => { run(3); walkTo(-146.6, -39.5, 0.5); tap('Drive the truck'); backUp(); }); await shot('build-trailer', 0.4, 0.4);
+    await ev(() => { tap('Hook up'); driveTo([[-144, -32, 3], [-138, -25, 3], [-131.5, -20, 2.5]]); tap('Open gate'); run(90); driveTo([[-130, -5, 3], [-121, 2.5, 4], [-100, 2.5], [60, 2.5]]); driveTo([[140, 2.5, 8], [155, 0, 4], [164, -9, 3.5], [164, -28, 4]]); tap('Get out'); const q = sim.rig.beside(0, 2.2); walkTo(q.x, q.z, 0.8); tap('Set up'); run(5); }); await shot('setup', 2.4, 0.35);
+    const saw = () => ev(() => { walkTo(170, -14); walkTo(175.4, sim.fence.sectionMid(0)); tap('Measure'); walkTo(170, -14); const w = sim.rig.saw.position; walkTo(w.x + 1.3, w.z, 0.9); tap('Cut the rails'); });
+    await saw(); await shot('saw'); if (trust) { await btn('8 ft'); await saw(); } await btn('7 ft 6 in');
+    if (trust) { await ev(() => sim.orderSheet()); await btn('to the site'); console.log('bad cut, rails reordered, waited', await ev(() => { let k = 0; while (sim.job.order && k++ < 9000) sim.step(1 / 30); return (k / 30).toFixed(0) + 's'; })); }
+    await ev(() => { hold('cut the rest', () => sim.job.cut >= sim.job.sections.length); const c = sim.rig.comp.position; walkTo(c.x + 1.1, c.z, 0.9); tap('Grab the nailer'); walkTo(170, -14); for (let i = 0; i < sim.job.sections.length; i++) { walkTo(175.4, sim.fence.sectionMid(i)); hold('Hold to build', () => sim.job.sections[i] >= 1); if (i === 3) { sim.view(0.9, 0.35); sim.step(1 / 60); sim.render(); } } });
+    await shot('nailing', 0.9, 0.35); await ev(() => { walkTo(175.4, -14.6); tap('Hang'); }); await btn('3/4 in');
+    await ev(() => { walkTo(175.4, -12); walkTo(179, -12.5); walkTo(179.6, -23.4, 0.8); tap('scraps'); walkTo(180, -12.8, 0.8); }); await shot('finished-fence', 2.85, 0.15); await ev(() => tap('Walk it')); await btn('On it');
+    await ev(() => { walkTo(178.5, -11.5); walkTo(170, -14); const c = sim.rig.comp.position; walkTo(c.x + 1.1, c.z, 0.9); tap('Hang up'); tap('Pack up'); }); await toDump();
+    await ev(() => { walkTo(-189, -101, 0.8); tap('scraps'); }); await toYard(); await shot('report'); console.log(await p.locator('#sheet .paper').innerText());
   } catch (e) { console.log('FAILED', e.message.split('\n')[0]); console.log('goal:', await p.evaluate(() => document.getElementById('goalText').textContent + ' | stage ' + document.getElementById('goalStage').textContent)); await shot('fail'); process.exitCode = 1; }
   console.log('page errors:', errs); await b.close();
 })();

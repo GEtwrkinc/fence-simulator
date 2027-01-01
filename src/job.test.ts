@@ -10,6 +10,7 @@ function play(j: J.Job, o: { depth?: number; lean?: number; gap?: number } = {})
   j.holes.forEach((h, i) => { J.dig(j, i, 0.01, false); h.depth = o.depth ?? 50; });
   j.holes.forEach((_, i) => { if (!j.wet) J.mix(j); J.setPost(j, i, o.lean ?? 0); });
   j.holes.forEach((h, i) => { h.dirt = 1; while (h.dirt > 0) { J.shovel(j, i, 1); J.dumpBarrow(j); } });
+  J.nextDay(j); j.rigOut = true; J.setUp(j); J.cutFirst(j, J.bayIn(j)); J.cutRest(j);
   j.sections.forEach((_, i) => J.build(j, i, 1));
   J.hangGate(j, o.gap ?? 0.75);
   J.loadScraps(j); j.walked = true; J.tossScraps(j); while (J.tossPlug(j)); J.tip(j);
@@ -91,6 +92,21 @@ describe('job', () => {
   it('dings dirt, scraps and gear left behind', () => {
     const j = J.newJob(); accept(j, true); fill(j, 64); play(j); j.holes[0].dirt = 1; j.scraps = 'lawn'; j.leftBehind = ['the Mammoth'];
     expect(J.inspect(j).score).toBe(78);
+  });
+  it('dig day ends at the dump, build day starts at the hitch', () => {
+    const j = J.newJob(); accept(j, true); fill(j, 64); j.rigOut = true; J.layout(j, 8);
+    j.old.forEach((_, i) => { J.pull(j, i, 1); J.dropPlug(j); }); j.holes.forEach((h, i) => { h.depth = 50; h.dirt = 0; if (!j.wet) J.mix(j); J.setPost(j, i, 0); });
+    expect(J.stageOf(j)).toBe('Dump'); expect(J.dumpTime(j)).toBe(true); expect(J.dumped(j)).toBe(false);
+    while (J.tossPlug(j)); expect(J.dumped(j)).toBe(true);
+    J.nextDay(j); expect(J.stageOf(j)).toBe('Hitch'); j.rigOut = true; expect(J.stageOf(j)).toBe('Setup'); J.setUp(j); expect(J.stageOf(j)).toBe('Build'); expect(J.dumpTime(j)).toBe(false);
+  });
+  it('nothing gets nailed until it is cut, and a bad cut costs rails', () => {
+    const j = J.newJob(); accept(j, true); fill(j, 64); J.layout(j, 8); j.old.forEach(o => (o.at = 'crate')); j.holes.forEach(h => (h.set = true));
+    expect(J.bayIn(j)).toBe(90); expect(J.inText(90)).toBe('7 ft 6 in'); expect(J.cutChoices(j)).toEqual([87, 90, 96]);
+    expect(J.canBuild(j, 0)).toBe(false);
+    const rails = J.have(j, 'rails'); expect(J.cutFirst(j, 96)).toBe(false); expect(J.have(j, 'rails')).toBe(rails - 3); expect(j.badCuts).toBe(1);
+    expect(J.cutFirst(j, 90)).toBe(true); expect(J.canBuild(j, 0)).toBe(true); J.build(j, 0, 0.5);
+    expect(J.canBuild(j, 1)).toBe(false); expect(J.canBuild(j, 0)).toBe(true); J.cutRest(j); expect(J.canBuild(j, 1)).toBe(true);
   });
   it('a callback wipes the pool', () => {
     for (const o of [{ depth: 40 }, { lean: 0.8 }, { gap: 0.25 }]) {

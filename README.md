@@ -3,15 +3,25 @@
 A 3D browser game about running a fence job the way a crew really does it.
 One yard, the lawn care place next door, one street and one 6 ft wood privacy job.
 
-## A day in the game
+## The job, over two days
 
+**Day 1, dig day**
 1. Read the job board. Take the customer's number or have it taped.
 2. Next door: tell the yard guy how much sand and stone you want. Your second truck gets loaded and meets you at the job.
 3. Order the lumber to the site, load portland from the yard, back up to the dump trailer and hook on.
 4. On site: tape it, pull the old posts and auger the holes with the Mammoth. Hand dig at the gas line.
 5. Mix at the stone trailer, run the barrow to the holes, set and plumb.
-6. Shovel the dirt into the barrow and run it up into the dump trailer. Build, hang the gate, load the scraps.
-7. Walk it with the customer, load the gear, dump next door (wood crate, concrete crate, dirt pile), park and punch out.
+6. Shovel the dirt into the barrow and run it up into the dump trailer.
+7. Load the gear, dump next door (concrete crate, dirt pile), park and punch out. The concrete sets overnight.
+
+**Day 2, build day**
+1. Hook up the build trailer and tow it to the site.
+2. Set up the compressor and the saw. Measure a bay, cut the rails to it, then cut the rest.
+3. Grab the nailer and hose, nail up every bay, hang the gate.
+4. Scraps in the trailer, walk it with the customer, pack up the tools.
+5. Scraps in the wood crate next door, park, punch out and get scored.
+
+The lumber truck's driver unloads with the forklift off the back of the truck.
 
 ## Run it
 
@@ -21,7 +31,7 @@ npm run dev
 ```
 
 `npm test` checks the job rules and scoring. `npm run build` makes the site in `dist/`.
-`npm run preview`, then `node e2e/play.cjs http://localhost:4173/` has a bot play a full day (needs Playwright). Add `trust` after an output folder for the sloppy run.
+`npm run preview`, then `node e2e/play.cjs http://localhost:4173/` has a bot play both days (needs Playwright). Add `trust` after an output folder for the sloppy run.
 
 ## Controls
 
@@ -39,7 +49,7 @@ npm run dev
 - `src/config.ts`: every number worth tuning. Prices, hours and P4P rates are **placeholders**.
 - `src/job.ts`: job rules and scoring, no graphics, tested.
 - `src/world.ts`, `src/models.ts`, `src/fence.ts`, `src/truck.ts`, `src/delivery.ts`: the 3D side.
-- `src/rig.ts`: the dump trailer and towing, the Mammoth, the wheelbarrow, and the second truck with the stone trailer.
+- `src/rig.ts`: both trailers and towing, the Mammoth, the wheelbarrow, the compressor and saw, and the second truck with the stone trailer.
 - `src/main.ts`, `src/ui.ts`: game loop, controls, screens, sound.
 
 Progress saves in the browser on that device. There is no login or server yet.

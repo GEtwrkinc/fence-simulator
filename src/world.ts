@@ -20,7 +20,7 @@ export const SITE = new THREE.Vector3(LINE.x, 0, -24);
 export const CUSTOMER = new THREE.Vector3(181, 0, -11.5);
 export const SCRAP = new THREE.Vector3(179.5, 0, -25);
 export const DROP = new THREE.Vector3(171.5, 0, -9.8); // where material lands on site
-export const rigHome = { trailer: [-138.5, -61], machine: [-132.5, -58], barrow: [-134.6, -62.5] } as const;
+export const rigHome = { trailer: [-138.5, -61], machine: [-132.5, -58], barrow: [-134.6, -62.5], build: [-144.5, -61] } as const;
 // Van Duzen Lawn Care, next door to the yard
 export const VD = { x0: -246, x1: -166, z0: -126, z1: -10, lane: -175 };
 export const DUMP = new THREE.Vector3(-171, 0, -102);

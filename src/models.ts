@@ -155,6 +155,35 @@ export function makeStoneTrailer() {
   const tilt = new THREE.Group(); tilt.position.set(0, 0.95, 0.62); tilt.rotation.x = -0.75; tilt.add(drum); t.deck.add(tilt, box(0.1, 0.9, 0.1, M.black, -0.52, 0.45, 0.62), box(0.1, 0.9, 0.1, M.black, 0.52, 0.45, 0.62), box(0.35, 0.4, 0.35, M.red, 0.72, 0.3, 0.7, 0.04));
   return { ...t, drum, heaps };
 }
+/** Build trailer: toolboxes down both sides and a rack over the top. */
+export function makeBuildTrailer() {
+  const L = 4.6, W = 1.95, t = trailerBase(L, W, '#2b3a4a'), silver = std('#b9bec2', 0.35, 0.7);
+  for (const x of [-1, 1]) { t.deck.add(box(0.5, 0.55, L - 0.5, silver, x * (W / 2 - 0.25), 0.32, L / 2, 0.03)); for (const z of [0.25, L - 0.25]) t.deck.add(box(0.07, 1.75, 0.07, M.black, x * (W / 2 - 0.04), 0.88, z)); t.deck.add(box(0.07, 0.07, L - 0.4, M.black, x * (W / 2 - 0.04), 1.75, L / 2)); }
+  for (const z of [0.25, L - 0.25]) t.deck.add(box(W, 0.07, 0.07, M.black, 0, 1.75, z));
+  const ladder = new THREE.Group(); for (const x of [-0.2, 0.2]) ladder.add(box(0.05, 0.05, 3.4, std('#d9822b', 0.5), x, 0, 0)); for (let i = 0; i < 9; i++) ladder.add(box(0.4, 0.03, 0.03, silver, 0, 0, -1.5 + i * 0.375)); ladder.position.set(0.5, 1.84, L / 2); t.deck.add(ladder, box(W, 0.9, 0.06, t.steel, 0, 0.45, L));
+  return t;
+}
+export function makeCompressor() {
+  const g = new THREE.Group(), tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.5, 6, 14).rotateZ(Math.PI / 2), M.red); tank.position.y = 0.32; tank.castShadow = true;
+  g.add(tank, box(0.34, 0.26, 0.3, M.black, -0.1, 0.62, 0, 0.04), box(0.16, 0.2, 0.2, M.galv, 0.2, 0.6, 0), box(0.04, 0.5, 0.04, M.black, 0.42, 0.6, 0.14), box(0.04, 0.5, 0.04, M.black, 0.42, 0.6, -0.14), box(0.04, 0.04, 0.32, M.black, 0.42, 0.85, 0));
+  for (const z of [-0.22, 0.22]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12).rotateX(Math.PI / 2), M.rubber); w.position.set(-0.28, 0.1, z); g.add(w); } return g;
+}
+export function makeSaw() {
+  const g = new THREE.Group(), yel = std('#e5a913', 0.5, 0.2); for (const x of [-0.8, 0.8]) for (const s of [-1, 1]) { const l = box(0.04, 0.95, 0.04, M.black, x + s * 0.12, 0.45, 0); l.rotation.z = -s * 0.25; g.add(l); }
+  g.add(box(2.3, 0.05, 0.32, M.galv, 0, 0.9, 0), box(0.5, 0.06, 0.45, yel, 0, 0.96, 0), box(0.18, 0.3, 0.2, yel, 0, 1.2, -0.22));
+  const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.015, 24).rotateZ(Math.PI / 2), M.chrome); blade.position.set(0, 1.15, -0.02); g.add(blade, box(0.09, 0.04, 2.2, M.wood, -0.4, 0.95, 0.05)); (g.children.at(-1) as THREE.Mesh).rotation.y = Math.PI / 2; return g;
+}
+/** The little forklift that rides on the back of the delivery truck. Forks point to +z. */
+export function makeForklift() {
+  const g = new THREE.Group(), c = std('#d9531e', 0.5, 0.2), lift = new THREE.Group();
+  g.add(box(1.0, 0.55, 1.3, c, 0, 0.55, -0.35, 0.06), box(0.06, 1.0, 0.06, M.black, -0.45, 1.3, -0.85), box(0.06, 1.0, 0.06, M.black, 0.45, 1.3, -0.85), box(1.0, 0.05, 0.9, M.black, 0, 1.82, -0.45));
+  for (const x of [-0.42, 0.42]) g.add(box(0.07, 1.9, 0.09, M.black, x, 0.98, 0.36));
+  for (const [x, z] of [[-0.55, 0.15], [0.55, 0.15], [0, -0.85]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.2, 16).rotateZ(Math.PI / 2), M.rubber); w.position.set(x, 0.24, z); w.castShadow = true; g.add(w); }
+  for (const x of [-0.3, 0.3]) lift.add(box(0.09, 0.04, 1.15, M.galv, x, 0, 0.95)); lift.add(box(0.9, 0.5, 0.05, M.black, 0, 0.25, 0.42));
+  const bundle = new THREE.Group(); bundle.add(box(1.1, 0.34, 2.5, M.wood, 0, 0.2, 0.98, 0.02), box(1.12, 0.03, 0.06, M.black, 0, 0.38, 0.4), box(1.12, 0.03, 0.06, M.black, 0, 0.38, 1.5)); (bundle.children[0] as THREE.Mesh).rotation.y = Math.PI / 2; bundle.children[0].position.set(0, 0.2, 0.98); lift.add(bundle);
+  lift.position.y = 0.2; g.add(lift); return { root: g, lift, bundle };
+}
+
 /** Stand-on mini skid with an auger. Tool end points to +z. */
 export function makeMammoth() {
   const root = new THREE.Group(), yel = std('#e5a913', 0.45, 0.2);
