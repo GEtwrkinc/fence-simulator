@@ -36,8 +36,9 @@ require('fs').mkdirSync(out, { recursive: true });
   const label = () => p.evaluate(() => document.getElementById('a1').textContent);
   const ev = (f, a) => p.evaluate(f, a);
   const SPEC = { Bakers: [36, [], -1], Harpers: [64, [15, 45, 60.5], 5], Morgans: [96, [15.5, 38.5, 69, 92.2], 8] }, WHO = process.env.JOB || 'Harpers', [LEN, OLD, GAS] = SPEC[WHO], NSEC = Math.ceil((LEN - 4) / 8), INCH = Math.round((LEN - 4) / NSEC * 12), CUT = INCH % 12 ? `${(INCH / 12) | 0} ft ${INCH % 12} in` : `${INCH / 12} ft`;
+  const HELP = !!process.env.HELPER;
   try {
-    await ev(() => walkTo(-148.8, -50, 0.5)); await ev(() => tap('job board')); await shot('board'); await btn(WHO); await shot('brief'); await btn(trust ? 'Load for' : 'Have someone');
+    await ev(() => walkTo(-148.8, -50, 0.5)); if (HELP) await ev(() => { sim.prof.cash = 300; }); await ev(() => tap('job board')); await shot('board'); if (HELP) { await btn('Gear shop'); await shot('shop'); for (const g of ['wheelbarrow', 'auger bit', 'mixer drum']) await btn(g + ','); await shot('shop-owned'); await btn('Back to the board'); } await btn(WHO); if (HELP) { await btn('Bring a helper'); } await shot('brief'); await btn(trust ? 'Load for' : 'Have someone');
     // next door for sand and stone
     await ev(() => { walkTo(-126, -14); tap('Open gate'); run(90); walkTo(-130, -14); walkTo(-130, -6.5); walkTo(-172, -6.5); walkTo(-177.5, -20); walkTo(-180, -48, 0.5); tap("yard guy"); }); await shot('stone-guy', -0.4, 0.25); await btn(trust ? '1 yard' : '2 yards');
     await ev(() => run(600)); await shot('stone-loading', -2.2, 0.25);
@@ -68,6 +69,7 @@ require('fs').mkdirSync(out, { recursive: true });
       for (let i = 0; i < zs.length; i++) await ev(([z, i]) => { const h = sim.job.holes[i]; if (h.set || !sim.job.wet) return; walkTo(175.8, z, 0.5); tap('Set the post'); for (let k = 0; k < 300; k++) { if (Math.abs(parseFloat(document.querySelector('#level .bub').style.left) - 50) < 6) break; sim.step(1 / 30); } tap('Lock'); }, [zs[i], i]);
       if (round === 0) await shot('setting', 1.2, 0.35);
     }
+    if (HELP) { await ev(() => { tap('Set the barrow down'); walkTo(172.5, -12); run(260); }); await shot('helper', 2.75, 0.3); console.log('helper cleared the dirt in', await ev(() => { let k = 0; while ((sim.job.holes.some(h => h.dirt > 0) || sim.helper.load > 0) && k++ < 20000) sim.step(1 / 30); grab(); return [(k / 30).toFixed(0) + 's', sim.job.trailerDirt.toFixed(1)]; })); } else
     for (let i = 0; i < zs.length; i++) await ev(([z, i]) => { const h = sim.job.holes[i], j = sim.job, dump = () => { const [x, y] = tailSpot(); walkTo(170, -13); walkTo(x, y, 0.8); tap('Dump it'); walkTo(170, -13); };
       while (h.dirt > 0) { walkTo(175.8, z, 0.5); hold('shovel|full', () => h.dirt === 0 || j.barrow > 3.45); if (j.barrow > 3.45) dump(); } if (i === sim.fence.z.length - 1 && j.barrow) dump(); }, [zs[i], i]);
     await shot('hauled', 0.6, 0.45);

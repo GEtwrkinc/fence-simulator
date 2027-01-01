@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import './style.css';
-import { DELIVERY, DIG, DIRT, DRIVE, FT, HOSE, HOURS, JOB, JOBS, MATS, MAT_KEYS, Mat, P4P, PER, pickJob, SLEDGE_HITS, TRUCKS } from './config';
+import { applyGear, GEAR, HELPER, DELIVERY, DIG, DIRT, DRIVE, FT, HOSE, HOURS, JOB, JOBS, MATS, MAT_KEYS, Mat, P4P, PER, pickJob, SLEDGE_HITS, TRUCKS } from './config';
 import { Delivery } from './delivery';
 import { FenceView } from './fence';
 import * as J from './job';
 import { box, M, makePerson, swing } from './models';
 import { Rig, StoneCrew } from './rig';
+import { Helper } from './helper';
 import { fillLoad, Truck } from './truck';
 import { $, Input, sheet, sheetOpen, Sound, toast } from './ui';
 import { alongZ, BOARD, BUTTON, CRATES, CUSTOMER, DROP, DUMP, GATE, inYard, LINE, PILES, SCRAP, SITE, World, YARD, YARDGUY } from './world';
 
-interface Profile { cash: number; xp: number; jobs: number; clean: number; best: number; bestBy: Record<string, number> }
+interface Profile { cash: number; xp: number; jobs: number; clean: number; best: number; bestBy: Record<string, number>; owned: string[] }
 interface Act { label: string; tap?: () => void; hold?: (dt: number) => void; gauge?: number }
 const KEY = 'fence-sim-v2', OLD = 'fence-sim-v1', DEBUG = new URLSearchParams(location.search).has('debug');
 
@@ -18,15 +19,16 @@ const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'),
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.55; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 5000);
 const trucks = TRUCKS.map(t => new Truck(t)); let truck = trucks[0];
+const helper = new Helper();
 const world = new World(), fence = new FenceView(), van = new Delivery(), me = makePerson('#e8571c', '#f2c521'), input = new Input(), sound = new Sound(), rig = new Rig(), crew = new StoneCrew();
-world.scene.add(rig.root, crew.root, van.extras, van.root, ...trucks.map(t => t.m.root), fence.root, me.root);
+world.scene.add(helper.root, rig.root, crew.root, van.extras, van.root, ...trucks.map(t => t.m.root), fence.root, me.root);
 const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 14, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#ffa45c', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })); beacon.position.y = 7; world.scene.add(beacon);
 
 const nailer = box(0.07, 0.22, 0.3, M.red, 0, -0.62, 0.1, 0.02); me.arms[1].add(nailer);
 const hose = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 14 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: '#e0641c' })); hose.frustumCulled = false; world.scene.add(hose);
 const pos = new THREE.Vector3(-146, 0, -44); let yaw = Math.PI, driving = false, started = false, phase = 0, work = 0;
 let camYaw = -2.4, camPitch = 0.28, camDist = 5;
-let job = J.newJob(), prof: Profile = { cash: 0, xp: 0, jobs: 0, clean: 0, best: 0, bestBy: {} };
+let job = J.newJob(), prof: Profile = { cash: 0, xp: 0, jobs: 0, clean: 0, best: 0, bestBy: {}, owned: [] };
 let level: { i: number; t: number } | null = null, yellCool = 0, gateIdle = 0, arrived = false, loadTick = 0, digSound = 0;
 let riding = false, pushing = false, gun = false, tipT = 0, mixT = 0, cutT = 0, jackCool = 0; // on the Mammoth, on the wheelbarrow, trailer tipping, mixer running
 
@@ -35,7 +37,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify({ job, prof, tr
 function restore() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!s) { const o = JSON.parse(localStorage.getItem(OLD) || 'null'); if (o?.prof) prof = { ...prof, ...o.prof }; return; }
-    pickJob(s.job.jobId ?? 'corner-lot-wood'); setJob(); job = { ...J.newJob(), ...s.job }; prof = { ...prof, ...s.prof }; truck = trucks[s.cur ?? 0] ?? trucks[0]; (s.fleet ?? []).forEach((f: number[], i: number) => { trucks[i]?.pos.set(f[0], 0, f[1]); if (trucks[i]) trucks[i].yaw = f[2]; }); truck.pos.set(s.truck[0], 0, s.truck[1]); truck.yaw = s.truck[2]; trucks.forEach(t => t.place()); pos.set(s.pos[0], 0, s.pos[1]); driving = !!s.driving;
+    pickJob(s.job.jobId ?? 'corner-lot-wood'); setJob(); job = { ...J.newJob(), ...s.job }; prof = { ...prof, ...s.prof }; applyGear(prof.owned); truck = trucks[s.cur ?? 0] ?? trucks[0]; (s.fleet ?? []).forEach((f: number[], i: number) => { trucks[i]?.pos.set(f[0], 0, f[1]); if (trucks[i]) trucks[i].yaw = f[2]; }); truck.pos.set(s.truck[0], 0, s.truck[1]); truck.yaw = s.truck[2]; trucks.forEach(t => t.place()); pos.set(s.pos[0], 0, s.pos[1]); driving = !!s.driving;
     if (job.order) job.order.wait = Math.min(job.order.wait, 5);
     rig.day = job.day; if (s.rig) rig.restore(s.rig); crew.reset(!job.stoneBought ? 'yard' : job.laidOut && job.holes.every(h => h.set) ? 'gone' : 'site');
     if (job.phase === 'done') newDay();
@@ -46,14 +48,21 @@ function newDay() { job = J.newJob(); trucks.forEach(t => t.home()); truck.pos.s
 
 // ---------- sheets ----------
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-CA');
+let wantHelper = false;
+function shopSheet() {
+  sheet('Gear shop', `<p>You have ${money(prof.cash)}. Gear is yours for good.</p><table>${GEAR.map(g => `<tr><td><b>${g.name}</b><br>${g.note}</td><td>${prof.owned.includes(g.id) ? 'Owned' : money(g.price)}</td></tr>`).join('')}</table>`, [
+    ...GEAR.filter(g => !prof.owned.includes(g.id)).map(g => [`Buy the ${g.name.toLowerCase()}, ${money(g.price)}`, () => { if (prof.cash < g.price) { toast(`Not yet. You are ${money(g.price - prof.cash)} short.`, 'bad'); return shopSheet(); } prof.cash -= g.price; prof.owned.push(g.id); applyGear(prof.owned); sound.tone([523, 784]); save(); shopSheet(); }] as [string, () => void]),
+    ['Back to the board', boardSheet]], true);
+}
 function boardSheet() {
-  sheet('Job board', `<p>Three jobs on the street today. Pick one.</p><p>Any of the three trucks will do it. The Yacht pulls a trailer best, Dino turns tightest, the 19 is quickest.</p>`, JOBS.map(j => [`${j.customer}, ${j.saidFt} ft. ${j.blurb}${prof.bestBy[j.id] ? ` Best ${prof.bestBy[j.id]}` : ''}`, () => { pickJob(j.id); job = J.newJob(); setJob(); briefSheet(); }] as [string, () => void]), true);
+  sheet('Job board', `<p>Three jobs on the street today. Pick one. You have ${money(prof.cash)}.</p><p>Any of the three trucks will do it. The Yacht pulls a trailer best, Dino turns tightest, the 19 is quickest.</p>`, JOBS.map(j => [`${j.customer}, ${j.saidFt} ft. ${j.blurb}${prof.bestBy[j.id] ? ` Best ${prof.bestBy[j.id]}` : ''}`, () => { pickJob(j.id); job = J.newJob(); setJob(); briefSheet(); }] as [string, () => void]).concat([['Gear shop', shopSheet]]), true);
 }
 function briefSheet() {
-  sheet(`${JOB.customer}, ${JOB.address.toLowerCase()}`, `<table><tr><td>Fence</td><td>${JOB.fence}</td></tr><tr><td>Length, customer measured</td><td>${JOB.saidFt} ft</td></tr><tr><td>Gate</td><td>One, ${JOB.gateFt} ft</td></tr><tr><td>Old fence</td><td>${JOB.oldPosts.length ? `${JOB.oldPosts.length} old posts to pull` : 'None'}</td></tr><tr><td>Locates</td><td>${JOB.gasLinePost >= 0 ? 'Cleared. Gas line painted yellow' : 'Cleared. Nothing on the line'}</td></tr><tr><td>Lumber</td><td>${JOB.yardLumber ? 'Small job, load it from the yard' : 'Order it delivered'}</td></tr><tr><td>Budget</td><td>${JOB.budgetHours} crew hours</td></tr></table><p>The customer paced it off. Nobody from the crew has taped it yet.</p>`, [
+  sheet(`${JOB.customer}, ${JOB.address.toLowerCase()}`, `<table><tr><td>Fence</td><td>${JOB.fence}</td></tr><tr><td>Length, customer measured</td><td>${JOB.saidFt} ft</td></tr><tr><td>Gate</td><td>One, ${JOB.gateFt} ft</td></tr><tr><td>Old fence</td><td>${JOB.oldPosts.length ? `${JOB.oldPosts.length} old posts to pull` : 'None'}</td></tr><tr><td>Locates</td><td>${JOB.gasLinePost >= 0 ? 'Cleared. Gas line painted yellow' : 'Cleared. Nothing on the line'}</td></tr><tr><td>Lumber</td><td>${JOB.yardLumber ? 'Small job, load it from the yard' : 'Order it delivered'}</td></tr><tr><td>Budget</td><td>${JOB.budgetHours} crew hours</td></tr></table><p>The customer paced it off. Nobody from the crew has taped it yet.</p><p>${wantHelper ? `A helper is coming, ${money(HELPER.fee)}. They run the dirt on dig day and feed you boards on build day.` : `Working alone. A helper is ${money(HELPER.fee)} for the job. You have ${money(prof.cash)}.`}</p>`, [
+    [wantHelper ? 'Go alone after all' : `Bring a helper, ${money(HELPER.fee)}`, () => { if (!wantHelper && prof.cash < HELPER.fee) toast(`You need ${money(HELPER.fee)} for a helper. Earn it on a job first.`, 'bad'); else wantHelper = !wantHelper; briefSheet(); }],
     [`Load for ${JOB.saidFt} ft and go`, () => start(false)], [`Have someone tape it first (${HOURS.remeasure * 60} min)`, () => start(true)], ['Back to the board', boardSheet]], true);
 }
-function start(re: boolean) { J.accept(job, re); sound.tone([392, 523]); toast(!re ? 'Job is yours. Sand and stone first, next door.' : JOB.actualFt === JOB.saidFt ? `It tapes out right at ${JOB.actualFt} ft. Sand and stone first, next door.` : `Good thing you asked. It tapes out at ${JOB.actualFt} ft, not ${JOB.saidFt}. Sand and stone first, next door.`, re && JOB.actualFt !== JOB.saidFt ? 'good' : '', 6000); save(); }
+function start(re: boolean) { J.accept(job, re); if (wantHelper && prof.cash >= HELPER.fee) { prof.cash -= HELPER.fee; job.helper = true; } wantHelper = false; sound.tone([392, 523]); toast(!re ? 'Job is yours. Sand and stone first, next door.' : JOB.actualFt === JOB.saidFt ? `It tapes out right at ${JOB.actualFt} ft. Sand and stone first, next door.` : `Good thing you asked. It tapes out at ${JOB.actualFt} ft, not ${JOB.saidFt}. Sand and stone first, next door.`, re && JOB.actualFt !== JOB.saidFt ? 'good' : '', 6000); save(); }
 function clipboard() {
   if (job.phase === 'offer') return sheet('Clipboard', '<p>No job yet. The job board is on the side of the sea can.</p>', [['Close']]);
   const need = J.remaining(job);
@@ -106,7 +115,7 @@ function report() {
   const r = J.inspect(job); job.phase = 'done'; prof.jobs++; prof.xp += r.xp; prof.cash += r.pool; prof.best = Math.max(prof.best, r.score); prof.bestBy[JOB.id] = Math.max(prof.bestBy[JOB.id] ?? 0, r.score); if (!r.callback && !r.notes.some(n => !n.good)) prof.clean++;
   save(); sound.tone(r.callback ? [220, 175, 147] : [523, 659, 784, 1047]);
   const why = r.callback ? 'A callback wipes the pool.' : job.gasHit ? 'The gas hit wipes the pool.' : r.saved > 0 ? `${r.saved.toFixed(1)} hours saved x $${P4P.ratePerHour} x ${P4P.crewShare * 100}%` : 'Over budget, so there is no pool.';
-  sheet(r.callback ? 'They called back' : r.score >= 90 ? 'That is a good fence' : 'Job done', `<p class="big">${r.score}<small style="font-size:18px"> / 100</small></p><table><tr><td>Hours</td><td>${job.hours.toFixed(1)} of ${JOB.budgetHours}</td></tr><tr><td>P4P pool</td><td>${money(r.pool)}</td></tr><tr><td>XP</td><td>+${r.xp}</td></tr></table><p>${why}</p><ul>${r.notes.sort((a, b) => +a.good - +b.good).map(n => `<li class="${n.good ? '' : 'no'}">${n.text}</li>`).join('')}</ul>`, [['Next morning', newDay]]);
+  sheet(r.callback ? 'They called back' : r.score >= 90 ? 'That is a good fence' : 'Job done', `<p class="big">${r.score}<small style="font-size:18px"> / 100</small></p><table><tr><td>Hours</td><td>${job.hours.toFixed(1)} of ${JOB.budgetHours}</td></tr><tr><td>P4P pool</td><td>${money(r.pool)}</td></tr><tr><td>XP</td><td>+${r.xp}</td></tr><tr><td>Your money</td><td>${money(prof.cash)}</td></tr></table><p>${why}</p><ul>${r.notes.sort((a, b) => +a.good - +b.good).map(n => `<li class="${n.good ? '' : 'no'}">${n.text}</li>`).join('')}</ul>`, [['Next morning', newDay]]);
 }
 
 // ---------- what can I do here ----------
@@ -259,7 +268,7 @@ function digHold(i: number, dt: number, aug: boolean) {
   if (J.dig(job, i, dt, aug) === 'gas') { input.clear(); digI = -1; sound.tone([880, 660, 880, 660], 0.2, 'square'); sheet('You hit the gas line', `<p>It was painted. Everybody off site until the gas company clears it.</p><p class="bad">${HOURS.gasHit} hours gone, and there is no pool on this job.</p>`, [['Back to work']]); save(); }
 }
 function lockPost(i: number) { const lean = Math.sin(level!.t * 2.6); J.setPost(job, i, lean); level = null; fence.sync(job); J.isPlumb(lean) ? (sound.tone([660, 880], 0.07), toast('Plumb.', 'good', 1200)) : (sound.tone([200]), toast('That one is leaning.', 'bad', 1800)); save(); }
-function buildHold(i: number, dt: number) { const a = Math.floor(job.sections[i] * 19); J.build(job, i, dt / 3.2); work = 0.2; if (Math.floor(job.sections[i] * 19) !== a) sound.burst(1500, 0.05, 0.7); if (job.sections[i] >= 1) save(); }
+function buildHold(i: number, dt: number) { const a = Math.floor(job.sections[i] * 19); J.build(job, i, dt / 3.2 * (helper.onSite ? HELPER.build : 1)); work = 0.2; if (Math.floor(job.sections[i] * 19) !== a) sound.burst(1500, 0.05, 0.7); if (job.sections[i] >= 1) save(); }
 
 // ---------- objective ----------
 function goal(): { text: string; at: THREE.Vector3 | null } {
@@ -307,7 +316,7 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
     if (job.wet) return J.have(job, 'posts') ? { text: `Set and plumb. ${unset()} posts left`, at: closest(idx(h => !h.set), i => fence.z[i]) } : back;
     return J.batchSize(job) ? { text: 'Mix a batch at the stone trailer', at: crew.mixer } : job.stone < 1 ? { text: 'Out of sand and stone. See the mixer', at: crew.mixer } : back;
   }
-  if (s === 'Haul') { const d = idx(h => h.dirt > 0); return !pushing ? grab() : job.barrow > DIRT.barrow - 0.02 || !d.length ? { text: 'Run it up into the dump trailer', at: tail } : { text: `Shovel the dirt. ${d.length} piles left`, at: closest(d, i => fence.z[i], LINE.x + 0.68) }; }
+  if (s === 'Haul') { const d = idx(h => h.dirt > 0); return !pushing ? (job.helper ? { ...grab(), text: 'Your helper is on the dirt. Grab the barrow to pitch in' } : grab()) : job.barrow > DIRT.barrow - 0.02 || !d.length ? { text: 'Run it up into the dump trailer', at: tail } : { text: `Shovel the dirt. ${d.length} piles left`, at: closest(d, i => fence.z[i], LINE.x + 0.68) }; }
   if (s === 'Setup') return { text: driving ? 'Park and get out' : 'Set up the compressor and saw at the build trailer', at: rig.beside(0, 1.9) };
   if (s === 'Build' && job.comp) {
     const o = job.sections.flatMap((p, i) => p < 1 && J.canBuild(job, i) ? [i] : []), saw = rig.saw.position;
@@ -354,6 +363,7 @@ function drive(dt: number) {
 }
 let honk = 0, groundSig = '';
 function stoneTruck(dt: number) {
+  if (helper.update(dt, job, rig, fence.z)) { sound.burst(180, 0.12, 0.6); save(); }
   const ev = crew.update(dt, job.stoneBought > 0, job.laidOut && job.holes.every(h => h.set), world.gateOpen, [truck.pos, rig.tr.pos, ...(driving ? [] : [pos])]);
   if (crew.state === 'out' && crew.pos.x > -140 && crew.pos.z < -8 && crew.pos.z > -34) { world.gateTarget = 1; gateIdle = 0; }
   if (ev === 'loaded') toast('Sand and stone are on. Your guy will meet you at the job.', 'good', 4500);
@@ -441,4 +451,4 @@ $('bClip').onclick = clipboard; $('bMute').onclick = () => { sound.mute(!sound.m
 input.onKey = k => { if (!started) return; if (k === 'KeyC') clipboard(); if (k === 'KeyQ') { if (driving) { if (Math.abs(truck.v) < 1) exit(); } else { const e = actions().find(x => x?.label === 'Drive the truck'); e?.tap?.(); } } };
 addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
 renderer.setAnimationLoop(frame);
-if (DEBUG) Object.assign(window, { sim: { pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => renderer.render(world.scene, camera), stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
+if (DEBUG) Object.assign(window, { sim: { pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, helper, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => renderer.render(world.scene, camera), stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });

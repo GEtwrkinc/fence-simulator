@@ -8,6 +8,9 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Three jobs on the board** each morning: a small one you load out of the yard, the corner lot, and a long back lot line. Each keeps its own best score.
 - **Three trucks to pick from.** The 19 is quick, the Yacht pulls a trailer best, Dino turns tightest. Walk up to one and take it. The fourth truck is your crew's, and it brings the stone trailer.
 
+- **Money.** The pool from each job is yours to spend. The gear shop on the job board sells a bigger wheelbarrow, a sharper auger bit and a bigger mixer drum.
+- **A helper.** Pay for a hired hand when you take a job. They run the dirt on dig day and feed you boards on build day.
+
 ## The job, over two days
 
 **Day 1, dig day**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { JOB, JOBS, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
+import { applyGear, DIG, DIRT, PER, JOB, JOBS, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
 import * as J from './job';
 
 const accept = (j: J.Job, re: boolean) => { J.accept(j, re); J.buyStone(j, 2); j.stone = 99; };
@@ -118,6 +118,10 @@ describe('job', () => {
       expect(j.old.length).toBe(spec.oldPosts.length); expect(J.shortList(j)).toEqual([]);
     }
     pickJob('side-yard-wood'); expect(J.newJob().stock.posts).toBeGreaterThan(0); pickJob('corner-lot-wood'); expect(J.newJob().stock.posts).toBe(0);
+  });
+  it('bought gear changes the numbers and selling it back resets them', () => {
+    applyGear(['barrow', 'bit', 'drum']); expect([DIRT.barrow, DIG.auger, PER.batch]).toEqual([5, 24, 7]);
+    applyGear([]); expect([DIRT.barrow, DIG.auger, PER.batch]).toEqual([3.5, 16, 5]);
   });
   it('a callback wipes the pool', () => {
     for (const o of [{ depth: 40 }, { lean: 0.8 }, { gap: 0.25 }]) {

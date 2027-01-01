@@ -22,6 +22,7 @@ export interface Job {
   badLayouts: number;
   ground: Bed; // dropped at the site
   jobId: string;
+  helper: boolean;
   day: number; // 1 is dig day, 2 is build day
   comp: boolean; // compressor and saw are set up
   measured: boolean;
@@ -48,7 +49,7 @@ export const emptyBed = (): Bed => ({ posts: 0, rails: 0, boards: 0, bags: 0, ga
 export const newJob = (): Job => ({
   phase: 'offer', planFt: JOB.saidFt, remeasured: false, laidOut: false, bed: emptyBed(), holes: [], sections: [],
   gateGap: null, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
-  jobId: JOB.id, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
+  jobId: JOB.id, helper: false, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
   old: JOB.oldPosts.map(() => ({ pulled: 0, at: 'ground' as const, hits: 0 })), barrow: 0, wet: 0, stone: 0, stoneBought: 0, stoneRuns: 0, trailerDirt: 0, tipped: false, scraps: 'none', walked: false, rigOut: false, leftBehind: [],
   ground: emptyBed(), stock: yardStock(), order: null, orders: 0,
 });

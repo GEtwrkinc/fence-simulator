@@ -52,6 +52,16 @@ export const yardStock = (): Record<Mat, number> => JOB.yardLumber ? { posts: 10
 
 export const DIRT = { barrow: 3.5, shovel: 1.1, leave: 0.3 }; // in holes' worth; shovel is per second
 export const SLEDGE_HITS = 5;
+
+/** Bought once with pool money, kept for good. Prices are placeholders. */
+export const GEAR = [
+  { id: 'barrow', name: 'Big wheelbarrow', note: 'Holds five holes of dirt, not three and a half.', price: 40 },
+  { id: 'bit', name: 'Sharp auger bit', note: 'Augers half again as fast.', price: 60 },
+  { id: 'drum', name: 'Bigger mixer drum', note: 'Mixes seven posts a batch, not five.', price: 90 },
+];
+export function applyGear(owned: string[]) { DIRT.barrow = owned.includes('barrow') ? 5 : 3.5; DIG.auger = owned.includes('bit') ? 24 : 16; PER.batch = owned.includes('drum') ? 7 : 5; }
+/** A hired hand for one job. Paid up front out of your own money. */
+export const HELPER = { fee: 25, carry: 1.5, shovel: 1, walk: 3, build: 1.6 };
 export const HOSE = 30; // metres of air line
 export const TOW = { tongue: 3.6, hitchBack: 3.35, jack: 1.2, accel: 0.72, maxRev: 2.8, reach: 1.7 };
 export const MACHINE = { speed: 2.6, turn: 1.7, tool: 1.6 };
