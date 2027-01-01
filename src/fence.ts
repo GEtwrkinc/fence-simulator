@@ -19,6 +19,7 @@ export class FenceView {
     this.string = box(0.012, 0.012, 1, new THREE.MeshBasicMaterial({ color: '#ff5fa2' }), LINE.x, 0.4, alongZ(JOB.actualFt / 2));
     this.root.add(e0, e1, this.string); this.setJob();
   }
+  private panels: THREE.Group[] = [];
   private end = box(0.05, 0.5, 0.05, M.orange, LINE.x, 0.25, 0); private e0 = box(0.05, 0.5, 0.05, M.orange, LINE.x, 0.25, alongZ(0));
   /** Old posts, end stake and string for the job that was just picked. */
   setJob() {
@@ -27,6 +28,14 @@ export class FenceView {
       const g = new THREE.Group(), plug = makePlug(isBig(i)), grey = new THREE.MeshStandardMaterial({ color: '#8b857a', roughness: 1 }); plug.position.y = -0.36; g.add(plug, box(0.1, 1.25, 0.1, grey, 0, 0.62, 0)); g.position.set(LINE.x, 0, alongZ(ft)); g.rotation.set(0.1 * (i - 1), 0, 0.13); this.old.push(g);
     });
     if (this.old.length) this.root.add(...this.old); if (this.z.length) this.reset();
+    this.root.remove(...this.panels); this.panels = [];
+    if (JOB.oldPosts.length) for (let i = 0; i < 4; i++) { // the old fence, grey and leaning, in four stretches
+      const len = JOB.actualFt / 4 * FT, g = new THREE.Group(), grey = new THREE.MeshStandardMaterial({ color: i % 2 ? '#a9a396' : '#9b9588', roughness: 1 });
+      g.add(box(0.03, 1.55, len - 0.06, grey, 0, 0.85, 0), box(0.06, 0.09, len, grey, 0.04, 0.45, 0), box(0.06, 0.09, len, grey, 0.04, 1.3, 0));
+      for (let k = 0; k < 2; k++) g.add(box(0.1, 1.7, 0.1, grey, 0.05, 0.85, (k - 0.5) * len * 0.5));
+      g.position.set(LINE.x, 0, alongZ((i + 0.5) * JOB.actualFt / 4)); g.rotation.z = 0.05 - 0.03 * i; this.panels.push(g);
+    }
+    if (this.panels.length) this.root.add(...this.panels);
   }
   reset() { for (const o of [...this.posts, ...this.holes, ...this.piles, ...this.stakes, ...this.rails.flat(), ...this.boards]) this.root.remove(o); if (this.gate) this.root.remove(this.gate); this.posts = []; this.holes = []; this.piles = []; this.stakes = []; this.rails = []; this.boards = []; this.gate = null; this.z = []; this.swing = 0; }
 
@@ -52,6 +61,7 @@ export class FenceView {
 
   sync(j: Job) {
     this.old.forEach((g, i) => { g.visible = j.old[i].at === 'ground'; g.position.y = j.old[i].pulled * 0.7; });
+    this.panels.forEach((g, i) => { const t = j.tear[i] ?? 1; g.visible = t < 1; g.rotation.z = 0.05 - 0.03 * i + t * 1.3; });
     if (!j.laidOut) { if (this.z.length) this.reset(); this.string.visible = j.phase === 'active'; return; }
     if (!this.z.length) this.build();
     this.string.visible = j.sections.some(s => s === 0);

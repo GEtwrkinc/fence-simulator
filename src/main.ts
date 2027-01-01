@@ -196,7 +196,7 @@ function actions(): [Act?, Act?] {
   // the crates at the back of Van Duzen's
   if (J.dumpTime(job)) {
     const close = rig.cur.pos.distanceTo(DUMP) < 40, far = say('Bring the trailer closer', 'Too far to carry. Pull the trailer onto the pad.');
-    if (near(CRATES.wood.x, CRATES.wood.z + 6.2, 3.4) && job.scraps === 'trailer') return [close ? { label: 'Throw the scraps in', tap: () => { J.tossScraps(job); work = 0.4; sound.burst(700, 0.25); save(); } } : far];
+    if (near(CRATES.wood.x, CRATES.wood.z + 6.2, 3.4) && (job.scraps === 'trailer' || job.oldWood === 'trailer')) return [close ? { label: job.oldWood === 'trailer' ? 'Throw the old fence in' : 'Throw the scraps in', tap: () => { J.tossScraps(job); J.tossOld(job); work = 0.4; sound.burst(700, 0.25); save(); } } : far];
     const pi = job.old.findIndex(o => o.at === 'trailer');
     if (near(CRATES.stone.x, CRATES.stone.z + 6.2, 3.4) && pi >= 0) { const o = job.old[pi], smash = J.isBig(pi) && o.hits < SLEDGE_HITS; return [close ? { label: smash ? `Swing the sledge, ${o.hits} of ${SLEDGE_HITS}` : 'Toss a plug in', tap: () => { work = 0.5; J.tossPlug(job) === 'smash' ? sound.burst(1900, 0.09, 1) : sound.burst(80, 0.35, 1); save(); } } : far]; }
   }
@@ -206,6 +206,10 @@ function actions(): [Act?, Act?] {
   const mAct: Act | undefined = rig.mm.on ? (atRamps && ready ? { label: 'Back the Mammoth off', tap: () => { rig.unloadMachine(); sound.burst(160, 0.5, 0.8); save(); } } : undefined) : ready && nearV(rig.mm.pos, 2.3) ? { label: 'Run the Mammoth', tap: mount } : undefined;
   const bAct: Act | undefined = rig.wb.on ? (atRamps ? { label: 'Take the wheelbarrow off', tap: () => { rig.wb.on = false; pushing = true; sound.burst(500, 0.15); } } : undefined) : nearV(rig.wb.pos, 1.9) ? { label: 'Grab the wheelbarrow', tap: () => { pushing = true; sound.burst(500, 0.1); } } : undefined;
   if (mAct || bAct) return bAct && mAct ? [bAct, mAct] : [bAct ?? mAct, enter];
+  // the old fence comes down before anything else
+  const ti = job.phase === 'active' && Math.abs(pos.x - LINE.x) < 2.3 ? J.tearAt(job, (LINE.z - pos.z) / FT) : -1;
+  if (ti >= 0) return [{ label: job.tear[ti] ? 'Keep tearing it out' : 'Hold to tear out the old fence', hold: dt => { work = 0.2; digSound -= dt; if (digSound < 0) { digSound = 0.45; sound.burst(500, 0.2, 0.8); } if (J.tearOut(job, ti, dt / 3.5)) { sound.burst(120, 0.5, 1); toast(J.torn(job) ? 'Old fence is down. Throw it in the dump trailer.' : 'That stretch is down.', 'good'); save(); } } }, enter];
+  if (job.oldWood === 'lawn' && near(SCRAP.x, SCRAP.z, 3)) return [rig.tr.pos.distanceTo(SITE) < 45 ? { label: 'Throw the old fence in the trailer', tap: () => { J.loadOld(job); sound.burst(600, 0.3); toast('Old fence is loaded.', 'good'); save(); } } : say('Trailer is too far away', 'The old fence goes in the dump trailer. Bring it to the site.')];
   // build day: tools live in the build trailer
   if (job.day === 2 && !job.comp && nearV(rig.beside(0, 1.9), 2.6)) return rig.bt.pos.distanceTo(SITE) < 45 ? [{ label: 'Set up the compressor and saw', tap: () => { J.setUp(job); sound.burst(300, 0.3, 0.8); toast('Compressor is running. Measure a bay before you cut.', 'good', 5000); save(); } }, enter] : [enter];
   if (job.comp) {
@@ -289,7 +293,7 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
     const off = !rig.mm.on ? { text: riding ? 'Drive the Mammoth up the ramps' : 'Load the Mammoth on the trailer', at: riding ? rig.behind(4.6) : rig.mm.pos } : !rig.wb.on ? (pushing ? { text: 'Load the wheelbarrow on the trailer', at: tail } : grab()) : null;
     if (J.dumped(job)) return off ?? (inYard(truck.pos.x, truck.pos.z) && !driving ? { text: 'Punch out at the sea can', at: BOARD } : inTruck('Take it all home and park in the yard', v(-134, -40)));
     if (rig.cur.pos.distanceTo(DUMP) > 40) return off ?? inTruck("Dump run. Van Duzen's is next door to the yard, at the back by the pond", DUMP);
-    if (job.scraps === 'trailer') return { text: driving ? 'Get out. Scraps go in the wood crate' : 'Throw the scraps in the wood crate', at: v(CRATES.wood.x, CRATES.wood.z + 6.2) };
+    if (job.scraps === 'trailer' || job.oldWood === 'trailer') return { text: driving ? 'Get out. Wood goes in the wood crate' : 'Throw the wood in the wood crate', at: v(CRATES.wood.x, CRATES.wood.z + 6.2) };
     if (job.old.some(o => o.at === 'trailer')) return { text: driving ? 'Get out. Plugs go in the concrete crate' : 'Plugs go in the concrete crate', at: v(CRATES.stone.x, CRATES.stone.z + 6.2) };
     if (rig.mm.on || rig.wb.on) return { text: 'Get the Mammoth and the wheelbarrow off so you can tip', at: tail };
     return inTruck('Tip the dirt out', DUMP);
@@ -299,6 +303,7 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
   if (s === 'Hitch' || s === 'Layout') return { text: driving ? 'Park and get out' : 'Pull the tape from the front stake', at: v(LINE.x, alongZ(0)) };
   const idx = (f: (h: J.Hole) => boolean) => job.holes.flatMap((h, i) => f(h) ? [i] : []);
   const back = job.order?.to === 'site' ? { text: 'Delivery is on the way', at: DROP } : { text: `Short on ${shortName((J.shortList(job)[0] ?? { mat: 'bags' as Mat }).mat)}. Order it on the clipboard`, at: null };
+  if (s === 'Tear') { const i = job.tear.findIndex(t => t < 1); return driving ? { text: 'Park and get out', at: null } : { text: `Tear out the old fence. ${job.tear.filter(t => t < 1).length} stretches left`, at: v(LINE.x, alongZ((i + 0.5) * JOB.actualFt / 4)) }; }
   if (s === 'Dig') {
     if (driving) return { text: 'Park and get out', at: null };
     if (job.old.some(o => o.at === 'machine')) return { text: 'Drop the plug in the dump trailer', at: tail };
@@ -316,6 +321,7 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
     if (job.wet) return J.have(job, 'posts') ? { text: `Set and plumb. ${unset()} posts left`, at: closest(idx(h => !h.set), i => fence.z[i]) } : back;
     return J.batchSize(job) ? { text: 'Mix a batch at the stone trailer', at: crew.mixer } : job.stone < 1 ? { text: 'Out of sand and stone. See the mixer', at: crew.mixer } : back;
   }
+  if (s === 'Haul' && job.oldWood === 'lawn') return { text: 'Throw the old fence in the dump trailer', at: SCRAP };
   if (s === 'Haul') { const d = idx(h => h.dirt > 0); return !pushing ? (job.helper ? { ...grab(), text: 'Your helper is on the dirt. Grab the barrow to pitch in' } : grab()) : job.barrow > DIRT.barrow - 0.02 || !d.length ? { text: 'Run it up into the dump trailer', at: tail } : { text: `Shovel the dirt. ${d.length} piles left`, at: closest(d, i => fence.z[i], LINE.x + 0.68) }; }
   if (s === 'Setup') return { text: driving ? 'Park and get out' : 'Set up the compressor and saw at the build trailer', at: rig.beside(0, 1.9) };
   if (s === 'Build' && job.comp) {
@@ -429,8 +435,8 @@ function step(dt: number) {
   if (gun && pos.distanceTo(rig.comp.position) > HOSE) { gun = false; toast('Out of hose. The nailer is back at the compressor.', 'bad'); }
   nailer.visible = hose.visible = gun;
   if (gun) { const a = rig.comp.position, g = hose.geometry.attributes.position, d = pos.distanceTo(a); me.arms[1].rotation.x = -1; for (let i = 0; i < 14; i++) { const t = i / 13, y = 0.5 + 0.5 * t - Math.sin(Math.PI * t) * Math.min(0.95, 0.3 + (HOSE - d) * 0.06); g.setXYZ(i, a.x + (pos.x - a.x) * t, Math.max(0.04, y), a.z + (pos.z - a.z) * t); } g.needsUpdate = true; }
-  world.crateWood.visible = job.scraps === 'crate'; world.crateStone.children.forEach((c, i) => (c.visible = job.old[i]?.at === 'crate'));
-  world.scrap.visible = job.scraps === 'lawn'; sound.engine((driving || riding) && !busy, riding ? Math.abs(rig.mm.v) * 3 : Math.abs(truck.v), riding ? Math.abs(input.y) : Math.abs(input.throttle)); cam(dt);
+  world.crateWood.visible = job.scraps === 'crate' || job.oldWood === 'crate'; world.crateStone.children.forEach((c, i) => (c.visible = job.old[i]?.at === 'crate'));
+  world.scrap.visible = job.scraps === 'lawn' || job.oldWood === 'lawn'; sound.engine((driving || riding) && !busy, riding ? Math.abs(rig.mm.v) * 3 : Math.abs(truck.v), riding ? Math.abs(input.y) : Math.abs(input.throttle)); cam(dt);
   const g = goal(); beacon.visible = !!g.at && started; if (g.at) { beacon.position.x = g.at.x; beacon.position.z = g.at.z; (beacon.material as THREE.MeshBasicMaterial).opacity = Math.min(0.35, pos.distanceTo(g.at) / 30); }
   if (started) { hud(a, g); minimap(g.at); } world.followSun(pos);
 }

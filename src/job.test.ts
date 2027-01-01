@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyGear, DIG, DIRT, PER, JOB, CLASSIC, makeBoard, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
 import * as J from './job';
 
-const accept = (j: J.Job, re: boolean) => { J.accept(j, re); J.buyStone(j, 2); j.stone = 99; };
+const accept = (j: J.Job, re: boolean) => { J.accept(j, re); J.buyStone(j, 2); j.stone = 99; j.tear.forEach((_, i) => J.tearOut(j, i, 1)); J.loadOld(j); J.tossOld(j); };
 const fill = (j: J.Job, ft: number) => { const t = J.takeoff(ft); MAT_KEYS.forEach(m => { j.stock = { posts: 999, rails: 999, boards: 999, bags: 999, gate: 9 }; while (j.bed[m] < t[m]) J.load(j, m, 1); }); };
 function play(j: J.Job, o: { depth?: number; lean?: number; gap?: number } = {}) {
   J.layout(j, 8);
@@ -123,6 +123,14 @@ describe('job', () => {
       }
     }
     pickJob(CLASSIC);
+  });
+  it('the old fence comes down before posts get pulled, and the wood has to leave', () => {
+    const j = J.newJob(); J.accept(j, true); expect(j.tear.length).toBe(4); expect(J.stageOf({ ...j, stoneBought: 2, bed: J.takeoff(64), rigOut: true })).toBe('Tear'); expect(J.torn(j)).toBe(false); expect(J.pull(j, 0, 1)).toBe(false);
+    expect(J.tearAt(j, 1)).toBe(0); expect(J.tearAt(j, JOB.actualFt - 1)).toBe(3); expect(J.tearAt(j, JOB.actualFt + 5)).toBe(-1);
+    const h0 = j.hours; for (let i = 0; i < 4; i++) { J.tearOut(j, i, 0.5); expect(J.tearAt(j, (i + 0.5) * JOB.actualFt / 4)).toBe(i); J.tearOut(j, i, 0.6); }
+    expect(J.torn(j)).toBe(true); expect(j.oldWood).toBe('lawn'); expect(j.hours).toBeGreaterThan(h0); expect(J.tearAt(j, 1)).toBe(-1); expect(J.pull(j, 0, 1)).toBe(true);
+    J.loadOld(j); expect(J.emptied(j)).toBe(false); J.tossOld(j); expect(j.oldWood).toBe('crate');
+    pickJob({ ...CLASSIC, oldPosts: [] }); const b = J.newJob(); expect(b.tear).toEqual([]); expect(J.torn(b)).toBe(true); pickJob(CLASSIC);
   });
   it('bought gear changes the numbers and selling it back resets them', () => {
     applyGear(['barrow', 'bit', 'drum']); expect([DIRT.barrow, DIG.auger, PER.batch]).toEqual([5, 24, 7]);

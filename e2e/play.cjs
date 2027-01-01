@@ -53,7 +53,8 @@ require('fs').mkdirSync(out, { recursive: true });
     console.log('on the truck', JSON.stringify(await ev(() => sim.job.bed)), 'ordered', JSON.stringify(await ev(() => sim.job.order && sim.job.order.mats)));
     await ev(() => { toTruck(); driveTo([[-113, -56, 3], [-120, -64, 3], [-129, -58, 3], [-130, -40, 3], [-130, -22, 2.5]]); tap('Open gate'); run(90); }); await shot('yard-out', 0, 0.35);
     await ev(() => driveTo([[-130, -5, 3], [-121, 2.5, 4], [-100, 2.5], [60, 2.5]])); await shot('towing', 1.2, 0.3);
-    await ev(() => { driveTo([[140, 2.5, 8], [155, 0, 4], [164, -9, 3.5], [164, -28, 4]]); tap('Get out'); walkTo(169, -14); walkTo(174.5, -14); tap('tape'); }); await btn(new RegExp(`^${NSEC} sections`));
+    await ev(() => { driveTo([[140, 2.5, 8], [155, 0, 4], [164, -9, 3.5], [164, -28, 4]]); tap('Get out'); walkTo(169, -14); if (sim.job.tear.length) { for (let i = 0; i < 4; i++) { walkTo(175.4, -14 - (i + 0.5) * sim.JOB.actualFt / 4 * 0.3048); hold('tear', () => sim.job.tear[i] >= 1); if (i === 1) { sim.view(2.6, 0.3); sim.step(1 / 60); sim.render(); } } } });
+    await shot('tear-out', 2.6, 0.3); await ev(() => { if (sim.job.tear.length) { walkTo(175.4, -12); walkTo(179.6, -23.4, 0.8); tap('old fence'); walkTo(175.4, -12); } walkTo(174.5, -14); tap('tape'); }); await btn(new RegExp(`^${NSEC} sections`));
     if (trust) { await ev(() => sim.orderSheet()); await btn('to the site'); }
     await ev(() => unloadGear(5, 3)); await shot('mammoth', 2.2, 0.3);
     const zs = await ev(() => sim.fence.z), FT = 0.3048;
@@ -80,7 +81,7 @@ require('fs').mkdirSync(out, { recursive: true });
     await ev(() => { tap('Set the barrow down'); walkTo(175.4, sim.fence.sectionMid(2)); sim.step(1 / 30); }); console.log('day one, at a bay:', await label());
     await ev(() => { walkTo(172, -12); loadGear(); }); await toDump();
     await ev(() => { walkTo(-182, -101, 0.8); }); await shot('crates', 3.14, 0.35);
-    await ev(() => { while (sim.job.old.some(o => o.at === 'trailer')) tap('Toss|Swing'); walkTo(-170, -98); walkTo(-167, -84); unloadGear(4, 2); const m = sim.rig.mm.pos; ride(m.x + 6, m.z + 3, 1); tap('Step off'); walkTo(-167, -84); walkTo(-170, -98); toTruck(); tap('Tip'); run(60); }); await shot('tipping', 0.8, 0.3);
+    await ev(() => { while (sim.job.old.some(o => o.at === 'trailer')) tap('Toss|Swing'); if (sim.job.oldWood === 'trailer') { walkTo(-189, -101, 0.8); tap('old fence'); walkTo(-182, -101, 0.8); } walkTo(-170, -98); walkTo(-167, -84); unloadGear(4, 2); const m = sim.rig.mm.pos; ride(m.x + 6, m.z + 3, 1); tap('Step off'); walkTo(-167, -84); walkTo(-170, -98); toTruck(); tap('Tip'); run(60); }); await shot('tipping', 0.8, 0.3);
     await ev(() => { run(80); tap('Get out'); walkTo(-170, -98); walkTo(-167, -84); loadGear(); walkTo(-167, -84); walkTo(-170, -98); }); await toYard(); await shot('day-one'); console.log((await p.locator('#sheet .paper').innerText()).replace(/\n+/g, ' | ')); await btn('Next morning');
     // day two: build trailer, compressor, measure, cut, nail
     await ev(() => { run(3); walkTo(-146.6, -39.5, 0.5); tap('Drive the truck'); backUp(); }); await shot('build-trailer', 0.4, 0.4);
