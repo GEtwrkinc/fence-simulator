@@ -5,6 +5,13 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 
 ## Work on the world
 
+- **How far along.** The goal line shows the job as a percentage, and the clipboard lists what is still left to do.
+- **You get better at it.** Digging, carpentry and selling each level up with the work. Sell enough and you start to read what a customer will pay.
+- **Gear wears out.** Trucks and the Mammoth lose condition with every job. Service them at the shop, or one morning the truck does not start.
+- **Customers and reviews.** Some are fussy, some are easy. Each one leaves stars, and late jobs cost a star.
+- **Rock.** Some holes hit rock partway down. You can ask the customer for a change order, once.
+- **Builder work.** With a good name, a builder sends fixed-price jobs: nothing down, paid slow.
+- **Wait out the weather** on a signed job, or have your guy move the stone truck if it parks in your way.
 - **Fences have corners.** The big job on the board is often a backyard: down the side, across the back, and sometimes back up to the house. A stake goes on every pin, every corner gets a post, and every bay is 8 ft.
 - **You run the company.** Jobs come in as leads. You quote a price and they sign or go elsewhere. A signed job pays a deposit; the rest comes in only after you send the invoice from the books.
 - **The books and the bank.** Every dollar in and out is written down. The bank has a line of credit, and going overdrawn costs more.
@@ -14,7 +21,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Weather.** It is always summer, but some days are a heat wave and some days it rains. Both cost you hours, and rain makes digging slow. The board shows today and tomorrow, so you can wait a day out.
 - **Better material.** Pitch a customer cedar in place of pressure treated, or black chain link in place of galvanized. It costs more to build and sells for more. Price shoppers say no.
 - **Three kinds of fence.** Board on board, a 4 ft picket, and 5 ft chain link. Each has its own material list and look.
-- **Rush jobs** show up from the third day: less time on the clock, double the bonus.
+- **Rush jobs** show up from the third day: less time on the clock, and it pays more.
 - **More in the shop.** A second nailer, post puller jaws, and a full-time hand who comes on every job.
 - **Old fences around town** stand between the houses north of the road. Hold beside one to tear it out. Gates on standing fences open and close.
 - **Chain link comes apart.** Walk up to any panel of the yard fence and hold to take it down. A gap on the west side is a shortcut to Van Duzen's.

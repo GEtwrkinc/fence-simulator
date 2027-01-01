@@ -49,6 +49,8 @@ export interface Job {
   stock: Bed; // left in the yard
   order: Order | null;
   orders: number;
+  rockHit: number[]; // holes where the rock has been found
+  co: boolean; // the customer has been asked for a change order
 }
 
 export const emptyBed = (): Bed => ({ posts: 0, rails: 0, boards: 0, bags: 0, gate: 0 });
@@ -57,7 +59,7 @@ export const newJob = (): Job => ({
   gateGap: null, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
   carHits: 0, stakes: JOB.pins.map(() => null), stakeErr: [], marks: [], jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, helper: false, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
   old: JOB.oldPosts.map(() => ({ pulled: 0, at: 'ground' as const, hits: 0 })), barrow: 0, wet: 0, stone: 0, stoneBought: 0, stoneRuns: 0, trailerDirt: 0, tipped: false, scraps: 'none', tear: JOB.oldPosts.length ? [0, 0, 0, 0] : [], oldWood: 'none', walked: false, rigOut: false, leftBehind: [],
-  ground: emptyBed(), stock: yardStock(), order: null, orders: 0,
+  ground: emptyBed(), stock: yardStock(), order: null, orders: 0, rockHit: [], co: false,
 });
 
 /** The straight runs a fence of this length is made of. Only the taped length has corners; a guess is one straight line. */
@@ -114,10 +116,11 @@ export function load(j: Job, m: Mat, dir: 1 | -1): boolean {
   return true;
 }
 
-export function dig(j: Job, i: number, dt: number, auger: boolean): 'ok' | 'gas' {
-  const h = j.holes[i];
+export function dig(j: Job, i: number, dt: number, auger: boolean): 'ok' | 'gas' | 'rock' {
+  const h = j.holes[i], rocky = !!JOB.rock?.includes(i) && h.depth >= DIG.rockAt;
+  if (rocky && !j.rockHit.includes(i)) { j.rockHit.push(i); j.hours += HOURS.rock * WX.hours; return 'rock'; }
   if (h.depth === 0) j.hours += (auger ? HOURS.auger : HOURS.handDig) * WX.hours;
-  const d0 = h.depth; h.depth = Math.min(DIG.max, h.depth + dt * WX.dig * (auger ? DIG.auger : DIG.hand));
+  const d0 = h.depth; h.depth = Math.min(DIG.max, h.depth + dt * WX.dig * (rocky ? DIG.rock : 1) * (auger ? DIG.auger : DIG.hand));
   h.dirt += (h.depth - d0) / DIG.frost;
   if (auger && i === JOB.gasLinePost && !j.gasHit && h.depth > 20) { j.gasHit = true; j.hours += HOURS.gasHit; return 'gas'; }
   return 'ok';
@@ -246,6 +249,24 @@ export function cutFirst(j: Job, inches: number): boolean {
   j.badCuts++; j.hours += HOURS.badCut; take(j, 'rails', PER.rails); return false;
 }
 export function cutRest(j: Job) { if (j.cut >= 1 && j.cut < j.sections.length) { j.cut = j.sections.length; j.hours += HOURS.cut; } }
+
+/** What is left on the job, in plain counts, and how far along it is. */
+export function todo(j: Job): { text: string; n: number; of: number }[] {
+  const posts = j.laidOut ? j.holes.length : postsAt(j.planFt).length, secs = j.laidOut ? j.sections.length : sectionsFor(j.planFt), L: { text: string; n: number; of: number }[] = [], add = (text: string, n: number, of: number) => { if (of > 0) L.push({ text, n, of }); };
+  add('stakes to drive', j.stakes.filter(s => !s).length, j.stakes.length);
+  add('stretches of old fence to tear out', j.tear.filter(t => t < 1).length, j.tear.length);
+  add('old posts to pull', j.old.filter(o => o.at === 'ground' || o.at === 'machine').length, j.old.length);
+  add('post marks to spray', j.laidOut ? j.marks.filter(m => m === null).length : posts - 2, posts - 2);
+  add('holes to dig', j.laidOut ? j.holes.filter(h => !h.set && h.depth < DIG.minSet).length : posts, posts);
+  add('posts to set', j.laidOut ? j.holes.filter(h => !h.set).length : posts, posts);
+  add('dirt piles to haul', j.laidOut ? j.holes.filter(h => h.dirt > 0 || !h.set).length : posts, posts);
+  add('sections to build', j.laidOut ? j.sections.filter(s => s < 1).length : secs, secs);
+  add('gate to hang', j.gateGap === null ? 1 : 0, 1);
+  add('walk-through with the customer', j.walked ? 0 : 1, 1);
+  add('dump run and punch out', j.phase === 'done' ? 0 : 1, 1);
+  return L;
+}
+export const progress = (j: Job) => { const t = todo(j), of = t.reduce((a, x) => a + x.of, 0); return j.phase === 'offer' ? 0 : Math.round(100 * (1 - t.reduce((a, x) => a + x.n, 0) / of)); };
 
 export type Stage = 'Brief' | 'Stone' | 'Load' | 'Hitch' | 'Stake' | 'Tear' | 'Layout' | 'Mark' | 'Dig' | 'Set' | 'Haul' | 'Setup' | 'Build' | 'Gate' | 'Inspect' | 'Dump';
 export const STAGES: Stage[] = ['Brief', 'Stone', 'Load', 'Hitch', 'Layout', 'Dig', 'Set', 'Haul', 'Setup', 'Build', 'Gate', 'Inspect', 'Dump'];

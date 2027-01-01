@@ -13,6 +13,8 @@ export interface JobSpec {
   grade?: Grade; // what it is made of; pressure treated or galvanized when left out
   rush?: boolean; // tight hours, double bonus
   own?: boolean; // your own build: no customer, you pick the spot
+  acct?: boolean; // a builder on account: fixed price, nothing down, pays slow
+  rock?: number[]; // posts that hit rock partway down. Nobody knows until the auger finds it
   pins: [number, number][]; // property pins in lot space, one per end and corner
   runs: number[]; // feet in each straight run; they add up to actualFt
 }
@@ -38,6 +40,8 @@ export const STREETS = [{ name: 'Canal St', dx: 0 }, { name: 'Mill St', dx: -120
 /** The job the game was built around. Tests use it too. */
 export const CLASSIC: JobSpec = { id: 'corner-lot-wood', customer: 'The Harpers', address: '14 Canal St', fence: WOOD, blurb: 'Old fence to tear out, gas line on the lot.', saidFt: 56, actualFt: 64, gateFt: 4, payout: 3200, budgetHours: 24, oldPosts: [15, 45, 60.5], gasLinePost: 5, yardLumber: false, lot: 0, pins: [[177, -14], [177, -14 - 64 * FT]], runs: [64] };
 const NAMES = ['Bakers', 'Harpers', 'Morgans', 'Clarks', 'Youngs', 'Walkers', 'Reids', 'Fosters', 'Grants', 'Coles', 'Pratts', 'Dunns'];
+/** Rock is where it is. About one hole in nine, and never the same place twice. */
+const rockAt = (seed: number, k: number, i: number) => { let h = Math.imul(seed + 1, 0x9e3779b1) ^ Math.imul(k + 1, 0x85ebca6b) ^ Math.imul(i + 1, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return ((h >>> 0) % 100) < 11; };
 /** Three jobs for the morning: a small, a medium and a long one, one on each street. Same seed, same board. */
 export function makeBoard(seed: number): JobSpec[] {
   let a = (Math.imul(seed + 1, 2654435761) >>> 0) || 1;
@@ -51,12 +55,13 @@ export function makeBoard(seed: number): JobSpec[] {
     const skew = (r() - 0.5) * (corner ? 0.05 : 0.16), ax = corner ? 177 : 177 + (r() - 0.5) * 1.2, pins: [number, number][] = [[ax, -14]];
     runs.forEach((len, i) => { const h = skew + i * Math.PI / 2, [x, z] = pins[i]; pins.push([+(x + Math.sin(h) * len * FT).toFixed(2), +(z - Math.cos(h) * len * FT).toFixed(2)]); }); // each run turns left, toward the house
     const oldPosts = old ? [...picks.sort((x, y) => x - y), n - 1].map(b => +(4 + (b + 0.5) * w).toFixed(1)) : [], lot = take(lots);
-    const gasPost = gas ? 2 + Math.floor(r() * (n - 2)) : -1, rush = seed >= 2 && r() < 0.34, hours = 6 + 0.25 * ft + (old ? 3 : 0) + (gas ? 0.5 : 0) + (runs.length - 1);
+    const gasPost = gas ? 2 + Math.floor(r() * (n - 2)) : -1, rush = seed >= 2 && r() < 0.34, hours = 7.5 + 0.23 * ft + (old ? 3 : 0) + (gas ? 0.5 : 0) + (runs.length - 1);
     const kr = r(), kind: Kind = kr < 0.5 ? 'board' : kr < 0.75 ? 'picket' : 'chain';
+    const rock = Array.from({ length: n + 2 }, (_, i) => i).filter(i => i > 0 && i !== gasPost && seed > 0 && rockAt(seed, k, i));
     return {
-      ...(rush ? { rush } : {}), ...(kind !== 'board' ? { kind } : {}), id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: KINDS[kind].name, lot,
+      ...(rush ? { rush } : {}), ...(kind !== 'board' ? { kind } : {}), ...(rock.length ? { rock } : {}), id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: KINDS[kind].name, lot,
       blurb: [rush ? 'Rush job: tight hours, and it pays for it.' : '', runs.length === 3 ? 'Three sides, ties back to the house.' : corner ? 'Side and back, one corner.' : '', old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
-      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.5 * (rush ? 1.15 : 1)) * 100 + (runs.length - 1) * 200, budgetHours: Math.round(hours * (rush ? 0.8 : 1)),
+      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.5 * (rush ? 1.15 : 1)) * 100 + (runs.length - 1) * 200, budgetHours: Math.round(hours * (rush ? 0.9 : 1)),
       pins, runs, oldPosts, gasLinePost: gasPost, yardLumber: ft <= 44,
     };
   });
@@ -73,7 +78,7 @@ export const TOWN: Built[] = [[-99, 1], [3, 1], [71, 1], [173, 1]].map(([x]) => 
 export interface Built { pins: [number, number][]; runs: number[]; town?: boolean }
 /** Swaps the bill of materials over to the kind of fence the job calls for. */
 export function applyKind(kind: Kind, grade: Grade = 'std') { const k = KINDS[kind], g = GRADES[grade], nm = (n: string) => g.name ? `${g.name} ${n[0].toLowerCase()}${n.slice(1)}` : n, pr = (n: number) => Math.round(n * g.cost); PER.rails = k.rails; PER.boards = k.boards; Object.assign(MATS.posts, { name: nm(k.posts[0]), price: pr(k.posts[1]) }); Object.assign(MATS.rails, { name: nm(k.rail[0]), price: pr(k.rail[1]), step: k.rails }); Object.assign(MATS.boards, { name: nm(k.board[0]), step: k.board[1], price: pr(k.board[2]) }); Object.assign(MATS.gate, { name: nm(k.gate[0]), price: pr(k.gate[1]) }); }
-export function pickJob(spec: JobSpec) { delete JOB.own; delete JOB.rush; delete JOB.kind; delete JOB.grade; applyKind(spec.kind ?? 'board', spec.grade); Object.assign(JOB, { pins: CLASSIC.pins, runs: [spec.actualFt] }, spec, { oldPosts: [...spec.oldPosts] }); }
+export function pickJob(spec: JobSpec) { delete JOB.own; delete JOB.rush; delete JOB.acct; delete JOB.rock; delete JOB.kind; delete JOB.grade; applyKind(spec.kind ?? 'board', spec.grade); Object.assign(JOB, { pins: CLASSIC.pins, runs: [spec.actualFt] }, spec, { oldPosts: [...spec.oldPosts] }); }
 
 /** Trucks you can take. The fourth truck in the yard is the one your crew drives with the stone trailer. */
 export const TRUCKS = [
@@ -95,11 +100,11 @@ export const MAT_KEYS = Object.keys(MATS) as Mat[];
 
 export const PER = { rails: 3, boards: 16, bagsPerPost: 1, batch: 5, postsPerYard: 5, maxSpacingFt: 8 };
 
-export const DIG = { frost: 48, minSet: 36, over: 56, max: 62, auger: 16, hand: 4 }; // inches, inches/sec
+export const DIG = { frost: 48, minSet: 36, over: 56, max: 62, auger: 16, hand: 4, rockAt: 22, rock: 0.35 }; // inches, inches/sec
 
 export const HOURS = {
-  remeasure: 0.25, layout: 0.5, relayout: 0.5, auger: 0.35, handDig: 0.8, setPost: 0.3,
-  section: 0.5, gate: 1, clean: 0.25, pull: 0.25, tear: 0.3, stake: 0.1, respray: 0.05, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
+  remeasure: 0.25, layout: 0.5, relayout: 0.5, auger: 0.35, handDig: 0.5, setPost: 0.3,
+  section: 0.5, gate: 1, rock: 0.5, clean: 0.25, pull: 0.25, tear: 0.3, stake: 0.1, respray: 0.05, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
   perSecond: 0.004, // the clock also runs while you walk and drive
 };
 

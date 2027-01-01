@@ -192,4 +192,17 @@ describe('job', () => {
     fill(j, 64); expect(J.stageOf(j)).toBe('Hitch'); j.rigOut = true; expect(J.stageOf(j)).toBe('Layout');
     play(j); expect(J.stageOf(j)).toBe('Dump'); expect(J.dumped(j)).toBe(true); j.walked = false; expect(J.stageOf(j)).toBe('Inspect');
   });
+  it('rock turns up partway down, slows the hole and costs time once', () => {
+    pickJob({ ...CLASSIC, rock: [3] }); const j = J.newJob(); J.accept(j, true); J.layout(j, 8);
+    let hit = 0; for (let k = 0; k < 40 && j.holes[3].depth < 48; k++) if (J.dig(j, 3, 0.1, true) === 'rock') hit++; expect(hit).toBe(1); expect(j.rockHit).toEqual([3]);
+    const t = (i: number) => { const g = J.newJob(); J.accept(g, true); J.layout(g, 8); let n = 0; while (g.holes[i].depth < 48 && n++ < 500) J.dig(g, i, 0.1, true); return [n, g.hours]; };
+    const [slowN, slowH] = t(3), [fastN, fastH] = t(2); expect(slowN).toBeGreaterThan(fastN * 1.5); expect(slowH).toBeGreaterThan(fastH); pickJob(CLASSIC);
+    const days = Array.from({ length: 40 }, (_, d) => makeBoard(d)).flat(), rocky = days.filter(s => s.rock); expect(rocky.length).toBeGreaterThan(20); expect(rocky.length).toBeLessThan(110); expect(makeBoard(0).some(s => s.rock)).toBe(false); expect(rocky.every(s => !s.rock!.includes(s.gasLinePost) && !s.rock!.includes(0))).toBe(true);
+  });
+  it('progress runs from nothing to a hundred and the list says what is left', () => {
+    pickJob(CLASSIC); const j = J.newJob(); expect(J.progress(j)).toBe(0); J.accept(j, true); const p0 = J.progress(j); expect(p0).toBeLessThan(10);
+    j.stakes = j.stakes.map(() => [0, 0] as [number, number]); j.tear = j.tear.map(() => 1); J.layout(j, 8); j.marks = j.marks.map(() => 0); const p1 = J.progress(j); expect(p1).toBeGreaterThan(p0);
+    j.old.forEach(o => (o.at = 'crate')); j.holes.forEach(h => { h.depth = 50; h.set = true; }); const p2 = J.progress(j); expect(p2).toBeGreaterThan(p1 + 30); expect(J.todo(j).find(x => x.text === 'sections to build')!.n).toBe(8);
+    j.sections = j.sections.map(() => 1); j.gateGap = 0.75; j.walked = true; expect(J.progress(j)).toBeGreaterThan(90); expect(J.progress(j)).toBeLessThan(100); j.phase = 'done'; expect(J.progress(j)).toBe(100);
+  });
 });

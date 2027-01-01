@@ -107,7 +107,10 @@ export class StoneCrew {
     this.route = route; this.len = this.route.getLength(); let d = 1e9;
     for (let i = 0; i < 1200; i++) { const u = i / 2000, q = this.route.getPointAt(u), k = Math.hypot(q.x + 186, q.z + 50); if (k < d) { d = k; this.stop = u * this.len; } }
   }
-  reset(at: 'yard' | 'site' | 'gone' = 'yard') { this.state = at; this.c = this.route; this.s = at === 'site' ? this.len : PARK; this.v = this.t = 0; this.loaded = at !== 'yard'; this.root.visible = at !== 'gone'; this.fill(this.loaded ? 1 : 0); this.place(0); }
+  reset(at: 'yard' | 'site' | 'gone' = 'yard') { this.state = at; this.back = 0; this.c = this.route; this.s = at === 'site' ? this.len : PARK; this.v = this.t = 0; this.loaded = at !== 'yard'; this.root.visible = at !== 'gone'; this.fill(this.loaded ? 1 : 0); this.place(0); }
+  /** Parked in the way? He backs it up the drive a truck length at a time, then comes back to where he started. */
+  private back = 0;
+  move() { if (this.state !== 'site') return; this.back = (this.back + 6) % 18; this.s = this.len - this.back; this.place(0); }
   get mixer() { return dirOf(this.tyaw).multiplyScalar(-2.9).add(this.tpos); }
   spin(dt: number) { this.tr.drum.rotation.y += dt * 5; }
   fill(k: number) { this.tr.heaps.forEach(h => { h.visible = k > 0.02; h.scale.set(0.9 * (0.4 + 0.6 * k), 0.62 * k, 0.76 * (0.4 + 0.6 * k)); }); }
