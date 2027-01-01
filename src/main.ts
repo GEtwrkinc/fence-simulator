@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { applyGear, GEAR, HELPER, DELIVERY, DIG, DIRT, DRIVE, FT, HOSE, HOURS, JOB, JOBS, MATS, MAT_KEYS, Mat, P4P, PER, pickJob, SLEDGE_HITS, TRUCKS } from './config';
+import { applyGear, GEAR, HELPER, DELIVERY, DIG, DIRT, DRIVE, FT, HOSE, HOURS, JOB, CLASSIC, makeBoard, STREETS, MATS, MAT_KEYS, Mat, P4P, PER, pickJob, SLEDGE_HITS, TRUCKS } from './config';
 import { Delivery } from './delivery';
 import { FenceView } from './fence';
 import * as J from './job';
@@ -9,9 +9,9 @@ import { Rig, StoneCrew } from './rig';
 import { Helper } from './helper';
 import { fillLoad, Truck } from './truck';
 import { $, Input, sheet, sheetOpen, Sound, toast } from './ui';
-import { alongZ, BOARD, BUTTON, CRATES, CUSTOMER, DROP, DUMP, GATE, inYard, LINE, PILES, SCRAP, SITE, World, YARD, YARDGUY } from './world';
+import { alongZ, BOARD, BUTTON, CRATES, CUSTOMER, DROP, DUMP, GATE, inYard, LINE, lot, PILES, SCRAP, setLot, SITE, World, YARD, YARDGUY } from './world';
 
-interface Profile { cash: number; xp: number; jobs: number; clean: number; best: number; bestBy: Record<string, number>; owned: string[] }
+interface Profile { cash: number; xp: number; jobs: number; clean: number; best: number; bestBy: Record<string, number>; owned: string[]; day: number }
 interface Act { label: string; tap?: () => void; hold?: (dt: number) => void; gauge?: number }
 const KEY = 'fence-sim-v2', OLD = 'fence-sim-v1', DEBUG = new URLSearchParams(location.search).has('debug');
 
@@ -28,7 +28,7 @@ const nailer = box(0.07, 0.22, 0.3, M.red, 0, -0.62, 0.1, 0.02); me.arms[1].add(
 const hose = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 14 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: '#e0641c' })); hose.frustumCulled = false; world.scene.add(hose);
 const pos = new THREE.Vector3(-146, 0, -44); let yaw = Math.PI, driving = false, started = false, phase = 0, work = 0;
 let camYaw = -2.4, camPitch = 0.28, camDist = 5;
-let job = J.newJob(), prof: Profile = { cash: 0, xp: 0, jobs: 0, clean: 0, best: 0, bestBy: {}, owned: [] };
+let job = J.newJob(), prof: Profile = { cash: 0, xp: 0, jobs: 0, clean: 0, best: 0, bestBy: {}, owned: [], day: 0 };
 let level: { i: number; t: number } | null = null, yellCool = 0, gateIdle = 0, arrived = false, loadTick = 0, digSound = 0;
 let riding = false, pushing = false, gun = false, tipT = 0, mixT = 0, cutT = 0, jackCool = 0; // on the Mammoth, on the wheelbarrow, trailer tipping, mixer running
 
@@ -37,14 +37,14 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify({ job, prof, tr
 function restore() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!s) { const o = JSON.parse(localStorage.getItem(OLD) || 'null'); if (o?.prof) prof = { ...prof, ...o.prof }; return; }
-    pickJob(s.job.jobId ?? 'corner-lot-wood'); setJob(); job = { ...J.newJob(), ...s.job }; prof = { ...prof, ...s.prof }; applyGear(prof.owned); truck = trucks[s.cur ?? 0] ?? trucks[0]; (s.fleet ?? []).forEach((f: number[], i: number) => { trucks[i]?.pos.set(f[0], 0, f[1]); if (trucks[i]) trucks[i].yaw = f[2]; }); truck.pos.set(s.truck[0], 0, s.truck[1]); truck.yaw = s.truck[2]; trucks.forEach(t => t.place()); pos.set(s.pos[0], 0, s.pos[1]); driving = !!s.driving;
+    pickJob(s.job.spec ?? CLASSIC); setJob(); job = { ...J.newJob(), ...s.job }; prof = { ...prof, ...s.prof }; applyGear(prof.owned); truck = trucks[s.cur ?? 0] ?? trucks[0]; (s.fleet ?? []).forEach((f: number[], i: number) => { trucks[i]?.pos.set(f[0], 0, f[1]); if (trucks[i]) trucks[i].yaw = f[2]; }); truck.pos.set(s.truck[0], 0, s.truck[1]); truck.yaw = s.truck[2]; trucks.forEach(t => t.place()); pos.set(s.pos[0], 0, s.pos[1]); driving = !!s.driving;
     if (job.order) job.order.wait = Math.min(job.order.wait, 5);
     rig.day = job.day; if (s.rig) rig.restore(s.rig); crew.reset(!job.stoneBought ? 'yard' : job.laidOut && job.holes.every(h => h.set) ? 'gone' : 'site');
     if (job.phase === 'done') newDay();
   } catch { localStorage.removeItem(KEY); }
 }
-function setJob() { fence.setJob(); world.setJob(); }
-function newDay() { job = J.newJob(); trucks.forEach(t => t.home()); truck.pos.set(-140, 0, -40); truck.yaw = 0; truck.place(); pos.set(-146, 0, -44); yaw = Math.PI; camYaw = -2.4; driving = false; arrived = false; level = null; riding = pushing = gun = false; tipT = 0; rig.day = 1; rig.home(); crew.reset(); world.dirtPile.visible = false; world.gateOpen = world.gateTarget = 0; world.scrap.visible = false; fence.reset(); van.reset(); save(); }
+function setJob() { const dx = STREETS[JOB.lot].dx; setLot(dx); fence.setJob(); world.setJob(); crew.setLot(dx); }
+function newDay() { if (job.phase === 'done') prof.day++; pickJob(makeBoard(prof.day)[1]); setJob(); job = J.newJob(); trucks.forEach(t => t.home()); truck.pos.set(-140, 0, -40); truck.yaw = 0; truck.place(); pos.set(-146, 0, -44); yaw = Math.PI; camYaw = -2.4; driving = false; arrived = false; level = null; riding = pushing = gun = false; tipT = 0; rig.day = 1; rig.home(); crew.reset(); world.dirtPile.visible = false; world.gateOpen = world.gateTarget = 0; world.scrap.visible = false; fence.reset(); van.reset(); save(); }
 
 // ---------- sheets ----------
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-CA');
@@ -55,10 +55,10 @@ function shopSheet() {
     ['Back to the board', boardSheet]], true);
 }
 function boardSheet() {
-  sheet('Job board', `<p>Three jobs on the street today. Pick one. You have ${money(prof.cash)}.</p><p>Any of the three trucks will do it. The Yacht pulls a trailer best, Dino turns tightest, the 19 is quickest.</p>`, JOBS.map(j => [`${j.customer}, ${j.saidFt} ft. ${j.blurb}${prof.bestBy[j.id] ? ` Best ${prof.bestBy[j.id]}` : ''}`, () => { pickJob(j.id); job = J.newJob(); setJob(); briefSheet(); }] as [string, () => void]).concat([['Gear shop', shopSheet]]), true);
+  sheet('Job board', `<p>Three jobs today, one on each street. Pick one. You have ${money(prof.cash)}.</p><p>Any of the three trucks will do it. The Yacht pulls a trailer best, Dino turns tightest, the 19 is quickest.</p>`, makeBoard(prof.day).map(j => [`${j.customer}, ${j.address}. ${j.saidFt} ft, ${j.budgetHours} hours. ${j.blurb}`, () => { pickJob(j); job = J.newJob(); setJob(); briefSheet(); }] as [string, () => void]).concat([['Gear shop', shopSheet]]), true);
 }
 function briefSheet() {
-  sheet(`${JOB.customer}, ${JOB.address.toLowerCase()}`, `<table><tr><td>Fence</td><td>${JOB.fence}</td></tr><tr><td>Length, customer measured</td><td>${JOB.saidFt} ft</td></tr><tr><td>Gate</td><td>One, ${JOB.gateFt} ft</td></tr><tr><td>Old fence</td><td>${JOB.oldPosts.length ? `${JOB.oldPosts.length} old posts to pull` : 'None'}</td></tr><tr><td>Locates</td><td>${JOB.gasLinePost >= 0 ? 'Cleared. Gas line painted yellow' : 'Cleared. Nothing on the line'}</td></tr><tr><td>Lumber</td><td>${JOB.yardLumber ? 'Small job, load it from the yard' : 'Order it delivered'}</td></tr><tr><td>Budget</td><td>${JOB.budgetHours} crew hours</td></tr></table><p>The customer paced it off. Nobody from the crew has taped it yet.</p><p>${wantHelper ? `A helper is coming, ${money(HELPER.fee)}. They run the dirt on dig day and feed you boards on build day.` : `Working alone. A helper is ${money(HELPER.fee)} for the job. You have ${money(prof.cash)}.`}</p>`, [
+  sheet(`${JOB.customer}, ${JOB.address.toLowerCase()}`, `<table><tr><td>Fence</td><td>${JOB.fence}</td></tr><tr><td>Length, customer measured</td><td>${JOB.saidFt} ft</td></tr><tr><td>Gate</td><td>One, ${JOB.gateFt} ft</td></tr><tr><td>Old fence</td><td>${JOB.oldPosts.length ? `Tear it out. ${JOB.oldPosts.length} posts are still in concrete` : 'None, bare lot'}</td></tr><tr><td>Locates</td><td>${JOB.gasLinePost >= 0 ? 'Cleared. Gas line painted yellow' : 'Cleared. Nothing on the line'}</td></tr><tr><td>Lumber</td><td>${JOB.yardLumber ? 'Small job, load it from the yard' : 'Order it delivered'}</td></tr><tr><td>Budget</td><td>${JOB.budgetHours} crew hours</td></tr></table><p>The customer paced it off. Nobody from the crew has taped it yet.</p><p>${wantHelper ? `A helper is coming, ${money(HELPER.fee)}. They run the dirt on dig day and feed you boards on build day.` : `Working alone. A helper is ${money(HELPER.fee)} for the job. You have ${money(prof.cash)}.`}</p>`, [
     [wantHelper ? 'Go alone after all' : `Bring a helper, ${money(HELPER.fee)}`, () => { if (!wantHelper && prof.cash < HELPER.fee) toast(`You need ${money(HELPER.fee)} for a helper. Earn it on a job first.`, 'bad'); else wantHelper = !wantHelper; briefSheet(); }],
     [`Load for ${JOB.saidFt} ft and go`, () => start(false)], [`Have someone tape it first (${HOURS.remeasure * 60} min)`, () => start(true)], ['Back to the board', boardSheet]], true);
 }
@@ -112,7 +112,7 @@ function endDay() {
 }
 function punchOut() { if (job.day === 1) return endDay(); job.leftBehind = [...new Set([...job.leftBehind, ...gearOut()])]; report(); }
 function report() {
-  const r = J.inspect(job); job.phase = 'done'; prof.jobs++; prof.xp += r.xp; prof.cash += r.pool; prof.best = Math.max(prof.best, r.score); prof.bestBy[JOB.id] = Math.max(prof.bestBy[JOB.id] ?? 0, r.score); if (!r.callback && !r.notes.some(n => !n.good)) prof.clean++;
+  const r = J.inspect(job); job.phase = 'done'; prof.jobs++; prof.xp += r.xp; prof.cash += r.pool; prof.best = Math.max(prof.best, r.score); if (!r.callback && !r.notes.some(n => !n.good)) prof.clean++;
   save(); sound.tone(r.callback ? [220, 175, 147] : [523, 659, 784, 1047]);
   const why = r.callback ? 'A callback wipes the pool.' : job.gasHit ? 'The gas hit wipes the pool.' : r.saved > 0 ? `${r.saved.toFixed(1)} hours saved x $${P4P.ratePerHour} x ${P4P.crewShare * 100}%` : 'Over budget, so there is no pool.';
   sheet(r.callback ? 'They called back' : r.score >= 90 ? 'That is a good fence' : 'Job done', `<p class="big">${r.score}<small style="font-size:18px"> / 100</small></p><table><tr><td>Hours</td><td>${job.hours.toFixed(1)} of ${JOB.budgetHours}</td></tr><tr><td>P4P pool</td><td>${money(r.pool)}</td></tr><tr><td>XP</td><td>+${r.xp}</td></tr><tr><td>Your money</td><td>${money(prof.cash)}</td></tr></table><p>${why}</p><ul>${r.notes.sort((a, b) => +a.good - +b.good).map(n => `<li class="${n.good ? '' : 'no'}">${n.text}</li>`).join('')}</ul>`, [['Next morning', newDay]]);
@@ -295,7 +295,7 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
     return inTruck('Tip the dirt out', DUMP);
   }
   if (s === 'Hitch' && !rig.cur.hitched) return inTruck(`Back up to the ${job.day === 2 ? 'build' : 'dump'} trailer and hook on`, rig.coupler);
-  if (!truckAt(SITE, 40) && !riding) { if (!driving) return { text: 'Get in the truck', at: truck.pos }; return inYard(truck.pos.x, truck.pos.z) ? { text: 'Out through the gate, turn left', at: v(GATE.x, GATE.z) } : { text: `Drive to ${JOB.customer} on Canal St`, at: v(166, -20) }; }
+  if (!truckAt(SITE, 40) && !riding) { if (!driving) return { text: 'Get in the truck', at: truck.pos }; return inYard(truck.pos.x, truck.pos.z) ? { text: 'Out through the gate, turn left', at: v(GATE.x, GATE.z) } : { text: `Drive to ${JOB.customer}, ${JOB.address}`, at: v(166 + lot.dx, -20) }; }
   if (s === 'Hitch' || s === 'Layout') return { text: driving ? 'Park and get out' : 'Pull the tape from the front stake', at: v(LINE.x, alongZ(0)) };
   const idx = (f: (h: J.Hole) => boolean) => job.holes.flatMap((h, i) => f(h) ? [i] : []);
   const back = job.order?.to === 'site' ? { text: 'Delivery is on the way', at: DROP } : { text: `Short on ${shortName((J.shortList(job)[0] ?? { mat: 'bags' as Mat }).mat)}. Order it on the clipboard`, at: null };
@@ -397,7 +397,7 @@ function cam(dt: number) {
 const mapG = $<HTMLCanvasElement>('map').getContext('2d')!;
 function minimap(at: THREE.Vector3 | null) {
   const g = mapG, k = driving ? 1.1 : 2; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#6f8a4f'; g.fillRect(0, 0, 240, 240); g.translate(120, 120); g.rotate(camYaw + Math.PI); g.scale(-k, -k); g.scale(-1, -1); g.translate(-pos.x, -pos.z);
-  g.fillStyle = '#54585c'; g.fillRect(-280, -5, 560, 10); g.fillRect(158, -80, 8, 75); g.beginPath(); g.arc(162, -85, 13, 0, 7); g.fill(); g.fillStyle = '#b3aa9c'; g.fillRect(YARD.x0, YARD.z0, 60, 65); g.fillRect(-134, -10, 8, 5); g.fillStyle = '#c9b79c'; g.fillRect(190, -28, 14, 10);
+  g.fillStyle = '#54585c'; g.fillRect(-280, -5, 560, 10); for (const st of STREETS) { g.fillRect(158 + st.dx, -80, 8, 75); g.beginPath(); g.arc(162 + st.dx, -85, 13, 0, 7); g.fill(); } g.fillStyle = '#b3aa9c'; g.fillRect(YARD.x0, YARD.z0, 60, 65); g.fillRect(-134, -10, 8, 5); g.fillStyle = '#c9b79c'; for (const st of STREETS) g.fillRect(190 + st.dx, -28, 14, 10);
   g.fillStyle = '#9c3d22'; g.fillRect(-153.2, -56, 2.4, 12); g.fillStyle = '#a39a8b'; g.fillRect(-178.5, -85, 7, 80); g.fillRect(-204, -112, 40, 30); g.fillStyle = '#8b2a20'; g.fillRect(-212.8, -36.3, 17.6, 12.6); g.fillStyle = '#2d4f5c'; g.beginPath(); g.ellipse(-226, -104, 15, 11, 0, 0, 7); g.fill();
   const dot = (x: number, z: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.arc(x, z, r / k, 0, 7); g.fill(); };
   dot(rig.tr.pos.x, rig.tr.pos.z, 7, '#26282b'); dot(rig.bt.pos.x, rig.bt.pos.z, 7, '#2b3a4a'); if (!rig.mm.on) dot(rig.mm.pos.x, rig.mm.pos.z, 6, '#e5a913'); if (crew.state !== 'gone') dot(crew.pos.x, crew.pos.z, 9, '#8a2f22'); trucks.forEach(t => dot(t.pos.x, t.pos.z, t === truck ? 9 : 6, t.spec.color || '#16385f')); if (van.busy) dot(van.pos.x, van.pos.z, 9, '#1d7a45'); if (at) { const dx = at.x - pos.x, dz = at.z - pos.z, d = Math.hypot(dx, dz), m = Math.min(1, 104 / k / (d || 1)); dot(pos.x + dx * m, pos.z + dz * m, 12, '#ef6c1a'); } dot(pos.x, pos.z, 8, '#fff');
@@ -451,4 +451,4 @@ $('bClip').onclick = clipboard; $('bMute').onclick = () => { sound.mute(!sound.m
 input.onKey = k => { if (!started) return; if (k === 'KeyC') clipboard(); if (k === 'KeyQ') { if (driving) { if (Math.abs(truck.v) < 1) exit(); } else { const e = actions().find(x => x?.label === 'Drive the truck'); e?.tap?.(); } } };
 addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
 renderer.setAnimationLoop(frame);
-if (DEBUG) Object.assign(window, { sim: { pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, helper, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => renderer.render(world.scene, camera), stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
+if (DEBUG) Object.assign(window, { sim: { JOB, lot, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, helper, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => renderer.render(world.scene, camera), stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });

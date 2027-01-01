@@ -7,12 +7,12 @@ import { Box2, DROP, GATE } from './world';
 
 type State = 'idle' | 'in' | 'unload' | 'back' | 'out';
 const path = (...p: [number, number][]) => new THREE.CatmullRomCurve3(p.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
-const LANE = 2.5, TO_SITE = path([-246, LANE], [-120, LANE], [40, LANE], [DROP.x, LANE]), TO_YARD = path([-246, LANE], [-190, LANE], [-152, LANE], [-141, LANE], [-133, -2], [-130, -10], [-130, -18], [-130, -24]);
+const LANE = 2.5, toSite = () => path([-246, LANE], [(DROP.x - 246) / 2, LANE], [DROP.x - 20, LANE], [DROP.x, LANE]), TO_YARD = path([-246, LANE], [-190, LANE], [-152, LANE], [-141, LANE], [-133, -2], [-130, -10], [-130, -18], [-130, -24]);
 
 /** The lumber yard's flatbed. It drives the real road, waits if it is blocked, drops the load and leaves. */
 export class Delivery {
   root = new THREE.Group(); state: State = 'idle'; solids: Box2[] = []; blocked = false;
-  private load = new THREE.Group(); private wheels: THREE.Object3D[]; private curve = TO_SITE; private s = 0; private v = 0; private t = 0; private yard = false; private yaw = 0;
+  private load = new THREE.Group(); private wheels: THREE.Object3D[]; private curve = toSite(); private s = 0; private v = 0; private t = 0; private yard = false; private yaw = 0;
   /** The driver and the forklift, which leave the truck, so they live beside it in the scene. */
   extras = new THREE.Group(); private fork = makeForklift(); private man = makePerson('#1d5c3a', '#f4f4f0'); private drop = new THREE.Vector3(); private landed = false;
   private at(x: number, z: number) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return new THREE.Vector3(this.pos.x + s * z - c * x, 0, this.pos.z + c * z + s * x); }
@@ -37,7 +37,7 @@ export class Delivery {
   get busy() { return this.state !== 'idle'; }
   get pos() { return this.root.position; }
   reset() { this.state = 'idle'; this.root.visible = this.extras.visible = false; this.solids = []; this.blocked = false; }
-  send(yard: boolean, mats: Bed) { this.yard = yard; this.curve = yard ? TO_YARD : TO_SITE; this.s = 0; this.v = 10; this.state = 'in'; fillLoad(this.load, mats); this.root.visible = true; this.landed = false; this.place(0); }
+  send(yard: boolean, mats: Bed) { this.yard = yard; this.curve = yard ? TO_YARD : toSite(); this.s = 0; this.v = 10; this.state = 'in'; fillLoad(this.load, mats); this.root.visible = true; this.landed = false; this.place(0); }
 
   private place(move: number) {
     const u = THREE.MathUtils.clamp(this.s / this.curve.getLength(), 0, 1), t = this.curve.getTangentAt(u);

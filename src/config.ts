@@ -8,16 +8,34 @@ export interface JobSpec {
   oldPosts: number[]; // feet along the line; the last one is the corner, with the big plug
   gasLinePost: number; // post index the painted gas line runs past, -1 for none
   yardLumber: boolean; // small enough to load out of the yard
+  lot: number; // which street in STREETS
 }
 const WOOD = '6 ft wood privacy, board on board';
-export const JOBS: JobSpec[] = [
-  { id: 'side-yard-wood', customer: 'The Bakers', address: 'Number 12, side yard', fence: WOOD, blurb: 'Small one. Load it out of the yard.', saidFt: 36, actualFt: 36, gateFt: 4, payout: 3400, budgetHours: 15, oldPosts: [], gasLinePost: -1, yardLumber: true },
-  { id: 'corner-lot-wood', customer: 'The Harpers', address: 'Number 14, corner lot', fence: WOOD, blurb: 'Old fence to pull, gas line on the lot.', saidFt: 56, actualFt: 64, gateFt: 4, payout: 6000, budgetHours: 24, oldPosts: [15, 45, 60.5], gasLinePost: 5, yardLumber: false },
-  { id: 'back-line-wood', customer: 'The Morgans', address: 'Number 16, back lot line', fence: WOOD, blurb: 'Long run. Four old posts and a gas line.', saidFt: 88, actualFt: 96, gateFt: 4, payout: 9000, budgetHours: 31, oldPosts: [15.5, 38.5, 69, 92.2], gasLinePost: 8, yardLumber: false },
-];
+/** Side streets off the main road. Every one has the same lot, shifted along x. */
+export const STREETS = [{ name: 'Canal St', dx: 0 }, { name: 'Mill St', dx: -120 }, { name: 'Oak St', dx: -240 }];
+/** The job the game was built around. Tests use it too. */
+export const CLASSIC: JobSpec = { id: 'corner-lot-wood', customer: 'The Harpers', address: '14 Canal St', fence: WOOD, blurb: 'Old fence to tear out, gas line on the lot.', saidFt: 56, actualFt: 64, gateFt: 4, payout: 6000, budgetHours: 24, oldPosts: [15, 45, 60.5], gasLinePost: 5, yardLumber: false, lot: 0 };
+const NAMES = ['Bakers', 'Harpers', 'Morgans', 'Clarks', 'Youngs', 'Walkers', 'Reids', 'Fosters', 'Grants', 'Coles', 'Pratts', 'Dunns'];
+/** Three jobs for the morning: a small, a medium and a long one, one on each street. Same seed, same board. */
+export function makeBoard(seed: number): JobSpec[] {
+  let a = (Math.imul(seed + 1, 2654435761) >>> 0) || 1;
+  const r = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const take = <T>(l: T[]) => l.splice(Math.floor(r() * l.length), 1)[0], names = [...NAMES], lots = [0, 1, 2];
+  return [[28, 36, 44], [52, 60, 64, 68], [84, 92, 96]].map((sizes, k) => {
+    const ft = sizes[Math.floor(r() * sizes.length)], n = Math.ceil((ft - 4) / 8), w = (ft - 4) / n, old = r() < (k ? 0.7 : 0.45), gas = k > 0 && r() < 0.6, short = k > 0 && r() < 0.6;
+    const bays = Array.from({ length: n - 1 }, (_, i) => i), picks: number[] = []; for (let i = 0; old && i < k + 1 && bays.length; i++) picks.push(take(bays));
+    const oldPosts = old ? [...picks.sort((x, y) => x - y), n - 1].map(b => +(4 + (b + 0.5) * w).toFixed(1)) : [], lot = take(lots);
+    return {
+      id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: WOOD, lot,
+      blurb: [old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
+      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.95) * 100, budgetHours: Math.round(6 + 0.25 * ft + (old ? 3 : 0) + (gas ? 0.5 : 0)),
+      oldPosts, gasLinePost: gas ? 2 + Math.floor(r() * (n - 2)) : -1, yardLumber: ft <= 44,
+    };
+  });
+}
 /** The job on the go. Picking one on the board copies it in here, so everything reads the same object. */
-export const JOB: JobSpec = { ...JOBS[1] };
-export function pickJob(id: string) { Object.assign(JOB, JOBS.find(j => j.id === id) ?? JOBS[1]); }
+export const JOB: JobSpec = { ...CLASSIC };
+export function pickJob(spec: JobSpec) { Object.assign(JOB, spec, { oldPosts: [...spec.oldPosts] }); }
 
 /** Trucks you can take. The fourth truck in the yard is the one your crew drives with the stone trailer. */
 export const TRUCKS = [

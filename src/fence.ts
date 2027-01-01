@@ -15,14 +15,14 @@ export class FenceView {
   private gate: THREE.Group | null = null; private string: THREE.Object3D; swing = 0;
 
   constructor() {
-    const e0 = box(0.05, 0.5, 0.05, M.orange, LINE.x, 0.25, alongZ(0)), e1 = this.end;
+    const e0 = this.e0, e1 = this.end;
     this.string = box(0.012, 0.012, 1, new THREE.MeshBasicMaterial({ color: '#ff5fa2' }), LINE.x, 0.4, alongZ(JOB.actualFt / 2));
     this.root.add(e0, e1, this.string); this.setJob();
   }
-  private end = box(0.05, 0.5, 0.05, M.orange, LINE.x, 0.25, 0);
+  private end = box(0.05, 0.5, 0.05, M.orange, LINE.x, 0.25, 0); private e0 = box(0.05, 0.5, 0.05, M.orange, LINE.x, 0.25, alongZ(0));
   /** Old posts, end stake and string for the job that was just picked. */
   setJob() {
-    this.root.remove(...this.old); this.old = []; this.end.position.z = alongZ(JOB.actualFt); this.string.scale.z = JOB.actualFt * FT; this.string.position.z = alongZ(JOB.actualFt / 2);
+    this.root.remove(...this.old); this.old = []; this.e0.position.x = this.end.position.x = this.string.position.x = LINE.x; this.end.position.z = alongZ(JOB.actualFt); this.string.scale.z = JOB.actualFt * FT; this.string.position.z = alongZ(JOB.actualFt / 2);
     JOB.oldPosts.forEach((ft, i) => { // leaning old posts, footing still in the ground
       const g = new THREE.Group(), plug = makePlug(isBig(i)), grey = new THREE.MeshStandardMaterial({ color: '#8b857a', roughness: 1 }); plug.position.y = -0.36; g.add(plug, box(0.1, 1.25, 0.1, grey, 0, 0.62, 0)); g.position.set(LINE.x, 0, alongZ(ft)); g.rotation.set(0.1 * (i - 1), 0, 0.13); this.old.push(g);
     });

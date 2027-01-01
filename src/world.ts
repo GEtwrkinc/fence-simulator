@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { postsAt } from './job';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FT, JOB, Mat } from './config';
+import { FT, JOB, Mat, STREETS } from './config';
 import { box, M, makeHouse, makePlug, makePerson, noiseTex, rnd, textTex } from './models';
 
 const std2 = new THREE.MeshStandardMaterial({ color: '#7f8a45', roughness: 1 });
@@ -21,6 +21,9 @@ export const SITE = new THREE.Vector3(LINE.x, 0, -24);
 export const CUSTOMER = new THREE.Vector3(181, 0, -11.5);
 export const SCRAP = new THREE.Vector3(179.5, 0, -25);
 export const DROP = new THREE.Vector3(171.5, 0, -9.8); // where material lands on site
+/** Moves the job site to one of the side streets. */
+export const lot = { dx: 0 };
+export function setLot(dx: number) { lot.dx = dx; LINE.x = 177 + dx; SITE.x = 177 + dx; CUSTOMER.x = 181 + dx; SCRAP.x = 179.5 + dx; DROP.x = 171.5 + dx; }
 export const rigHome = { trailer: [-138.5, -61], machine: [-132.5, -58], barrow: [-134.6, -62.5], build: [-144.5, -61] } as const;
 // Van Duzen Lawn Care, next door to the yard
 export const VD = { x0: -246, x1: -166, z0: -126, z1: -10, lane: -175 };
@@ -35,7 +38,7 @@ export class World {
   sun = new THREE.DirectionalLight('#fff0d6', 3.4);
   customer = makePerson('#7d9bb5', null);
   scrap = new THREE.Group(); private gas = new THREE.Group();
-  setJob() { const ft = postsAt(JOB.actualFt)[JOB.gasLinePost]; this.gas.visible = ft !== undefined; if (ft !== undefined) this.gas.position.z = alongZ(ft); }
+  setJob() { this.sitePile.position.set(DROP.x, 0.06, DROP.z); this.customer.root.position.copy(CUSTOMER); this.scrap.position.copy(SCRAP); this.gas.position.x = lot.dx; const ft = postsAt(JOB.actualFt)[JOB.gasLinePost]; this.gas.visible = ft !== undefined; if (ft !== undefined) this.gas.position.z = alongZ(ft); }
   bags: THREE.Object3D[] = []; crateWood = new THREE.Group(); crateStone = new THREE.Group(); dirtPile!: THREE.Mesh; sitePile = new THREE.Group(); groundSolid: Box2 = { x0: DROP.x - 1, x1: DROP.x + 1, z0: DROP.z - 1.7, z1: DROP.z + 1.3 };
   gateOpen = 0; gateTarget = 0;
   gateSolid: Box2 = { x0: GATE.x - GATE.half, x1: GATE.x + GATE.half, z0: GATE.z - 0.3, z1: GATE.z + 0.3 };
@@ -66,14 +69,15 @@ export class World {
     const grass = new THREE.MeshStandardMaterial({ map: noiseTex('#5f8040', ['#4c6c31', '#7c9a50', '#8aa35a', '#3f5d2a'], 5000, 3, [170, 170]), roughness: 1 });
     this.flat(0, 0, 900, 900, 0, grass);
     const tar = (r: [number, number]) => new THREE.MeshStandardMaterial({ map: noiseTex('#4a4b4d', ['#3a3b3d', '#5f6062', '#6a6a6a'], 5000, 2, r), roughness: 0.95 });
-    this.flat(0, 0, 560, 10, 0.03, tar([90, 2])); this.flat(162, -42.5, 8, 75, 0.028, tar([2, 12]));
-    const bulb = new THREE.Mesh(new THREE.CircleGeometry(13, 44).rotateX(-Math.PI / 2), tar([4, 4])); bulb.position.set(162, 0.027, -85); bulb.receiveShadow = true; this.add(bulb); // room to swing a trailer around
+    this.flat(0, 0, 560, 10, 0.03, tar([90, 2]));
+    for (const { dx } of STREETS) { this.flat(162 + dx, -42.5, 8, 75, 0.028, tar([2, 12])); const bulb = new THREE.Mesh(new THREE.CircleGeometry(13, 44).rotateX(-Math.PI / 2), tar([4, 4])); bulb.position.set(162 + dx, 0.027, -85); bulb.receiveShadow = true; this.add(bulb); } // room to swing a trailer around
     const gravel = (r: [number, number]) => new THREE.MeshStandardMaterial({ map: noiseTex('#9a938a', ['#7d776e', '#b8b1a5', '#6b665e', '#c9c3b8'], 7000, 4, r), roughness: 1 });
     this.flat(-130, -42.5, 59, 64, 0.02, gravel([12, 13])); this.flat(-130, -7.5, 9, 6, 0.025, gravel([2, 1]));
     const line = new THREE.MeshStandardMaterial({ color: '#e8c33f', roughness: 0.8 }), n = 70;
     const dash = new THREE.InstancedMesh(new THREE.BoxGeometry(3, 0.01, 0.14), line, n), m = new THREE.Matrix4();
     for (let i = 0; i < n; i++) dash.setMatrixAt(i, m.makeTranslation(-276 + i * 8, 0.04, 0)); this.add(dash);
-    for (const z of [5.15, -5.15]) for (const [a, b] of z > 0 ? [[-280, 280]] : [[-280, -179], [-171, -134.5], [-125.5, 158], [166, 280]]) this.add(box(b - a, 0.14, 0.3, M.concrete, (a + b) / 2, 0.07, z));
+    const cuts = [[-179, -171], [-134.5, -125.5], ...STREETS.map(st => [158 + st.dx, 166 + st.dx])].sort((p, q) => p[0] - q[0]);
+    for (const z of [5.15, -5.15]) for (const [a, b] of z > 0 ? [[-280, 280]] : cuts.map((c, k) => [k ? cuts[k - 1][1] : -280, c[0]]).concat([[cuts[cuts.length - 1][1], 280]])) this.add(box(b - a, 0.14, 0.3, M.concrete, (a + b) / 2, 0.07, z));
     this.flat(0, 7.2, 560, 1.6, 0.05, M.concrete);
   }
 
@@ -181,7 +185,8 @@ export class World {
     const houses: [number, number, number][] = [];
     for (let i = 0; i < 11; i++) houses.push([-150 + i * 34, 24, Math.PI]);
     for (let i = 0; i < 6; i++) houses.push([-72 + i * 36, -24, 0]);
-    houses.push([236, -24, 0], [147, -52, Math.PI / 2], [147, -24, Math.PI / 2]);
+    for (let i = houses.length - 1; i >= 0; i--) if (houses[i][1] < 0 && STREETS.some(s => houses[i][0] > 138 + s.dx && houses[i][0] < 215 + s.dx)) houses.splice(i, 1);
+    houses.push([236, -24, 0]); for (const { dx } of STREETS) houses.push([147 + dx, -52, Math.PI / 2], [147 + dx, -24, Math.PI / 2], [199 + dx, -66, -Math.PI / 2]);
     houses.forEach(([x, z, r], i) => {
       if (x === 108 && z < 0) x = 112;
       const h = makeHouse(walls[i % 6], roofs[i % 3]); h.position.set(x, 0, z); h.rotation.y = r; this.add(h); const t = Math.abs(Math.sin(r)) > 0.5; this.solid(x, z, t ? 9.4 : 12.4, t ? 12.4 : 9.4);
@@ -191,10 +196,10 @@ export class World {
     const spots: [number, number, number][] = [];
     for (let i = 0; i < 1500 && spots.length < 210; i++) {
       const x = -290 + rnd() * 580, z = -150 + rnd() * 250;
-      const clear = Math.abs(z) < 11 || (x > -250 && x < -94 && z > -130 && z < 0) || (x > 145 && x < 222 && z > -102 && z < 0) || houses.some(h => Math.hypot(h[0] - x, h[1] - z) < 11) || (Math.abs(z) < 34 && rnd() < 0.72);
+      const clear = Math.abs(z) < 11 || (x > -250 && x < -94 && z > -130 && z < 0) || STREETS.some(s => x > 145 + s.dx && x < 222 + s.dx && z > -102 && z < 0) || houses.some(h => Math.hypot(h[0] - x, h[1] - z) < 11) || (Math.abs(z) < 34 && rnd() < 0.72);
       if (!clear) spots.push([x, z, 0.8 + rnd() * 0.7]);
     }
-    spots.push([205, -42, 1.2], [194, -46, 1], [211, -12, 0.8]);
+    for (const { dx } of STREETS) spots.push([205 + dx, -42, 1.2], [194 + dx, -46, 1], [211 + dx, -12, 0.8]);
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.22, 2.6, 7), M.dirt, spots.length);
     const leafG = mergeVertices(new THREE.IcosahedronGeometry(1, 3).deleteAttribute('normal').deleteAttribute('uv')), p = leafG.attributes.position; // lumpy crowns
     for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), k = 1 + 0.16 * Math.sin(v.x * 7 + v.y * 5) * Math.cos(v.z * 6); p.setXYZ(i, v.x * k, v.y * k, v.z * k); } leafG.computeVertexNormals();
@@ -213,23 +218,23 @@ export class World {
     for (let i = 0; i < 15; i++) { const x = -266 + i * 38; poles.setMatrixAt(i, m.makeTranslation(x, 4, 9)); this.solid(x, 9, 0.4, 0.4); this.add(box(0.1, 0.12, 2, M.woodDark, x, 7.4, 9)); }
     this.add(poles);
     for (const z of [8.2, 9.8]) this.add(box(560, 0.025, 0.025, M.black, 0, 7.48, z));
-    this.sign(156.8, -6.6, ['CANAL ST'], '#1d5c3a', '#ffffff', 1.5, 0.4, 0, 2.5);
+    for (const s of STREETS) this.sign(156.8 + s.dx, -6.6, [s.name.toUpperCase()], '#1d5c3a', '#ffffff', 1.5, 0.4, 0, 2.5);
     for (const x of [-80, 60]) this.sign(x, 6.3, ['MAX', '50'], '#f4f4f0', '#15181b', 0.7, 0.9, -Math.PI / 2, 2);
   }
 
   private site() {
-    const h = makeHouse('#dcd6c6', '#454b52', 14, 10); h.position.set(197, 0, -23); this.add(h); this.solid(197, -23, 14.4, 10.4);
-    this.flat(185.5, -12.5, 4, 15, 0.035, M.concrete);
-    this.sign(182.5, -7.4, ['12 14 16'], '#f3ecd9', '#22303a', 0.9, 0.35, 0, 1.1);
-    this.sitePile.position.set(DROP.x, 0.06, DROP.z); this.add(this.sitePile);
-    this.customer.root.position.copy(CUSTOMER); this.customer.root.rotation.y = -0.9; this.add(this.customer.root);
+    STREETS.forEach(({ dx }, i) => {
+      const h = makeHouse(['#dcd6c6', '#c4cdd1', '#d9c9a8'][i], ['#454b52', '#5a4238', '#3d4a3f'][i], 14, 10); h.position.set(197 + dx, 0, -23); this.add(h); this.solid(197 + dx, -23, 14.4, 10.4);
+      this.flat(185.5 + dx, -12.5, 4, 15, 0.035, M.concrete);
+    });
+    this.add(this.sitePile); this.customer.root.rotation.y = -0.9; this.add(this.customer.root);
     // painted gas line with flags, moved to suit the job
     const y = new THREE.MeshBasicMaterial({ color: '#f5d21f' });
     for (let i = 0; i < 13; i++) this.gas.add(box(0.9, 0.012, 0.09, y, 169 + i * 1.5, 0.05, 0.12));
-    for (let i = 0; i < 5; i++) { const x = 170 + i * 3.4; if (Math.abs(x - LINE.x) < 0.5) continue; this.gas.add(box(0.015, 0.5, 0.015, M.galv, x, 0.25, 0.12), box(0.16, 0.11, 0.01, y, x + 0.08, 0.45, 0.12)); }
-    this.add(this.gas); this.setJob();
+    for (let i = 0; i < 5; i++) { const x = 170 + i * 3.4; if (Math.abs(x - 177) < 0.5) continue; this.gas.add(box(0.015, 0.5, 0.015, M.galv, x, 0.25, 0.12), box(0.16, 0.11, 0.01, y, x + 0.08, 0.45, 0.12)); }
+    this.add(this.gas);
     for (let i = 0; i < 9; i++) { const b = box(0.14, 0.03, 0.4 + rnd() * 0.5, M.wood, (rnd() - 0.5) * 1.1, 0.03 + i * 0.025, (rnd() - 0.5) * 0.9); b.rotation.y = rnd() * 3; this.scrap.add(b); }
-    this.scrap.position.copy(SCRAP); this.scrap.visible = false; this.add(this.scrap);
+    this.scrap.visible = false; this.add(this.scrap); this.setJob();
   }
 
   update(dt: number) {

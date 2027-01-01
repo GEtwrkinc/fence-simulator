@@ -87,16 +87,22 @@ export class Rig {
 
 const curve = (...p: [number, number][]) => new THREE.CatmullRomCurve3(p.map(([x, z]) => new V(x, 0, z)), false, 'centripetal');
 // Out of the yard, next door to get loaded, around the pad, then down the road to the customer's driveway.
-const ROUTE = curve([-122, -66], [-122, -54], [-122, -42], [-126, -28], [-130, -14], [-130.5, -5], [-138, -2.5], [-150, -2.5], [-165, -2.5], [-172.5, -5], [-175, -14], [-175.5, -30], [-179, -42], [-186, -50],
-  [-190, -57], [-187, -63], [-181, -63], [-176.5, -56], [-175, -44], [-175, -28], [-175, -14], [-173, -4], [-165, 2.5], [-150, 2.5], [0, 2.5], [150, 2.5], [172, 2.5], [181, 0.5], [185.3, -6], [185.5, -14], [185.5, -20]);
-const PARK = 23, LEN = ROUTE.getLength(), STOP = (() => { let best = 0, d = 1e9; for (let i = 0; i < 400; i++) { const u = i / 2000, q = ROUTE.getPointAt(u), k = Math.hypot(q.x + 186, q.z + 50); if (k < d) { d = k; best = u; } } return best * LEN; })();
+const routeTo = (dx: number) => curve([-122, -66], [-122, -54], [-122, -42], [-126, -28], [-130, -14], [-130.5, -5], [-138, -2.5], [-150, -2.5], [-165, -2.5], [-172.5, -5], [-175, -14], [-175.5, -30], [-179, -42], [-186, -50],
+  [-190, -57], [-187, -63], [-181, -63], [-176.5, -56], [-175, -44], [-175, -28], [-175, -14], [-173, -4], [-165, 2.5], [-150, 2.5], ...(dx > -200 ? [[dx / 2, 2.5] as [number, number]] : []), [150 + dx, 2.5], [172 + dx, 2.5], [181 + dx, 0.5], [185.3 + dx, -6], [185.5 + dx, -14], [185.5 + dx, -20]);
+const PARK = 23;
 
 /** Your second truck. Once the yard guy has the order it pulls in next door to get loaded, then parks in the customer's driveway until the posts are in. */
 export class StoneCrew {
   root = new THREE.Group(); state: 'yard' | 'out' | 'load' | 'site' | 'back' | 'gone' = 'yard'; solids: Box2[] = []; blocked = false; pos = new V(); private tpos = new V(); private tyaw = 0;
-  private truck = makeTruck('#8a2f22'); private tr = makeStoneTrailer(); private s = PARK; private v = 0; private c = ROUTE; private yaw = 0; private t = 0; private loaded = false;
-  constructor() { this.root.add(this.truck.root, this.tr.root); this.reset(); }
-  reset(at: 'yard' | 'site' | 'gone' = 'yard') { this.state = at; this.c = ROUTE; this.s = at === 'site' ? LEN : PARK; this.v = this.t = 0; this.loaded = at !== 'yard'; this.root.visible = at !== 'gone'; this.fill(this.loaded ? 1 : 0); this.place(0); }
+  private truck = makeTruck('#8a2f22'); private tr = makeStoneTrailer(); private s = PARK; private v = 0; private route = routeTo(0); private len = 0; private stop = 0; private c = this.route; private yaw = 0; private t = 0; private loaded = false;
+  constructor() { this.root.add(this.truck.root, this.tr.root); this.setLot(0); }
+  /** Points the route at the street the job is on. */
+  setLot(dx: number, at: 'yard' | 'site' | 'gone' = 'yard') {
+    this.route = routeTo(dx); this.len = this.route.getLength(); let d = 1e9;
+    for (let i = 0; i < 1200; i++) { const u = i / 2000, q = this.route.getPointAt(u), k = Math.hypot(q.x + 186, q.z + 50); if (k < d) { d = k; this.stop = u * this.len; } }
+    this.reset(at);
+  }
+  reset(at: 'yard' | 'site' | 'gone' = 'yard') { this.state = at; this.c = this.route; this.s = at === 'site' ? this.len : PARK; this.v = this.t = 0; this.loaded = at !== 'yard'; this.root.visible = at !== 'gone'; this.fill(this.loaded ? 1 : 0); this.place(0); }
   get mixer() { return dirOf(this.tyaw).multiplyScalar(-2.9).add(this.tpos); }
   spin(dt: number) { this.tr.drum.rotation.y += dt * 5; }
   fill(k: number) { this.tr.heaps.forEach(h => { h.visible = k > 0.02; h.scale.set(0.9 * (0.4 + 0.6 * k), 0.62 * k, 0.76 * (0.4 + 0.6 * k)); }); }
@@ -113,7 +119,7 @@ export class StoneCrew {
     if (this.state === 'gone') return null;
     if (this.state === 'load') { this.t += dt; this.fill(Math.min(1, this.t / 6)); if (this.t < 7) return null; this.t = 0; this.loaded = true; this.state = 'out'; return 'loaded'; }
     if (this.state === 'site') { if (!done) return null; this.t += dt; if (this.t < 4) return null; this.t = 0; this.state = 'back'; return 'leaving'; }
-    const home = this.c !== ROUTE, dir = this.state === 'back' && !home ? -1 : 1, end = home ? this.c.getLength() : this.loaded ? LEN : STOP, left = dir < 0 ? this.s - (LEN - 44) : end - this.s;
+    const home = this.c !== this.route, dir = this.state === 'back' && !home ? -1 : 1, end = home ? this.c.getLength() : this.loaded ? this.len : this.stop, left = dir < 0 ? this.s - (this.len - 44) : end - this.s;
     const f = dirOf(this.yaw).multiplyScalar(dir), lead = dir < 0 ? this.tpos : this.pos, atGate = !home && dir > 0 && this.pos.z < -12 && this.pos.z > -24 && this.pos.x > -140 && this.pos.x < 0 && gateOpen < 0.97;
     this.blocked = others.some(o => { const d = o.clone().sub(lead), a = d.dot(f); return a > 0 && a < 11 && Math.abs(d.x * f.z - d.z * f.x) < 2.5; });
     const slow = this.pos.z < -1 || (dir > 0 && !home && left < 50) ? 4 : 12.5;
