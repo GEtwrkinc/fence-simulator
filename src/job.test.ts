@@ -153,6 +153,18 @@ describe('job', () => {
     }
     expect(seen).toBeGreaterThan(20); pickJob(CLASSIC);
   });
+  it('rush jobs show up after the first days, cut the hours and double the pool', () => {
+    expect(makeBoard(0).concat(makeBoard(1)).some(s => s.rush)).toBe(false);
+    const rush = Array.from({ length: 40 }, (_, d) => makeBoard(d + 2)).flat().filter(s => s.rush); expect(rush.length).toBeGreaterThan(10);
+    for (const s of rush) expect(s.blurb).toContain('Rush job');
+    pickJob(CLASSIC); const j = J.newJob(); J.accept(j, true); const base = J.inspect({ ...j, hours: 10 }).pool; JOB.rush = true; expect(J.inspect({ ...j, hours: 10 }).pool).toBe(base * 2); pickJob(CLASSIC); expect(JOB.rush).toBeUndefined();
+  });
+  it('each kind of fence has its own bill of materials, and the board shows all three', () => {
+    const kinds = new Set(Array.from({ length: 30 }, (_, d) => makeBoard(d)).flat().map(s => s.kind ?? 'board')); expect([...kinds].sort()).toEqual(['board', 'chain', 'picket']);
+    const chain = Array.from({ length: 30 }, (_, d) => makeBoard(d)).flat().find(s => s.kind === 'chain')!; pickJob(chain);
+    expect(PER.rails).toBe(1); expect(MATS.boards.name).toContain('Mesh'); expect(JOB.fence).toContain('chain link'); const s = J.sectionsFor(chain.actualFt), need = J.takeoff(chain.actualFt); expect(need.rails).toBe(s); expect(need.boards).toBe(s * 2);
+    pickJob(CLASSIC); expect(PER.rails).toBe(3); expect(PER.boards).toBe(16); expect(MATS.boards.name).toContain('1x6'); expect(JOB.kind).toBeUndefined();
+  });
   it('bought gear changes the numbers and selling it back resets them', () => {
     applyGear(['barrow', 'bit', 'drum']); expect([DIRT.barrow, DIG.auger, PER.batch]).toEqual([5, 24, 7]);
     applyGear([]); expect([DIRT.barrow, DIG.auger, PER.batch]).toEqual([3.5, 16, 5]);

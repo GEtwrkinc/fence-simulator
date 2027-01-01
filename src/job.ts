@@ -311,7 +311,7 @@ export function inspect(j: Job): Report {
 
   const callback = shallow >= 2 || crooked >= 3 || badGate;
   const saved = JOB.budgetHours - j.hours;
-  const pool = callback || j.gasHit ? 0 : Math.max(0, Math.round(saved * P4P.ratePerHour * P4P.crewShare));
+  const pool = callback || j.gasHit ? 0 : Math.max(0, Math.round(saved * P4P.ratePerHour * P4P.crewShare * (JOB.rush ? 2 : 1)));
   score = Math.max(0, Math.round(score));
   return { score, callback, pool, saved, waste, xp: 50 + score + (callback ? 0 : 50), notes };
 }

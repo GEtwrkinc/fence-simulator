@@ -9,11 +9,20 @@ export interface JobSpec {
   gasLinePost: number; // post index the painted gas line runs past, -1 for none
   yardLumber: boolean; // small enough to load out of the yard
   lot: number; // which street in STREETS
+  kind?: Kind; // which fence; board on board when left out
+  rush?: boolean; // tight hours, double bonus
   own?: boolean; // your own build: no customer, you pick the spot
   pins: [number, number][]; // property pins in lot space, one per end and corner
   runs: number[]; // feet in each straight run; they add up to actualFt
 }
 const WOOD = '6 ft wood privacy, board on board';
+export type Kind = 'board' | 'picket' | 'chain';
+/** What each kind of fence is made of: rails and boards per bay, and what the material is called. Prices are placeholders. */
+export const KINDS: Record<Kind, { name: string; rails: number; boards: number; posts: [string, number]; rail: [string, number]; board: [string, number, number]; gate: [string, number]; nail: string; build: string }> = {
+  board: { name: WOOD, rails: 3, boards: 16, posts: ['Posts, 4x4', 20], rail: ['Rails, 2x4', 8], board: ['Fence boards, 1x6', 8, 4], gate: ['Gate kit, 4 ft', 150], nail: 'Nail it up', build: 'Rails and boards' },
+  picket: { name: '4 ft wood picket', rails: 2, boards: 12, posts: ['Posts, 4x4', 16], rail: ['Rails, 2x4', 8], board: ['Pickets, 1x4', 6, 3], gate: ['Picket gate kit, 4 ft', 110], nail: 'Nail the pickets', build: 'Rails and pickets' },
+  chain: { name: '5 ft chain link, galvanized', rails: 1, boards: 2, posts: ['Steel posts, 2-3/8 in', 24], rail: ['Top rail, 10 ft', 14], board: ['Mesh, 4 ft piece', 2, 18], gate: ['Chain link gate, 4 ft', 130], nail: 'Stretch and tie the mesh', build: 'Top rail and mesh' },
+};
 /** Side streets off the main road. Every one has the same lot, shifted along x. */
 export const STREETS = [{ name: 'Canal St', dx: 0 }, { name: 'Mill St', dx: -120 }, { name: 'Oak St', dx: -240 }];
 /** The job the game was built around. Tests use it too. */
@@ -32,11 +41,13 @@ export function makeBoard(seed: number): JobSpec[] {
     const skew = (r() - 0.5) * (corner ? 0.05 : 0.16), ax = corner ? 177 : 177 + (r() - 0.5) * 1.2, pins: [number, number][] = [[ax, -14]];
     runs.forEach((len, i) => { const h = skew + i * Math.PI / 2, [x, z] = pins[i]; pins.push([+(x + Math.sin(h) * len * FT).toFixed(2), +(z - Math.cos(h) * len * FT).toFixed(2)]); }); // each run turns left, toward the house
     const oldPosts = old ? [...picks.sort((x, y) => x - y), n - 1].map(b => +(4 + (b + 0.5) * w).toFixed(1)) : [], lot = take(lots);
+    const gasPost = gas ? 2 + Math.floor(r() * (n - 2)) : -1, rush = seed >= 2 && r() < 0.34, hours = 6 + 0.25 * ft + (old ? 3 : 0) + (gas ? 0.5 : 0) + (runs.length - 1);
+    const kr = r(), kind: Kind = kr < 0.5 ? 'board' : kr < 0.75 ? 'picket' : 'chain';
     return {
-      id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: WOOD, lot,
-      blurb: [runs.length === 3 ? 'Three sides, ties back to the house.' : corner ? 'Side and back, one corner.' : '', old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
-      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.95) * 100 + (runs.length - 1) * 300, budgetHours: Math.round(6 + 0.25 * ft + (old ? 3 : 0) + (gas ? 0.5 : 0) + (runs.length - 1)),
-      pins, runs, oldPosts, gasLinePost: gas ? 2 + Math.floor(r() * (n - 2)) : -1, yardLumber: ft <= 44,
+      ...(rush ? { rush } : {}), ...(kind !== 'board' ? { kind } : {}), id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: KINDS[kind].name, lot,
+      blurb: [rush ? 'Rush job: tight hours, double bonus.' : '', runs.length === 3 ? 'Three sides, ties back to the house.' : corner ? 'Side and back, one corner.' : '', old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
+      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.95) * 100 + (runs.length - 1) * 300, budgetHours: Math.round(hours * (rush ? 0.8 : 1)),
+      pins, runs, oldPosts, gasLinePost: gasPost, yardLumber: ft <= 44,
     };
   });
 }
@@ -46,8 +57,13 @@ export const JOB: JobSpec = { ...CLASSIC };
 export const ownJob = (runs: number[], ft = runs.reduce((a, b) => a + b, 0)): JobSpec => ({ id: 'own-' + runs.join('-'), customer: 'Your own build', address: 'Anywhere you like', fence: WOOD, blurb: 'No customer. Put it where you want it.', saidFt: ft, actualFt: ft, gateFt: 4, payout: 0,
   budgetHours: Math.round(6 + 0.25 * ft), oldPosts: [], gasLinePost: -1, yardLumber: true, lot: 0, own: true, pins: [[0, 9000], ...runs.map((_, i) => [i + 1, 9000] as [number, number])], runs });
 export const GATEKIT = { price: 60 }; // a chain link gate for a gap in the yard fence
+/** Old fences that stand around town between the houses north of the road. They come out like anything else. */
+export const TOWN: Built[] = [[-99, 1], [3, 1], [71, 1], [173, 1]].map(([x]) => ({ pins: [[x, 16], [x, 16 + 44 * FT]] as [number, number][], runs: [44], town: true }))
+  .concat([{ pins: [[-65, 16], [-65, 16 + 44 * FT], [-65 - 32 * FT, 16 + 44 * FT]], runs: [44, 32], town: true }]);
 export interface Built { pins: [number, number][]; runs: number[]; town?: boolean }
-export function pickJob(spec: JobSpec) { delete JOB.own; Object.assign(JOB, { pins: CLASSIC.pins, runs: [spec.actualFt] }, spec, { oldPosts: [...spec.oldPosts] }); }
+/** Swaps the bill of materials over to the kind of fence the job calls for. */
+export function applyKind(kind: Kind) { const k = KINDS[kind]; PER.rails = k.rails; PER.boards = k.boards; Object.assign(MATS.posts, { name: k.posts[0], price: k.posts[1] }); Object.assign(MATS.rails, { name: k.rail[0], price: k.rail[1], step: k.rails }); Object.assign(MATS.boards, { name: k.board[0], step: k.board[1], price: k.board[2] }); Object.assign(MATS.gate, { name: k.gate[0], price: k.gate[1] }); }
+export function pickJob(spec: JobSpec) { delete JOB.own; delete JOB.rush; delete JOB.kind; applyKind(spec.kind ?? 'board'); Object.assign(JOB, { pins: CLASSIC.pins, runs: [spec.actualFt] }, spec, { oldPosts: [...spec.oldPosts] }); }
 
 /** Trucks you can take. The fourth truck in the yard is the one your crew drives with the stone trailer. */
 export const TRUCKS = [
@@ -89,8 +105,13 @@ export const GEAR = [
   { id: 'barrow', name: 'Big wheelbarrow', note: 'Holds five holes of dirt, not three and a half.', price: 40 },
   { id: 'bit', name: 'Sharp auger bit', note: 'Augers half again as fast.', price: 60 },
   { id: 'drum', name: 'Bigger mixer drum', note: 'Mixes seven posts a batch, not five.', price: 90 },
+  { id: 'nailer', name: 'Second nailer', note: 'Sections go up a quarter faster.', price: 150 },
+  { id: 'puller', name: 'Post puller jaws', note: 'Old posts and plugs come out twice as fast.', price: 180 },
+  { id: 'hand', name: 'Full-time hand', note: 'A helper on every job, no day fee. Rush jobs are hard without one.', price: 400 },
 ];
-export function applyGear(owned: string[]) { DIRT.barrow = owned.includes('barrow') ? 5 : 3.5; DIG.auger = owned.includes('bit') ? 24 : 16; PER.batch = owned.includes('drum') ? 7 : 5; }
+export function applyGear(owned: string[]) { DIRT.barrow = owned.includes('barrow') ? 5 : 3.5; DIG.auger = owned.includes('bit') ? 24 : 16; PER.batch = owned.includes('drum') ? 7 : 5; SPEED.build = owned.includes('nailer') ? 1.25 : 1; SPEED.pull = owned.includes('puller') ? 2 : 1; }
+/** Multipliers that bought gear changes. */
+export const SPEED = { build: 1, pull: 1 };
 /** A hired hand for one job. Paid up front out of your own money. */
 export const HELPER = { fee: 25, carry: 1.5, shovel: 1, walk: 3, build: 1.6 };
 export const HOSE = 30; // metres of air line

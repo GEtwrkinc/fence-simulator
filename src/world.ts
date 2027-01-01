@@ -108,7 +108,7 @@ export class World {
   }
 
   /** Every 3 m panel of chain link is its own piece: it can come down, and a gate can go in the gap. */
-  links: Link[] = []; private built: { g: THREE.Group; solids: Box2[] }[] = []; private mesh?: THREE.Material;
+  links: Link[] = []; private built: { g: THREE.Group; solids: Box2[]; hinge: THREE.Group; yaw: number; gate: Box2[]; open: boolean; at: THREE.Vector3 }[] = []; private mesh?: THREE.Material;
   private chainMat() {
     if (this.mesh) return this.mesh;
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!;
@@ -147,7 +147,7 @@ export class World {
   }
   /** Fences that stand in the world from day to day: the ones you built for yourself, and the old ones around town. */
   setBuilt(list: Built[]) {
-    for (const b of this.built) { this.scene.remove(b.g); for (const s of b.solids) { const k = this.solids.indexOf(s); if (k >= 0) this.solids.splice(k, 1); } }
+    for (const b of this.built) { this.scene.remove(b.g); for (const s of [...b.solids, ...b.gate]) { const k = this.solids.indexOf(s); if (k >= 0) this.solids.splice(k, 1); } }
     this.built = list.map(f => {
       const g = new THREE.Group(), solids: Box2[] = [], F: Frame = { pts: f.pins.map(([x, z]) => new THREE.Vector3(x, 0, z)), runs: f.runs }, total = f.runs.reduce((a, b) => a + b, 0), post: number[] = [0]; let c = 0;
       f.runs.forEach((r, k) => { const gate = k ? 0 : 4, n = Math.ceil((r - gate) / 8); for (let i = k ? 1 : 0; i <= n; i++) post.push(c + gate + i * (r - gate) / n); c += r; });
@@ -156,11 +156,16 @@ export class World {
       for (let i = 1; i < at.length - 1; i++) { const a = at[i], b = at[i + 1], len = a.distanceTo(b), bay = new THREE.Group(), n = Math.ceil(len / 0.3); bay.position.copy(a); bay.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z));
         bay.add(...[0.3, 0.98, 1.66].map(y => box(0.045, 0.09, len, dark, 0.07, y, -len / 2)), box(0.04, 1.8, len - 0.02, wood, 0.115, 0.98, -len / 2)); g.add(bay);
         for (let k = 0; k <= n; k++) { const q = a.clone().lerp(b, k / n); solids.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); } }
-      const gate = gateFrame(), hinge = new THREE.Group(); gate.position.set(0.1, 0.02, -0.08); hinge.add(gate); hinge.position.copy(at[0]); hinge.rotation.y = yawAt(1, F) + 1.2; g.add(hinge); // left standing open
-      g.traverse(o => { o.castShadow = true; }); this.scene.add(g); this.solids.push(...solids); return { g, solids };
+      const gate = gateFrame(), hinge = new THREE.Group(); gate.position.set(0.1, 0.02, -0.08); hinge.add(gate); hinge.position.copy(at[0]); const yaw = yawAt(1, F); hinge.rotation.y = yaw + 1.2; g.add(hinge); // left standing open
+      const gs: Box2[] = []; for (let k = 1; k < 4; k++) { const q = at[0].clone().lerp(at[1], k / 4); gs.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); }
+      g.traverse(o => { o.castShadow = true; }); this.scene.add(g); this.solids.push(...solids); return { g, solids, hinge, yaw, gate: gs, open: true, at: at[0].clone().lerp(at[1], 0.5) };
     });
   }
   private grey = new THREE.MeshStandardMaterial({ color: '#9b9588', roughness: 1 });
+  /** The gate of a standing fence within reach, or -1. */
+  gateNear(p: THREE.Vector3, r: number) { return this.built.findIndex(b => Math.hypot(p.x - b.at.x, p.z - b.at.z) < r); }
+  gateOpenAt(i: number) { return this.built[i].open; }
+  swingGate(i: number) { const b = this.built[i]; b.open = !b.open; b.hinge.rotation.y = b.yaw + (b.open ? 1.2 : 0); if (b.open) for (const s of b.gate) { const k = this.solids.indexOf(s); if (k >= 0) this.solids.splice(k, 1); } else this.solids.push(...b.gate); }
   builtNear(list: Built[], p: THREE.Vector3, r: number) { return list.findIndex(f => Math.abs(local(p, { pts: f.pins.map(([x, z]) => new THREE.Vector3(x, 0, z)), runs: f.runs }).off) < r); }
   private sign(x: number, z: number, lines: string[], bg: string, fg: string, w = 1.3, h = 0.65, yaw = 0, y = 1.7) {
     const g = new THREE.Group();
