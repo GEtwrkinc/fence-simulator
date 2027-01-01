@@ -1,7 +1,7 @@
 # Fence Simulator
 
 A 3D browser game about running a fence job: load the truck, drive to site, build it right.
-First version: one yard, one street, one 6 ft wood privacy job.
+One yard, one street, one 6 ft wood privacy job, with deliveries from the lumber yard.
 
 ## Run it
 
@@ -28,7 +28,7 @@ npm run dev
 
 - `src/config.ts`: every number worth tuning. Prices, hours and P4P rates are **placeholders**.
 - `src/job.ts`: job rules and scoring, no graphics, tested.
-- `src/world.ts`, `src/models.ts`, `src/fence.ts`, `src/truck.ts`: the 3D side.
+- `src/world.ts`, `src/models.ts`, `src/fence.ts`, `src/truck.ts`, `src/delivery.ts`: the 3D side.
 - `src/main.ts`, `src/ui.ts`: game loop, controls, screens, sound.
 
 Progress saves in the browser on that device. There is no login or server yet.

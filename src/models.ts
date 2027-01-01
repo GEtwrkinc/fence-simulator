@@ -109,6 +109,19 @@ export function makeTruck(): TruckModel {
   return { root, body, front, wheels, bed, brake };
 }
 
+/** Lumber yard delivery truck. Nose points to +z, about 8 m long. */
+export function makeFlatbed() {
+  const root = new THREE.Group(), white = std('#e9e7e0', 0.45), wheels: THREE.Object3D[] = [];
+  root.add(box(2.2, 1.9, 1.9, white, 0, 1.65, 3.0, 0.14), box(2.0, 0.8, 0.1, M.glass, 0, 1.98, 3.94, 0.04), box(2.24, 0.62, 0.9, M.glass, 0, 2.0, 3.1, 0.04));
+  root.add(box(2.24, 0.3, 0.3, M.black, 0, 0.62, 3.9, 0.06), box(1.4, 0.3, 0.06, M.black, 0, 1.15, 3.95), box(2.3, 0.14, 5.9, M.woodDark, 0, 1.03, -1.05), box(0.9, 0.3, 7.2, M.black, 0, 0.78, -0.4), box(2.3, 1.2, 0.1, M.black, 0, 1.6, 1.88));
+  for (const x of [-0.85, 0.85]) root.add(box(0.34, 0.2, 0.06, M.lamp, x, 0.95, 3.96), box(0.3, 0.14, 0.06, M.red, x, 0.9, -4.0));
+  const sign = textTex(['LUMBER YARD', 'DELIVERY'], '#1d5c3a', '#ffffff', 512, 200);
+  for (const x of [-1, 1]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.58), new THREE.MeshStandardMaterial({ map: sign, roughness: 0.6 })); s.position.set(x * 1.115, 1.25, 3.0); s.rotation.y = x * Math.PI / 2; root.add(s); }
+  const tire = new THREE.CylinderGeometry(0.48, 0.48, 0.36, 24).rotateZ(Math.PI / 2), rim = new THREE.CylinderGeometry(0.26, 0.26, 0.38, 6).rotateZ(Math.PI / 2);
+  for (const z of [2.9, -1.9, -3.0]) for (const x of [-0.92, 0.92]) { const w = new THREE.Group(), t = new THREE.Mesh(tire, M.rubber); t.castShadow = true; w.add(t, new THREE.Mesh(rim, M.chrome)); w.position.set(x, 0.48, z); root.add(w); wheels.push(w); }
+  return { root, wheels };
+}
+
 export interface Person { root: THREE.Group; legs: THREE.Group[]; arms: THREE.Group[] }
 export function makePerson(shirt: string, hat: string | null): Person {
   const root = new THREE.Group(), skin = std('#c98f6b', 0.8), pants = std('#3a4250', 0.95), top = std(shirt, 0.85);

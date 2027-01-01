@@ -38,6 +38,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .paper h2{margin:0 0 10px;font-size:23px;line-height:1.15}.paper p{margin:8px 0}.paper table{width:100%;border-collapse:collapse;margin:8px 0}.paper td{padding:5px 0;border-bottom:1px solid #d5caae}.paper td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.paper th{text-align:right;font-size:13px}.paper th:first-child{text-align:left}
 .paper ul{padding:0;margin:10px 0;list-style:none}.paper li{padding:3px 0 3px 24px;position:relative}.paper li:before{content:"✓";position:absolute;left:2px;color:#24613d;font-weight:800}.paper li.no:before{content:"✗";color:#a82216}
 .paper .bad{color:#a82216;font-weight:700}.big{font-size:42px;font-weight:800;line-height:1}
+.paper .step{display:inline-flex;align-items:center;gap:8px}.paper .step button{width:44px;height:40px;border-radius:4px;background:var(--ink);color:#fff;font-size:20px;font-weight:800}.paper .step b{min-width:34px;text-align:center}
 .btns{display:grid;gap:8px;margin-top:14px}.btns button{min-height:48px;padding:10px 14px;border-radius:4px;background:var(--ink);color:#fff;font-weight:700}.btns button:first-child{background:var(--hi);color:#1c0f05}
 .btns.choice button:first-child{background:var(--ink);color:#fff}
 #start{position:fixed;inset:0;display:flex;align-items:flex-end;padding:6vh 6vw;background:linear-gradient(0deg,rgba(15,22,28,.85),rgba(15,22,28,0) 75%)}

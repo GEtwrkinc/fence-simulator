@@ -18,6 +18,7 @@ export const alongZ = (ft: number) => LINE.z - ft * FT;
 export const SITE = new THREE.Vector3(LINE.x, 0, -24);
 export const CUSTOMER = new THREE.Vector3(181, 0, -11.5);
 export const SCRAP = new THREE.Vector3(179.5, 0, -25);
+export const DROP = new THREE.Vector3(171.5, 0, -9.8); // where material lands on site
 export const inYard = (x: number, z: number) => x > YARD.x0 && x < YARD.x1 && z > YARD.z0 && z < YARD.z1;
 
 export class World {
@@ -26,6 +27,7 @@ export class World {
   sun = new THREE.DirectionalLight('#fff0d6', 3.4);
   customer = makePerson('#7d9bb5', null);
   scrap = new THREE.Group();
+  bags: THREE.Object3D[] = []; sitePile = new THREE.Group(); groundSolid: Box2 = { x0: DROP.x - 1, x1: DROP.x + 1, z0: DROP.z - 1.7, z1: DROP.z + 1.3 };
   gateOpen = 0; gateTarget = 0;
   gateSolid: Box2 = { x0: GATE.x - GATE.half, x1: GATE.x + GATE.half, z0: GATE.z - 0.3, z1: GATE.z + 0.3 };
   private gate = new THREE.Group();
@@ -116,7 +118,7 @@ export class World {
     stack(P.posts, 14, 7, 0.11, 0.11, 2.8, M.wood); stack(P.rails, 16, 9, 0.1, 0.05, 2.5, M.woodDark); stack(P.boards, 11, 26, 0.15, 0.028, 1.9, M.wood);
     const bags = new THREE.Group();
     for (let y = 0; y < 5; y++) for (let i = 0; i < 6; i++) bags.add(box(0.62, 0.15, 0.42, M.bag, (i % 2 - 0.5) * 0.66, 0.24 + y * 0.145, ((i >> 1) - 1) * 0.45, 0.06));
-    bags.position.copy(P.bags); this.add(bags, box(1.5, 0.16, 1.5, M.woodDark, P.bags.x, 0.08, P.bags.z)); this.solid(P.bags.x, P.bags.z, 1.5, 1.5);
+    this.bags = [...bags.children]; bags.position.copy(P.bags); this.add(bags, box(1.5, 0.16, 1.5, M.woodDark, P.bags.x, 0.08, P.bags.z)); this.solid(P.bags.x, P.bags.z, 1.5, 1.5);
     for (let i = 0; i < 3; i++) { const g = gateFrame(); g.position.set(P.gate.x + 0.2 * i, 0.02, P.gate.z + 0.6); g.rotation.set(0, Math.PI / 2, 0.14); this.add(g); } this.solid(P.gate.x + 0.2, P.gate.z, 0.9, 1.4);
     const names: Record<Mat, string> = { posts: 'POSTS', rails: 'RAILS', boards: 'BOARDS', bags: 'CONCRETE', gate: 'GATE KITS' };
     for (const k of Object.keys(P) as Mat[]) this.sign(P[k].x + 2.6, P[k].z, [names[k]], '#ef6c1a', '#ffffff', 1.5, 0.45, -Math.PI / 2, 1.9);
@@ -168,6 +170,7 @@ export class World {
     const h = makeHouse('#dcd6c6', '#454b52', 14, 10); h.position.set(197, 0, -23); this.add(h); this.solid(197, -23, 14.4, 10.4);
     this.flat(185.5, -12.5, 4, 15, 0.035, M.concrete);
     this.sign(182.5, -7.4, ['HARPER'], '#f3ecd9', '#22303a', 0.9, 0.35, 0, 1.1);
+    this.sitePile.position.set(DROP.x, 0.06, DROP.z); this.add(this.sitePile);
     this.customer.root.position.copy(CUSTOMER); this.customer.root.rotation.y = -0.9; this.add(this.customer.root);
     // painted gas line with flags
     const ft = JOB.gateFt + (JOB.gasLinePost - 1) * 7.5, z = alongZ(ft), y = new THREE.MeshBasicMaterial({ color: '#f5d21f' });

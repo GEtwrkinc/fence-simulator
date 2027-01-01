@@ -35,6 +35,10 @@ export const HOURS = {
   perSecond: 0.004, // the clock also runs while you walk and drive
 };
 
+// What the yard has on hand each morning. Anything not listed never runs out.
+export const YARD_STOCK: Partial<Record<Mat, number>> = { bags: 12 };
+export const DELIVERY = { fee: 60, callHours: 0.1, leadSec: 20, unloadSec: 4 };
+
 export const P4P = { ratePerHour: 30, crewShare: 0.5 };
 
 export const DRIVE = {
