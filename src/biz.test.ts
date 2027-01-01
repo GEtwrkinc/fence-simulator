@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as B from './biz';
-import { CLASSIC, makeBoard, pickJob } from './config';
+import { CLASSIC, JOB, MATS, WX, makeBoard, pickJob, upgrade } from './config';
+import * as J from './job';
 
 const books = (mode: B.Books['mode'] = 'grind'): B.Books => ({ ...B.fresh(mode), day: 0, jobs: 0 });
 
@@ -43,5 +44,20 @@ describe('running the company', () => {
   it('crew are paid by the hour, and the estimate covers material', () => {
     const b = books(); expect(B.wages(b, 10)).toBe(0); b.staff.push('labourer'); expect(B.wages(b, 10)).toBe(180); b.staff.push('carpenter'); expect(B.wages(b, 10)).toBe(460);
     pickJob(CLASSIC); const e = B.estimate(CLASSIC); expect(e).toBeGreaterThan(800); expect(e).toBeLessThan(CLASSIC.payout * 0.5);
+  });
+  it('it is always summer: mostly sun, some heat, some rain, and rain costs hours', () => {
+    const days = Array.from({ length: 200 }, (_, d) => B.weatherOf(d)), n = (k: B.Sky) => days.filter(x => x === k).length;
+    expect(days[0]).toBe('sun'); expect(n('sun')).toBeGreaterThan(90); expect(n('rain')).toBeGreaterThan(25); expect(n('heat')).toBeGreaterThan(15);
+    pickJob(CLASSIC); const dig = (w: B.Sky) => { WX.dig = B.WEATHER[w].dig; WX.hours = B.WEATHER[w].hours; const j = J.newJob(); J.accept(j, true); J.layout(j, 8); const h0 = j.hours; J.dig(j, 0, 1, true); return [j.hours - h0, j.holes[0].depth]; };
+    const [sunH, sunD] = dig('sun'), [rainH, rainD] = dig('rain'); WX.dig = WX.hours = 1;
+    expect(rainH).toBeGreaterThan(sunH * 1.3); expect(rainD).toBeLessThan(sunD * 0.75);
+  });
+  it('cedar and black chain link cost more to build and sell for more', () => {
+    const j = makeBoard(3)[0], c = upgrade(j); pickJob(j); const base = B.estimate(j), post = MATS.posts.price;
+    pickJob(c); expect(JOB.grade).toBe('cedar'); expect(c.fence).toContain('cedar'); expect(MATS.posts.name).toContain('Cedar'); expect(MATS.posts.price).toBeGreaterThan(post * 1.5); expect(B.estimate(c)).toBeGreaterThan(base * 1.3); expect(c.payout).toBeGreaterThan(j.payout * 1.25);
+    expect(c.payout - B.estimate(c)).toBeGreaterThan(j.payout - base); // the upsell is worth it
+    const chain = Array.from({ length: 30 }, (_, d) => makeBoard(d)).flat().find(s => s.kind === 'chain')!, k = upgrade(chain); expect(k.grade).toBe('black'); expect(k.fence).toContain('black');
+    pickJob(CLASSIC); expect(JOB.grade).toBeUndefined(); expect(MATS.posts.name).toBe('Posts, 4x4');
+    const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 0 }; B.quote(b, c, 100); expect(b.won!.up).toBe(true);
   });
 });

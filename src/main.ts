@@ -5,6 +5,7 @@ import { Delivery } from './delivery';
 import { FenceView } from './fence';
 import * as J from './job';
 import * as B from './biz';
+import { WX, upgrade, upgradeOf, fenceName } from './config';
 import { box, M, makePerson, swing } from './models';
 import { Rig, StoneCrew } from './rig';
 import { Helper } from './helper';
@@ -56,9 +57,14 @@ function syncWorld() { world.links.forEach((l, i) => { const st = prof.links[i] 
 /** Every fence standing in the world: the town's old ones that have not been torn out, then your own. */
 function standing() { return [...TOWN.filter((_, i) => !prof.town.includes(i)), ...prof.built]; }
 function setLink(i: number, st: 'up' | 'down' | 'gate') { if (st === 'up') delete prof.links[i]; else prof.links[i] = st; world.setLink(i, st); save(); }
+const rain = (() => { const n = 2600, a = new Float32Array(n * 6); for (let i = 0; i < n; i++) { const x = Math.random() * 44 - 22, y = Math.random() * 22, z = Math.random() * 44 - 22; a.set([x, y, z, x + 0.08, y - 1.1, z], i * 6); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#e6edf2', transparent: true, opacity: 0.7, fog: false })); m.frustumCulled = false; m.visible = false; return m; })();
+world.scene.add(rain);
+let skyDome: THREE.Object3D | undefined, skyLight: THREE.HemisphereLight | undefined; world.scene.traverse(o => { if ((o as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material?.uniforms?.turbidity) skyDome = o; if (o instanceof THREE.HemisphereLight) skyLight = o; });
+const skyLine = (d: number) => { const W = B.WEATHER[B.weatherOf(d)]; return `${W.name}. ${W.note}`; };
 /** Gear, crew and what is parked in the yard all follow the books: what you do not own or lease is not there. */
 function outfit() {
-  applyGear(prof.owned); if (prof.staff.includes('carpenter')) SPEED.build *= 1.35;
+  applyGear(prof.owned); const sky = B.weatherOf(prof.day), W = B.WEATHER[sky]; WX.dig = W.dig; WX.hours = W.hours; rain.visible = sky === 'rain';
+  const fog = world.scene.fog as THREE.Fog; fog.color.set(sky === 'rain' ? '#8d979d' : sky === 'heat' ? '#dcd6bd' : '#c5d6e2'); fog.near = sky === 'rain' ? 30 : 120; fog.far = sky === 'rain' ? 230 : 420; world.sun.intensity = sky === 'rain' ? 0.7 : sky === 'heat' ? 3.9 : 3.4; if (skyDome) skyDome.visible = sky !== 'rain'; if (skyLight) skyLight.intensity = sky === 'rain' ? 0.95 : 1.25; world.scene.background = sky === 'rain' ? fog.color : null; if (prof.staff.includes('carpenter')) SPEED.build *= 1.35;
   trucks.forEach((t, i) => { const gone = t.pos.z > 5000; if (!B.has(prof, t.spec.id)) { if (!gone) { t.pos.set(i * 12, 0, 9000); t.v = 0; t.place(); } } else if (gone) t.home(); });
   if (!B.has(prof, truck.spec.id)) { truck = trucks.find(t => t.spec.id === 'dino')!; driving = false; }
   if (!B.has(prof, 'mammoth')) { rig.mm.on = false; rig.mm.pos.set(0, 0, 9000); }
@@ -86,8 +92,8 @@ function shopSheet() {
 function boardSheet() {
   const w = prof.won, leads = makeBoard(prof.day).filter(j => w ? j.id === w.id : !prof.lost.includes(j.id)), unsent = prof.invoices.filter(i => i.sent < 0).length;
   const open = (j: JobSpec, f: () => void) => () => { pickJob(j); job = J.newJob(); setJob(); f(); };
-  sheet('Job board', `<p>${w ? 'You have a signed job to do.' : leads.length ? `${leads.length} lead${leads.length > 1 ? 's' : ''} today. Nothing is sold until you quote it and they say yes.` : 'No leads left today.'}</p><p>${money(prof.cash)} in the bank. ${B.repWord(prof.rep)}.</p>${unsent ? `<p class="bad">${unsent} invoice${unsent > 1 ? 's are' : ' is'} not sent. Nobody pays a bill they never got.</p>` : ''}`,
-    leads.map((j): Btn => w ? [`Signed at ${money(w.price)}: ${j.customer}, ${j.address}`, open(j, briefSheet)] : [`Lead: ${j.customer}, ${j.address}. ${j.saidFt} ft, ${j.fence}. ${B.lead(j, prof.rep).tip}`, open(j, () => leadSheet(j))])
+  sheet('Job board', `<p>${w ? 'You have a signed job to do.' : leads.length ? `${leads.length} lead${leads.length > 1 ? 's' : ''} today. Nothing is sold until you quote it and they say yes.` : 'No leads left today.'}</p><p>${money(prof.cash)} in the bank. ${B.repWord(prof.rep)}.</p><p><b>Today:</b> ${skyLine(prof.day)}<br><b>Tomorrow:</b> ${B.WEATHER[B.weatherOf(prof.day + 1)].name}.</p>${unsent ? `<p class="bad">${unsent} invoice${unsent > 1 ? 's are' : ' is'} not sent. Nobody pays a bill they never got.</p>` : ''}`,
+    leads.map((j0): Btn => { const j = w?.up ? upgrade(j0) : j0; return w ? [`Signed at ${money(w.price)}: ${j.customer}, ${j.address}`, open(j, briefSheet)] : [`Lead: ${j.customer}, ${j.address}. ${j.saidFt} ft, ${j.fence}. ${B.lead(j, prof.rep).tip}`, open(j, () => leadSheet(j))]; })
       .concat([['The books', booksSheet], ['Equipment and gear', shopSheet], ['Build a fence of your own, anywhere', ownSheet], ...(w ? [] : [['Call it a day', () => { prof.day++; dawn(); newDay(); boardSheet(); }] as Btn])]), true);
 }
 const shapeOf = (j: JobSpec) => j.runs.length === 1 ? 'One straight run' : j.runs.map(r => `${r} ft`).join(', then ') + `. ${j.runs.length - 1 === 1 ? 'One corner' : 'Two corners'}`;
@@ -97,7 +103,7 @@ function leadSheet(j: JobSpec) {
   sheet(`Lead: ${j.customer}, ${j.address.toLowerCase()}`, `<p>"${L.tip}"</p><table><tr><td>Fence</td><td>${j.fence}</td></tr><tr><td>Length, customer measured</td><td>${j.saidFt} ft</td></tr><tr><td>Shape</td><td>${shapeOf(j)}</td></tr><tr><td>Old fence</td><td>${j.oldPosts.length ? `Tear it out. ${j.oldPosts.length} posts are still in concrete` : 'None, bare lot'}</td></tr><tr><td>Time</td><td>${j.budgetHours} crew hours${j.rush ? ', and they want it fast' : ''}</td></tr><tr><td>Your material, roughly</td><td>${money(B.estimate(j))}</td></tr></table><p>They pay ${B.TERMS.deposit * 100}% down when they sign. The rest comes in after you send the invoice.</p>${j.oldPosts.length && !B.has(prof, 'mammoth') ? '<p class="bad">Posts in concrete need a Mammoth. You would have to lease one.</p>' : ''}`,
     B.QUOTES.map(([name, m]): Btn => [`${name}: quote ${money(B.quotePrice(j, m))}`, () => { const p = B.quotePrice(j, m);
       if (B.quote(prof, j, p)) { sound.tone([523, 659, 784]); toast(`They signed at ${money(p)}. The ${money(prof.won!.deposit)} deposit is in the bank.`, 'good', 6000); save(); briefSheet(); }
-      else { sound.tone([220, 175]); toast(p > L.fair * 1.2 ? 'Too rich for them. They went with someone else.' : 'They went with a cheaper quote.', 'bad', 5000); save(); boardSheet(); } }]).concat([['Back to the board', boardSheet]]), true);
+      else { sound.tone([220, 175]); toast(p > L.fair * 1.2 ? 'Too rich for them. They went with someone else.' : 'They went with a cheaper quote.', 'bad', 5000); save(); boardSheet(); } }]).concat(j.grade ? [] : [[`Pitch them ${fenceName(j.kind ?? 'board', upgradeOf(j.kind)).split(',')[0]} instead`, () => { if (L.shopper) { toast('Not interested. They want the cheapest fence that stands up.', 'bad', 5000); return leadSheet(j); } const u = upgrade(j); pickJob(u); job = J.newJob(); setJob(); toast('They like it. Price it.', 'good'); leadSheet(u); }] as Btn]).concat([['Back to the board', boardSheet]]), true);
 }
 /** Where the money is: the bank, what you are owed, and the invoices you still have to send. */
 function booksSheet() {
@@ -143,7 +149,7 @@ function start(re: boolean) { if (need().length) { toast(`You need ${need().map(
 function clipboard() {
   if (job.phase === 'offer') return sheet('Clipboard', '<p>No job yet. The job board is on the side of the sea can.</p>', [['Close']]);
   const need = J.remaining(job);
-  sheet('Clipboard', `<p>${JOB.fence}. ${job.planFt} ft with a ${JOB.gateFt} ft gate.</p><table><tr><th>Material</th><th>Need</th><th>Truck</th><th>On site</th></tr>${MAT_KEYS.map(m => `<tr><td>${MATS[m].name}</td><td>${need[m]}</td><td class="${J.have(job, m) < need[m] ? 'bad' : ''}">${job.bed[m]}</td><td>${job.ground[m]}</td></tr>`).join('')}</table>${job.order ? `<p><b>Delivery is on its way to the ${job.order.to}.</b></p>` : ''}<table><tr><td>Hours used</td><td>${job.hours.toFixed(1)} of ${JOB.budgetHours}</td></tr></table><ul><li>Equal sections, 8 ft or under</li><li>Holes 48 in, below frost</li><li>Hand dig beside painted lines</li><li>3/4 in gap at the gate</li></ul><p>${prof.jobs} jobs done, ${prof.clean} clean. ${prof.xp} XP. ${money(prof.cash)} in the bank.</p>`, [['Back to work'], ['The books', booksSheet], ...(job.order ? [] : [['Order a delivery', () => orderSheet()] as [string, () => void]]), ['Restart this job', () => sheet('Restart this job?', '<p>You lose the work done on it so far.</p>', [['Keep going'], ['Restart', newDay]])]]);
+  sheet('Clipboard', `<p>${JOB.fence}. ${job.planFt} ft with a ${JOB.gateFt} ft gate.</p><table><tr><th>Material</th><th>Need</th><th>Truck</th><th>On site</th></tr>${MAT_KEYS.map(m => `<tr><td>${MATS[m].name}</td><td>${need[m]}</td><td class="${J.have(job, m) < need[m] ? 'bad' : ''}">${job.bed[m]}</td><td>${job.ground[m]}</td></tr>`).join('')}</table>${job.order ? `<p><b>Delivery is on its way to the ${job.order.to}.</b></p>` : ''}<table><tr><td>Hours used</td><td>${job.hours.toFixed(1)} of ${JOB.budgetHours}</td></tr><tr><td>Weather</td><td>${skyLine(prof.day)}</td></tr></table><ul><li>Equal sections, 8 ft or under</li><li>Holes 48 in, below frost</li><li>Hand dig beside painted lines</li><li>3/4 in gap at the gate</li></ul><p>${prof.jobs} jobs done, ${prof.clean} clean. ${prof.xp} XP. ${money(prof.cash)} in the bank.</p>`, [['Back to work'], ['The books', booksSheet], ...(job.order ? [] : [['Order a delivery', () => orderSheet()] as [string, () => void]]), ['Restart this job', () => sheet('Restart this job?', '<p>You lose the work done on it so far.</p>', [['Keep going'], ['Restart', newDay]])]]);
 }
 const shortName = (m: Mat) => MATS[m].name.split(',')[0].toLowerCase();
 function orderSheet(q?: J.Bed) {
@@ -573,6 +579,7 @@ let last = performance.now(), avg = 16, crashes = 0;
 function frame(t: number) {
   const ms = t - last; last = t;
   try { step(Math.min(0.05, ms / 1000)); crashes = 0; } catch (e) { console.error(e); if (++crashes > 3) { crashes = 0; wipe(); toast('Something broke, so the day was reset.', 'bad', 6000); } } // never leave the game frozen
+  if (rain.visible) { const g = rain.geometry.attributes.position as THREE.BufferAttribute, a = g.array as Float32Array, d = 0.016 * 19; for (let i = 0; i < a.length; i += 6) { a[i + 1] -= d; a[i + 4] -= d; if (a[i + 4] < 0) { const y = 20 + Math.random() * 2; a[i + 1] = y; a[i + 4] = y - 1.1; } } g.needsUpdate = true; rain.position.set(camera.position.x, 0, camera.position.z); }
   renderer.render(world.scene, camera);
   // drop resolution if the phone is struggling
   if (ms < 200) avg += (ms - avg) * 0.05; if (avg > 27) { if (++slow > 90 && ratio > 0.8) { ratio = Math.max(0.8, ratio - 0.3); slow = 0; resize(); } } else slow = 0;

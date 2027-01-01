@@ -11,6 +11,8 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Buy, lease or sell.** Trucks, the Mammoth and the build trailer can be bought, leased for one job, or sold back. Hire a labourer or a carpenter and pay them by the hour.
 - **Two ways to start.** Testing gives you everything. The grind starts you with a beat-up '03, a dump trailer and $1,200. Switch in the books.
 - **Your name in town** goes up with clean jobs and down with callbacks, and it moves what customers will pay.
+- **Weather.** It is always summer, but some days are a heat wave and some days it rains. Both cost you hours, and rain makes digging slow. The board shows today and tomorrow, so you can wait a day out.
+- **Better material.** Pitch a customer cedar in place of pressure treated, or black chain link in place of galvanized. It costs more to build and sells for more. Price shoppers say no.
 - **Three kinds of fence.** Board on board, a 4 ft picket, and 5 ft chain link. Each has its own material list and look.
 - **Rush jobs** show up from the third day: less time on the clock, double the bonus.
 - **More in the shop.** A second nailer, post puller jaws, and a full-time hand who comes on every job.

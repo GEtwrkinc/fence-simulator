@@ -1,5 +1,5 @@
 // Job rules and scoring. No graphics in here, so it can move to a server later as is.
-import { DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
+import { WX, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
 
 export type Bed = Record<Mat, number>;
 export interface Hole { depth: number; set: boolean; lean: number; dirt: number }
@@ -116,8 +116,8 @@ export function load(j: Job, m: Mat, dir: 1 | -1): boolean {
 
 export function dig(j: Job, i: number, dt: number, auger: boolean): 'ok' | 'gas' {
   const h = j.holes[i];
-  if (h.depth === 0) j.hours += auger ? HOURS.auger : HOURS.handDig;
-  const d0 = h.depth; h.depth = Math.min(DIG.max, h.depth + dt * (auger ? DIG.auger : DIG.hand));
+  if (h.depth === 0) j.hours += (auger ? HOURS.auger : HOURS.handDig) * WX.hours;
+  const d0 = h.depth; h.depth = Math.min(DIG.max, h.depth + dt * WX.dig * (auger ? DIG.auger : DIG.hand));
   h.dirt += (h.depth - d0) / DIG.frost;
   if (auger && i === JOB.gasLinePost && !j.gasHit && h.depth > 20) { j.gasHit = true; j.hours += HOURS.gasHit; return 'gas'; }
   return 'ok';
@@ -166,7 +166,7 @@ export const canBuild = (j: Job, i: number) =>
   j.old.every(o => o.at !== 'ground') && j.sections.filter((s, k) => k !== i && s > 0).length < j.cut && (j.sections[i] > 0 || (have(j, 'rails') >= PER.rails && have(j, 'boards') >= PER.boards));
 export function build(j: Job, i: number, amount: number) {
   if (!canBuild(j, i)) return;
-  if (j.sections[i] === 0) { take(j, 'rails', PER.rails); take(j, 'boards', PER.boards); j.hours += HOURS.section; }
+  if (j.sections[i] === 0) { take(j, 'rails', PER.rails); take(j, 'boards', PER.boards); j.hours += HOURS.section * WX.hours; }
   j.sections[i] = Math.min(1, j.sections[i] + amount);
 }
 
