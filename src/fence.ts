@@ -16,24 +16,27 @@ export class FenceView {
   at: THREE.Vector3[] = [];
   private posts: THREE.Group[] = []; private holes: THREE.Group[] = []; private marks: THREE.Object3D[] = [];
   private bays: { g: THREE.Group; rails: THREE.Mesh[]; boards: THREE.InstancedMesh }[] = [];
-  private piles: THREE.Mesh[] = []; private old: THREE.Group[] = []; private panels: THREE.Group[] = [];
+  private piles: THREE.Mesh[] = []; private old: THREE.Group[] = []; private panels: THREE.Group[][] = [];
   private gate: THREE.Group | null = null; private hinge = new THREE.Group(); private strings: THREE.Mesh[] = []; private stakes: THREE.Mesh[] = []; private sig = '';
   swing = 0;
 
   constructor() { this.setJob(); }
   /** The old fence and its posts, for the job that was just picked. They stand on the true property line. */
   setJob() {
-    this.root.remove(...this.old, ...this.panels); this.old = []; this.panels = []; this.sig = '';
+    if (this.old.length) this.root.remove(...this.old, ...this.panels.flat()); this.old = []; this.panels = []; this.sig = '';
     JOB.oldPosts.forEach((ft, i) => { // leaning old posts, footing still in the ground
       const g = onLine(ft, PIN), plug = makePlug(isBig(i)), grey = new THREE.MeshStandardMaterial({ color: '#8b857a', roughness: 1 }); plug.position.y = -0.36; g.add(plug, box(0.1, 1.25, 0.1, grey, 0, 0.62, 0)); g.rotation.x = 0.1 * (i - 1); g.rotation.z = 0.13; this.old.push(g);
     });
     if (JOB.oldPosts.length) for (let i = 0; i < 4; i++) { // the old fence, grey and leaning, in four stretches
-      const len = JOB.actualFt / 4 * FT, g = onLine((i + 0.5) * JOB.actualFt / 4, PIN), grey = new THREE.MeshStandardMaterial({ color: i % 2 ? '#a9a396' : '#9b9588', roughness: 1 });
-      g.add(box(0.03, 1.55, len - 0.06, grey, 0, 0.85, 0), box(0.06, 0.09, len, grey, 0.04, 0.45, 0), box(0.06, 0.09, len, grey, 0.04, 1.3, 0));
-      for (let k = 0; k < 2; k++) g.add(box(0.1, 1.7, 0.1, grey, 0.05, 0.85, (k - 0.5) * len * 0.5));
-      g.userData.lean = 0.05 - 0.03 * i; this.panels.push(g);
+      const q = JOB.actualFt / 4, grey = new THREE.MeshStandardMaterial({ color: i % 2 ? '#a9a396' : '#9b9588', roughness: 1 }), cuts = [i * q, (i + 1) * q], pieces: THREE.Group[] = []; let c = 0;
+      for (const r of JOB.runs.slice(0, -1)) { c += r; if (c > cuts[0] + 0.5 && c < cuts[cuts.length - 1] - 0.5) cuts.splice(cuts.length - 1, 0, c); } // a stretch that turns a corner is drawn in two pieces
+      for (let k = 0; k + 1 < cuts.length; k++) { const len = (cuts[k + 1] - cuts[k]) * FT, g = onLine((cuts[k] + cuts[k + 1]) / 2, PIN);
+        g.add(box(0.03, 1.55, len - 0.06, grey, 0, 0.85, 0), box(0.06, 0.09, len, grey, 0.04, 0.45, 0), box(0.06, 0.09, len, grey, 0.04, 1.3, 0));
+        for (let n = 0; n < 2; n++) g.add(box(0.1, 1.7, 0.1, grey, 0.05, 0.85, (n - 0.5) * len * 0.5));
+        g.userData.lean = 0.05 - 0.03 * i; pieces.push(g); }
+      this.panels.push(pieces);
     }
-    if (this.old.length) this.root.add(...this.old, ...this.panels);
+    if (this.old.length) this.root.add(...this.old, ...this.panels.flat());
     this.reset();
   }
   reset() {
@@ -73,7 +76,7 @@ export class FenceView {
 
   sync(j: Job) {
     this.old.forEach((g, i) => { g.visible = j.old[i].at === 'ground'; g.position.y = j.old[i].pulled * 0.7; });
-    this.panels.forEach((g, i) => { const t = j.tear[i] ?? 1; g.visible = t < 1; g.rotation.z = g.userData.lean + t * 1.3; });
+    this.panels.forEach((ps, i) => { const t = j.tear[i] ?? 1; for (const g of ps) { g.visible = t < 1; g.rotation.z = g.userData.lean + t * 1.3; } });
     this.line(j); this.strings.forEach(s => (s.visible = !j.laidOut || j.sections.some(p => p === 0)));
     if (!j.laidOut) { if (this.at.length) this.reset(); return; }
     if (!this.at.length) this.build();

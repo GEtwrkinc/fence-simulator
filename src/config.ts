@@ -27,7 +27,7 @@ export function makeBoard(seed: number): JobSpec[] {
   return [[28, 36, 44], [52, 60, 64, 68], [84, 92, 96]].map((sizes, k) => {
     // the big job is often a backyard: down the side, across the back, and sometimes back up to the house. Every bay is 8 ft so the corners land on posts.
     const bend = k === 2 ? r() : 1, back = [24, 32, 40][Math.floor(r() * 3)], runs = bend < 0.3 ? [60, Math.min(back, 32), 16] : bend < 0.65 ? [60, back] : [sizes[Math.floor(r() * sizes.length)]], corner = runs.length > 1;
-    const ft = runs.reduce((x, y) => x + y, 0), n = Math.ceil((ft - 4) / 8), w = (ft - 4) / n, old = !corner && r() < (k ? 0.7 : 0.45), gas = k > 0 && r() < 0.6, short = !corner && k > 0 && r() < 0.6;
+    const ft = runs.reduce((x, y) => x + y, 0), n = Math.ceil((ft - 4) / 8), w = (ft - 4) / n, old = r() < (k ? 0.7 : 0.45), gas = k > 0 && r() < 0.6, short = !corner && k > 0 && r() < 0.6;
     const bays = Array.from({ length: n - 1 }, (_, i) => i), picks: number[] = []; for (let i = 0; old && i < k + 1 && bays.length; i++) picks.push(take(bays));
     const skew = (r() - 0.5) * (corner ? 0.05 : 0.16), ax = corner ? 177 : 177 + (r() - 0.5) * 1.2, pins: [number, number][] = [[ax, -14]];
     runs.forEach((len, i) => { const h = skew + i * Math.PI / 2, [x, z] = pins[i]; pins.push([+(x + Math.sin(h) * len * FT).toFixed(2), +(z - Math.cos(h) * len * FT).toFixed(2)]); }); // each run turns left, toward the house
@@ -43,10 +43,10 @@ export function makeBoard(seed: number): JobSpec[] {
 /** The job on the go. Picking one on the board copies it in here, so everything reads the same object. */
 export const JOB: JobSpec = { ...CLASSIC };
 /** A fence of your own, anywhere. The pins are placeholders until you drive the stakes. */
-export const ownJob = (ft: number): JobSpec => ({ id: 'own-' + ft, customer: 'Your own build', address: 'Anywhere you like', fence: WOOD, blurb: 'No customer. Put it where you want it.', saidFt: ft, actualFt: ft, gateFt: 4, payout: 0,
-  budgetHours: Math.round(6 + 0.25 * ft), oldPosts: [], gasLinePost: -1, yardLumber: true, lot: 0, own: true, pins: [[0, 9000], [0, 9000 - ft * FT]], runs: [ft] });
+export const ownJob = (runs: number[], ft = runs.reduce((a, b) => a + b, 0)): JobSpec => ({ id: 'own-' + runs.join('-'), customer: 'Your own build', address: 'Anywhere you like', fence: WOOD, blurb: 'No customer. Put it where you want it.', saidFt: ft, actualFt: ft, gateFt: 4, payout: 0,
+  budgetHours: Math.round(6 + 0.25 * ft), oldPosts: [], gasLinePost: -1, yardLumber: true, lot: 0, own: true, pins: [[0, 9000], ...runs.map((_, i) => [i + 1, 9000] as [number, number])], runs });
 export const GATEKIT = { price: 60 }; // a chain link gate for a gap in the yard fence
-export interface Built { a: [number, number]; b: [number, number]; ft: number }
+export interface Built { pins: [number, number][]; runs: number[]; town?: boolean }
 export function pickJob(spec: JobSpec) { delete JOB.own; Object.assign(JOB, { pins: CLASSIC.pins, runs: [spec.actualFt] }, spec, { oldPosts: [...spec.oldPosts] }); }
 
 /** Trucks you can take. The fourth truck in the yard is the one your crew drives with the stone trailer. */

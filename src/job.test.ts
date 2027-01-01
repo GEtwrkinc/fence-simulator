@@ -144,12 +144,12 @@ describe('job', () => {
   it('a fence with corners puts a post on every corner and keeps every bay at 8 ft', () => {
     let seen = 0;
     for (let seed = 0; seed < 80; seed++) { const spec = makeBoard(seed)[2]; if (spec.runs.length < 2) continue; seen++; pickJob(spec);
-      expect(spec.runs.reduce((a, b) => a + b, 0)).toBe(spec.actualFt); expect(spec.pins.length).toBe(spec.runs.length + 1); expect(spec.oldPosts).toEqual([]); expect(spec.saidFt).toBe(spec.actualFt);
+      expect(spec.runs.reduce((a, b) => a + b, 0)).toBe(spec.actualFt); expect(spec.pins.length).toBe(spec.runs.length + 1); expect(spec.saidFt).toBe(spec.actualFt);
       const at = J.postsAt(spec.actualFt), n = J.sectionsFor(spec.actualFt); expect(at.length).toBe(n + 2); expect(J.takeoff(spec.actualFt).posts).toBe(at.length);
       let c = 0; for (const r of spec.runs) { c += r; expect(at.some(f => Math.abs(f - c) < 1e-6)).toBe(true); }
       for (let i = 2; i < at.length; i++) expect(at[i] - at[i - 1]).toBeCloseTo(8, 6);
       spec.runs.forEach((r, k) => { const [x0, z0] = spec.pins[k], [x1, z1] = spec.pins[k + 1]; expect(Math.hypot(x1 - x0, z1 - z0) / 0.3048).toBeCloseTo(r, 0); });
-      const j = J.newJob(); J.accept(j, true); expect(j.stakes.length).toBe(spec.pins.length); expect(J.layout(j, n)).toBe(true); expect(J.bayIn(j)).toBe(96);
+      const j = J.newJob(); J.accept(j, true); j.tear.forEach((_, i) => J.tearOut(j, i, 1)); expect(j.stakes.length).toBe(spec.pins.length); expect(J.layout(j, n)).toBe(true); expect(J.bayIn(j)).toBe(96);
     }
     expect(seen).toBeGreaterThan(20); pickJob(CLASSIC);
   });

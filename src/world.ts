@@ -145,20 +145,23 @@ export class World {
     this.links.forEach((l, i) => { const ab = l.b.clone().sub(l.a), t = THREE.MathUtils.clamp(p.clone().sub(l.a).dot(ab) / ab.lengthSq(), 0.08, 0.92), q = l.a.clone().addScaledVector(ab, t), k = Math.hypot(p.x - q.x, p.z - q.z); if (k < d) { d = k; best = i; } });
     return best;
   }
-  /** Fences you built for yourself stay in the world. */
+  /** Fences that stand in the world from day to day: the ones you built for yourself, and the old ones around town. */
   setBuilt(list: Built[]) {
     for (const b of this.built) { this.scene.remove(b.g); for (const s of b.solids) { const k = this.solids.indexOf(s); if (k >= 0) this.solids.splice(k, 1); } }
     this.built = list.map(f => {
-      const g = new THREE.Group(), solids: Box2[] = [], A = new THREE.Vector3(f.a[0], 0, f.a[1]), B = new THREE.Vector3(f.b[0], 0, f.b[1]), at = postsAt(f.ft).map(ft => A.clone().lerp(B, ft / f.ft)), yaw = Math.atan2(-(B.x - A.x), -(B.z - A.z));
-      at.forEach(p => { g.add(box(0.1, 1.95, 0.1, M.wood, p.x, 0.97, p.z)); solids.push({ x0: p.x - 0.1, x1: p.x + 0.1, z0: p.z - 0.1, z1: p.z + 0.1 }); });
-      for (let i = 1; i < at.length - 1; i++) { const a = at[i], b = at[i + 1], len = a.distanceTo(b), bay = new THREE.Group(), n = Math.ceil(len / 0.3); bay.position.copy(a); bay.rotation.y = yaw;
-        bay.add(...[0.3, 0.98, 1.66].map(y => box(0.045, 0.09, len, M.woodDark, 0.07, y, -len / 2)), box(0.04, 1.8, len - 0.02, M.wood, 0.115, 0.98, -len / 2)); g.add(bay);
+      const g = new THREE.Group(), solids: Box2[] = [], F: Frame = { pts: f.pins.map(([x, z]) => new THREE.Vector3(x, 0, z)), runs: f.runs }, total = f.runs.reduce((a, b) => a + b, 0), post: number[] = [0]; let c = 0;
+      f.runs.forEach((r, k) => { const gate = k ? 0 : 4, n = Math.ceil((r - gate) / 8); for (let i = k ? 1 : 0; i <= n; i++) post.push(c + gate + i * (r - gate) / n); c += r; });
+      const wood = f.town ? this.grey : M.wood, dark = f.town ? this.grey : M.woodDark, at = post.map(ft => along(Math.min(ft, total), 0, F));
+      at.forEach(p => { g.add(box(0.1, 1.95, 0.1, wood, p.x, 0.97, p.z)); solids.push({ x0: p.x - 0.1, x1: p.x + 0.1, z0: p.z - 0.1, z1: p.z + 0.1 }); });
+      for (let i = 1; i < at.length - 1; i++) { const a = at[i], b = at[i + 1], len = a.distanceTo(b), bay = new THREE.Group(), n = Math.ceil(len / 0.3); bay.position.copy(a); bay.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z));
+        bay.add(...[0.3, 0.98, 1.66].map(y => box(0.045, 0.09, len, dark, 0.07, y, -len / 2)), box(0.04, 1.8, len - 0.02, wood, 0.115, 0.98, -len / 2)); g.add(bay);
         for (let k = 0; k <= n; k++) { const q = a.clone().lerp(b, k / n); solids.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); } }
-      const gate = gateFrame(), hinge = new THREE.Group(); gate.position.set(0.1, 0.02, -0.08); hinge.add(gate); hinge.position.copy(A); hinge.rotation.y = yaw + 1.2; g.add(hinge); // left standing open
+      const gate = gateFrame(), hinge = new THREE.Group(); gate.position.set(0.1, 0.02, -0.08); hinge.add(gate); hinge.position.copy(at[0]); hinge.rotation.y = yawAt(1, F) + 1.2; g.add(hinge); // left standing open
       g.traverse(o => { o.castShadow = true; }); this.scene.add(g); this.solids.push(...solids); return { g, solids };
     });
   }
-  builtNear(list: Built[], p: THREE.Vector3, r: number) { return list.findIndex(f => { const a = new THREE.Vector3(f.a[0], 0, f.a[1]), ab = new THREE.Vector3(f.b[0], 0, f.b[1]).sub(a), t = THREE.MathUtils.clamp(p.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1), q = a.addScaledVector(ab, t); return Math.hypot(p.x - q.x, p.z - q.z) < r; }); }
+  private grey = new THREE.MeshStandardMaterial({ color: '#9b9588', roughness: 1 });
+  builtNear(list: Built[], p: THREE.Vector3, r: number) { return list.findIndex(f => Math.abs(local(p, { pts: f.pins.map(([x, z]) => new THREE.Vector3(x, 0, z)), runs: f.runs }).off) < r); }
   private sign(x: number, z: number, lines: string[], bg: string, fg: string, w = 1.3, h = 0.65, yaw = 0, y = 1.7) {
     const g = new THREE.Group();
     const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: textTex(lines, bg, fg, 512, Math.round(512 * h / w)), roughness: 0.6 }));
