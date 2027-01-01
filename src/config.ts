@@ -25,15 +25,18 @@ export function makeBoard(seed: number): JobSpec[] {
   const r = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const take = <T>(l: T[]) => l.splice(Math.floor(r() * l.length), 1)[0], names = [...NAMES], lots = [0, 1, 2];
   return [[28, 36, 44], [52, 60, 64, 68], [84, 92, 96]].map((sizes, k) => {
-    const ft = sizes[Math.floor(r() * sizes.length)], n = Math.ceil((ft - 4) / 8), w = (ft - 4) / n, old = r() < (k ? 0.7 : 0.45), gas = k > 0 && r() < 0.6, short = k > 0 && r() < 0.6;
+    // the big job is often a backyard: down the side, across the back, and sometimes back up to the house. Every bay is 8 ft so the corners land on posts.
+    const bend = k === 2 ? r() : 1, back = [24, 32, 40][Math.floor(r() * 3)], runs = bend < 0.3 ? [60, Math.min(back, 32), 16] : bend < 0.65 ? [60, back] : [sizes[Math.floor(r() * sizes.length)]], corner = runs.length > 1;
+    const ft = runs.reduce((x, y) => x + y, 0), n = Math.ceil((ft - 4) / 8), w = (ft - 4) / n, old = !corner && r() < (k ? 0.7 : 0.45), gas = k > 0 && r() < 0.6, short = !corner && k > 0 && r() < 0.6;
     const bays = Array.from({ length: n - 1 }, (_, i) => i), picks: number[] = []; for (let i = 0; old && i < k + 1 && bays.length; i++) picks.push(take(bays));
-    const skew = (r() - 0.5) * 0.16, ax = 177 + (r() - 0.5) * 1.2, pins: [number, number][] = [[ax, -14], [+(ax + Math.sin(skew) * ft * FT).toFixed(2), +(-14 - Math.cos(skew) * ft * FT).toFixed(2)]];
+    const skew = (r() - 0.5) * (corner ? 0.05 : 0.16), ax = corner ? 177 : 177 + (r() - 0.5) * 1.2, pins: [number, number][] = [[ax, -14]];
+    runs.forEach((len, i) => { const h = skew + i * Math.PI / 2, [x, z] = pins[i]; pins.push([+(x + Math.sin(h) * len * FT).toFixed(2), +(z - Math.cos(h) * len * FT).toFixed(2)]); }); // each run turns left, toward the house
     const oldPosts = old ? [...picks.sort((x, y) => x - y), n - 1].map(b => +(4 + (b + 0.5) * w).toFixed(1)) : [], lot = take(lots);
     return {
       id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: WOOD, lot,
-      blurb: [old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
-      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.95) * 100, budgetHours: Math.round(6 + 0.25 * ft + (old ? 3 : 0) + (gas ? 0.5 : 0)),
-      pins, runs: [ft], oldPosts, gasLinePost: gas ? 2 + Math.floor(r() * (n - 2)) : -1, yardLumber: ft <= 44,
+      blurb: [runs.length === 3 ? 'Three sides, ties back to the house.' : corner ? 'Side and back, one corner.' : '', old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
+      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.95) * 100 + (runs.length - 1) * 300, budgetHours: Math.round(6 + 0.25 * ft + (old ? 3 : 0) + (gas ? 0.5 : 0) + (runs.length - 1)),
+      pins, runs, oldPosts, gasLinePost: gas ? 2 + Math.floor(r() * (n - 2)) : -1, yardLumber: ft <= 44,
     };
   });
 }

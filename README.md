@@ -5,6 +5,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 
 ## Work on the world
 
+- **Fences have corners.** The big job on the board is often a backyard: down the side, across the back, and sometimes back up to the house. A stake goes on every pin, every corner gets a post, and every bay is 8 ft.
 - **Chain link comes apart.** Walk up to any panel of the yard fence and hold to take it down. A gap on the west side is a shortcut to Van Duzen's.
 - **Hang a gate in the gap** for $60, then open and close it. Or put the panel back.
 - **Build a fence of your own, anywhere.** Pick it on the job board (28, 36 or 44 ft). Load up, drive wherever you like, drive the first stake, walk the length and drive the end stake. The stone trailer comes to you. No pay, but the fence stays in the world. Hold beside it to tear it out.

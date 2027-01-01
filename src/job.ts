@@ -60,15 +60,18 @@ export const newJob = (): Job => ({
   ground: emptyBed(), stock: yardStock(), order: null, orders: 0,
 });
 
-export const sectionsFor = (ft: number) => Math.ceil((ft - JOB.gateFt) / PER.maxSpacingFt);
+/** The straight runs a fence of this length is made of. Only the taped length has corners; a guess is one straight line. */
+const runsFor = (ft: number) => ft === JOB.actualFt && JOB.runs.length > 1 ? JOB.runs : [ft];
+export const sectionsFor = (ft: number) => runsFor(ft).reduce((n, r, k) => n + Math.ceil((r - (k ? 0 : JOB.gateFt)) / PER.maxSpacingFt), 0);
 export function takeoff(ft: number): Bed {
   const s = sectionsFor(ft), posts = s + 2; // one extra post for the far side of the gate
   return { posts, rails: s * PER.rails, boards: s * PER.boards, bags: posts * PER.bagsPerPost, gate: 1 };
 }
 /** Post positions in feet from the front stake. The gate sits between the first two. */
 export function postsAt(ft: number): number[] {
-  const s = sectionsFor(ft), w = (ft - JOB.gateFt) / s;
-  return [0, ...Array.from({ length: s + 1 }, (_, i) => JOB.gateFt + i * w)];
+  const out = [0]; let start = 0; // every corner gets a post, and each run is split evenly between its corners
+  runsFor(ft).forEach((r, k) => { const g = k ? 0 : JOB.gateFt, s = Math.ceil((r - g) / PER.maxSpacingFt), w = (r - g) / s; for (let i = k ? 1 : 0; i <= s; i++) out.push(start + g + i * w); start += r; });
+  return out;
 }
 
 export function accept(j: Job, remeasure: boolean) {
