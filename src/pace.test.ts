@@ -8,10 +8,10 @@ import { fencePrice, HOURS, JobSpec, makeBoard, pickJob, upgrade, CLASSIC } from
 import * as J from './job';
 
 // Plays whole companies through the money rules, no graphics, to keep the long grind honest. Hours come from what the bot needs to do the same work.
-interface Way { big?: boolean; crew?: boolean; used?: boolean; fixes?: boolean; sub?: boolean; stack?: boolean; greedy?: boolean; send?: boolean; quit?: number; fast?: boolean; upsell?: boolean; quote?: number; acct?: boolean; ups?: string[]; score?: number; slow?: number; flop?: number }
+interface Way { big?: boolean; crew?: boolean; used?: boolean; fixes?: boolean; sub?: boolean; stack?: boolean; greedy?: boolean; send?: boolean; quit?: number; fast?: boolean; upsell?: boolean; quote?: number; acct?: boolean; ups?: string[]; terms?: B.Term[]; score?: number; slow?: number; flop?: number }
 interface Row { jobs: number; day: number; cash: number; debt: number; assets: string; rep: number }
 function career(w: Way, jobs = 30) {
-  const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 0 }, rows: Row[] = [], got: Record<string, number> = {}, net: number[] = []; let low = 0, fixes = 0, subs = 0, end = '', idle = 0, turns = 0, late = 0, sent = 0;
+  const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 0, ...(w.terms ? { terms: w.terms } : {}) }, rows: Row[] = [], got: Record<string, number> = {}, net: number[] = []; B.setTown(b); let low = 0, fixes = 0, subs = 0, end = '', idle = 0, turns = 0, late = 0, sent = 0;
   const own = (id: string) => B.has(b, id), night = (on = false, job?: string) => { b.day++; B.morning(b, on, job); const n = b.jobs; A.dayOut(b); sent += b.jobs - n; b.invoices.forEach(i => B.send(b, i)); B.dropped(b); if (B.breakdown(b, 'dino')) got.tow = (got.tow ?? 0) + 1; B.checkGoals(b).forEach(g => (got[g.id] = b.jobs)); low = Math.min(low, b.cash); };
   const buy = () => { for (const a of B.ASSETS) { if (b.assets.includes(a.id)) continue; const ad = w.used ? B.usedAds(b).find(u => u.id === a.id) : undefined, pr = ad?.price ?? a.price; if (b.debt || b.cash < pr + 900) break; if (ad) B.buyUsed(b, ad); else { B.post(b, 'Bought', -pr); b.assets.push(a.id); } got['buy ' + a.id] = b.jobs; } if (b.assets.length === 4 && b.cash > B.SHOP.price + 1500) B.buyShop(b); for (const id of w.ups ?? []) if (b.shop && b.cash > B.UPGRADES.find(u => u.id === id)!.price + 1500 && B.buyUp(b, id)) got['up ' + id] = b.jobs; };
   const work = (spec: JobSpec, hrs: number) => { const { here } = B.rollCall(b), k = (w.slow ?? 1) * (here.length ? 1.04 : 1), h = hrs * k * B.WEATHER[B.weatherOf(b.day)].hours; B.post(b, 'Wages', -B.wages(b, h, here), spec.id); return { extra: B.extraDays(h, 1 + here.length), here, h }; };
@@ -41,7 +41,7 @@ function career(w: Way, jobs = 30) {
     const flop = !!w.flop && b.jobs % w.flop === 0, c = B.closeJob(b, j, { score: flop ? 60 : w.score ?? 97, callback: flop }, D.h + E.h); if (c.late) late++; net.push(c.net); if (c.inv) B.send(b, c.inv); B.afterJob(b, E.here); night();
     if (b.jobs % 5 === 0) rows.push({ jobs: b.jobs, day: b.day, cash: b.cash, debt: b.debt, assets: b.assets.join('+'), rep: b.rep });
   }
-  pickJob(CLASSIC); return { b, rows, got, low, fixes, subs, sent, end, idle, late, net };
+  pickJob(CLASSIC); B.setTown({ ...b, terms: undefined }); return { b, rows, got, low, fixes, subs, sent, end, idle, late, net };
 }
 const MIX = { fixes: true, sub: true, used: true, stack: true }, before = (r: ReturnType<typeof career>, k: string) => r.got[k] ?? 99;
 describe('the long grind', () => {
@@ -73,6 +73,14 @@ describe('the builder account over a whole company', () => {
     const per = (w: Way) => { const r = career(w, 45), b = r.b; return { r, day: (b.cash - b.debt + (b.shop ? B.SHOP.price : 0) + b.assets.reduce((t, id) => t + B.ASSETS.find(a => a.id === id)!.price, 0)) / b.day }; };
     const small = per({}), held = per({ acct: true }), big = per({ big: true }), both = per({ big: true, acct: true }); expect(held.r.end).toBe(''); expect(before(held.r, 'account')).toBeLessThan(15); expect(held.day).toBeGreaterThan(small.day * 1.1); expect(both.day).toBeGreaterThan(big.day * 0.8); expect(both.day).toBeLessThan(big.day * 1.2); expect(before(held.r, 'shop')).toBeGreaterThan(19);
   });
+});
+describe('starting over on harder terms', () => {
+  const T: B.Term[][] = [['cheap'], ['dear'], ['slow'], ['cheap', 'dear'], ['cheap', 'slow'], ['dear', 'slow']];
+  it('a careful owner can finish on any one or any pair, and it takes longer', () => {
+    const plain = before(career({ big: true }, 50), 'shop'); for (const terms of T) { const r = career({ big: true, terms }, 50); expect(r.end).toBe(''); expect(r.b.bailed).toBe(false); expect(before(r, 'trailer')).toBeLessThan(8); expect(before(r, 'own')).toBeLessThan(26); expect(before(r, 'shop')).toBeLessThan(50); expect(before(r, 'shop')).toBeGreaterThan(plain); }
+    for (const terms of T) { const r = career({ big: true, crew: true, acct: true, terms }, 50); expect(B.GOALS.filter(g => r.b.goals[g.id] === undefined).map(g => g.id)).toEqual(['pool']); } // these runs do not count pool fences
+  });
+  it('small jobs only still gets a trailer', () => { for (const terms of T) { const r = career({ terms }, 40); expect(r.end).toBe(''); expect(before(r, 'trailer')).toBeLessThan(18); } });
 });
 describe('the shop upgrades over a whole company', () => {
   it('a second crew is worth more than it costs, and tools for the crew pay back slowly', () => {

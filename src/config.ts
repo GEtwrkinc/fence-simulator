@@ -55,6 +55,8 @@ export const NAMES = ['Bakers', 'Harpers', 'Morgans', 'Clarks', 'Youngs', 'Walke
 /** Rock is where it is. About one hole in nine, and never the same place twice. */
 const rockAt = (seed: number, k: number, i: number) => { let h = Math.imul(seed + 1, 0x9e3779b1) ^ Math.imul(k + 1, 0x85ebca6b) ^ Math.imul(i + 1, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return ((h >>> 0) % 100) < 11; };
 /** The very first small job is always a bare lot, so a new company can start without a Mammoth. */
+/** What jobs pay in this town next to normal. One of the harder terms brings it down. */
+export const PAY = { mult: 1 };
 /** Three jobs for the morning: a small, a medium and a long one, one on each street. Same seed, same board. */
 export function makeBoard(seed: number): JobSpec[] {
   let a = (Math.imul(seed + 1, 2654435761) >>> 0) || 1;
@@ -74,7 +76,7 @@ export function makeBoard(seed: number): JobSpec[] {
     return {
       ...(rush ? { rush } : {}), ...(kind !== 'board' ? { kind } : {}), ...(rock.length ? { rock } : {}), id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: KINDS[kind].name, lot,
       blurb: [rush ? 'Rush job: tight hours, and it pays for it.' : '', runs.length === 3 ? 'Three sides, ties back to the house.' : corner ? 'Side and back, one corner.' : '', old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
-      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(fencePrice(ft) * KINDS[kind].price * (rush ? 1.15 : 1)) * 100 + (runs.length - 1) * 200 + (old ? TEAROUT.base + TEAROUT.post * (k + 2) : 0), budgetHours: Math.round(hours * (rush ? 0.9 : 1)),
+      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round((Math.round(fencePrice(ft) * KINDS[kind].price * (rush ? 1.15 : 1)) * 100 + (runs.length - 1) * 200 + (old ? TEAROUT.base + TEAROUT.post * (k + 2) : 0)) * PAY.mult / 10) * 10, budgetHours: Math.round(hours * (rush ? 0.9 : 1)),
       pins, runs, oldPosts, gasLinePost: gasPost, yardLumber: ft <= 44,
     };
   });
