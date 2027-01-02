@@ -4,7 +4,7 @@ import * as B from './biz';
 import * as J from './job';
 import { CLASSIC, JOB, JobSpec, makeBoard, pickJob } from './config';
 
-const hand = (role: J.Mate['role'], skill: number, more: Partial<B.Hand> = {}): B.Hand => ({ id: role, name: role === 'labourer' ? 'Lou' : 'Cam', role, skill, sure: 1, rate: 20, want: 20, jobs: 0, missed: 0, sore: 0, ...more });
+const hand = (role: J.Mate['role'], skill: number, more: Partial<B.Hand> = {}): B.Hand => ({ id: role, name: role === 'labourer' ? 'Lou' : 'Cam', role, skill, sure: 1, rate: 20, want: 20, jobs: 5, missed: 0, sore: 0, ...more });
 const books = (...staff: B.Hand[]): B.Books => ({ ...B.fresh('grind'), day: 1, jobs: 0, cash: 9000, staff });
 const big = makeBoard(3)[1], jobs = Array.from({ length: 60 }, (_, d) => makeBoard(d)).flat();
 /** Send them and let the days go by. */
@@ -15,7 +15,10 @@ describe('sending somebody to run a job', () => {
     pickJob(CLASSIC); const b = books(hand('carpenter', 4)), s = B.sign(b, big, 3000), cash = b.cash, mat = A.material(s); expect(mat).toBeGreaterThan(200); expect(A.sendOut(b, s, ['carpenter'])).toBe(true); expect(b.cash).toBe(cash - mat);
     expect(A.free(b)).toEqual([]); expect(B.rollCall(b).here).toEqual([]); expect(A.sendOut(b, s, ['carpenter'])).toBe(false); // out is out
     let n = 0; while (!s.job && n++ < 20) { b.day++; A.dayOut(b); } expect(s.job!.day).toBe(2); expect(s.job!.holes.every(h => h.set)).toBe(true); expect(b.signed.length).toBe(1); // never dug and built the same day
-    while (b.signed.length && n++ < 20) { b.day++; A.dayOut(b); } expect(b.invoices.length).toBe(1); expect(b.invoices[0].sent).toBe(-1); expect(b.reviews.length).toBe(1); expect(b.jobs).toBe(1); expect(b.staff[0].jobs).toBe(1); expect(A.free(b).length).toBe(1); expect(b.news.some(x => x.text.includes('finished'))).toBe(true); expect(JOB.id).toBe(CLASSIC.id); expect(b.day).toBe(1 + n);
+    while (b.signed.length && n++ < 20) { b.day++; A.dayOut(b); } expect(b.invoices.length).toBe(1); expect(b.invoices[0].sent).toBe(-1); expect(b.reviews.length).toBe(1); expect(b.jobs).toBe(1); expect(b.staff[0].jobs).toBe(6); expect(A.free(b).length).toBe(1); expect(b.news.some(x => x.text.includes('finished'))).toBe(true); expect(JOB.id).toBe(CLASSIC.id); expect(b.day).toBe(1 + n);
+  });
+  it('nobody runs one until they have done a few with you, but they can go along', () => {
+    const b = books(hand('carpenter', 4, { jobs: 4 }), hand('labourer', 4)), s = B.sign(b, big, 3000); expect(A.sendOut(b, s, ['carpenter'])).toBe(false); expect(A.sendOut(b, s, ['carpenter', 'labourer'])).toBe(true);
   });
   it('good people are quicker, score higher and get fewer callbacks', () => {
     const go = (k: number) => { let days = 0, score = 0, cb = 0, n = 0; for (const j of jobs) { const b = books(hand('carpenter', k)), s = B.sign(b, j, j.payout); s.away = { crew: ['carpenter'], hours: 0, total: 0, skill: k, mine: false }; const r = A.scoreAway(s); score += r.score; cb += +r.callback; n++; days += A.daysFor(s, b.staff); } return [days / n, score / n, cb / n]; };
