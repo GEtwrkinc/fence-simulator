@@ -8,7 +8,7 @@ export type FixKind = 'gate' | 'post' | 'section';
 export type FixStep = 'kit' | 'clear' | 'work' | 'finish' | 'done';
 /** Somebody on the phone with a small problem. `max` is what they will pay, and they do not say. */
 export interface Call { id: string; kind: FixKind; customer: string; address: string; lot: number; fair: number; max: number }
-export interface Fix extends Call { price: number; step: FixStep; t: number; carHits: number }
+export interface Fix extends Call { price: number; step: FixStep; t: number; carHits: number; cost?: number } // `cost` is what the material came to, when it was not the usual
 export const FIXES: Record<FixKind, { name: string; says: string; kit: string; cost: number; fair: number; clear: string; secs: number; todo: string }> = {
   gate: { name: 'Sagging gate', says: 'The gate drags and will not latch.', kit: 'hinges and a brace', cost: 45, fair: 380, clear: 'Hold to take the gate off', secs: 3, todo: 'Take the gate off, plumb the hinge post, hang it again.' },
   post: { name: 'Rotted post', says: 'One post is rotted off and the fence is leaning on it.', kit: 'a post and two bags of dry mix', cost: 50, fair: 480, clear: 'Hold to work the rotted post out', secs: 4.5, todo: 'Get the old post out, dig it to 48 in, set the new one.' },
@@ -52,7 +52,7 @@ const SAID = ['', '', 'Still not right.', 'It will do.', 'Quick and tidy.', 'Cam
 /** Done. They pay you right there, and a small job still gets talked about. */
 export function closeFix(b: Books, f: Fix, j: J.Job) {
   const s = scoreFix(f, j), stars = fixStars(s.score), word = NAME[stars]; f.step = 'done'; b.fixes++; b.lost.push(f.id); post(b, `Paid on the spot, ${f.customer}`, f.price, f.id); b.rep = Math.max(0, Math.min(100, b.rep + word));
-  b.reviews.push({ day: b.day, customer: f.customer, stars, text: SAID[stars] }); if (b.reviews.length > 8) b.reviews.shift(); const up = learn(b, f.kind === 'post' ? 'dig' : 'build', 2); return { ...s, stars, word, text: SAID[stars], up, net: f.price - FIXES[f.kind].cost };
+  b.reviews.push({ day: b.day, customer: f.customer, stars, text: SAID[stars] }); if (b.reviews.length > 8) b.reviews.shift(); const up = learn(b, f.kind === 'post' ? 'dig' : 'build', 2); return { ...s, stars, word, text: SAID[stars], up, net: f.price - (f.cost ?? FIXES[f.kind].cost) };
 }
 /** Told them yes and never showed. */
 export function dropFix(b: Books, f: Fix) { b.fixes++; b.lost.push(f.id); b.rep = Math.max(0, b.rep - FIX.drop); }

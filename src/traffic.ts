@@ -45,6 +45,8 @@ export class Traffic {
     }
     this.solids = this.cars.map(c => ({ x0: c.x - 2.1, x1: c.x + 2.1, z0: c.dir * T.lane + c.oz - 0.9, z1: c.dir * T.lane + c.oz + 0.9 }));
   }
+  /** You leaned on the horn. A car stuck behind something looks for a way round sooner. Tells you how far off the nearest car is. */
+  honk(p: THREE.Vector3, big: boolean) { let best = 1e9; for (const c of this.cars) { const d = Math.hypot(c.x - p.x, c.dir * TRAFFIC.lane + c.oz - p.z); best = Math.min(best, d); if (d < (big ? 45 : 22) && c.v < 0.3) c.wait += big ? 9 : 1; } return best; }
   /** True if a car is right up against this spot. */
   near(p: THREE.Vector3, r: number) { return this.cars.some(c => Math.hypot(c.x - p.x, c.dir * TRAFFIC.lane + c.oz - p.z) < r); }
 }

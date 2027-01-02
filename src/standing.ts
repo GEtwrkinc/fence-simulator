@@ -14,7 +14,9 @@ export function bake(root: THREE.Object3D): THREE.Group {
   for (const [mat, e] of by) { const m = new THREE.Mesh(mergeGeometries(e.geo)!, mat); m.castShadow = e.cast; m.receiveShadow = true; out.add(m); } return out;
 }
 const pipe6 = (r: number, len: number, flat: boolean, mat: THREE.Material, x: number, y: number, z: number) => { const g = new THREE.CylinderGeometry(r, r, len, 7); if (flat) g.rotateX(Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = true; return m; };
-let SIGN: THREE.Material | undefined;
+const SIGN = new THREE.MeshStandardMaterial({ roughness: 0.7 }); let signSays = '?';
+/** What the signs on people's lawns say: your name, in your color. */
+export function lawnSign(name: string, color: string) { if (signSays === name + color) return; signSays = name + color; SIGN.map?.dispose(); SIGN.map = textTex(name ? ['FENCE BY', name.toUpperCase()] : ['NEW FENCE', 'ASK US WHO'], color, '#ffffff', 512, 300); SIGN.needsUpdate = true; }
 
 /** A fence that is done, or just its posts, drawn cheap because the town fills up with them. */
 export interface Standing { g: THREE.Group; solids: Box2[]; hinge: THREE.Group; yaw: number; gate: Box2[]; open: boolean; at: THREE.Vector3; mid: THREE.Vector3 }
@@ -36,7 +38,7 @@ export function standing(f: Built): Standing {
     const s = grounded(0.9, len + 0.3); s.position.lerpVectors(a, b, 0.5).setY(0.056); s.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); raw.add(s);
   }
   if (f.sign) { // they let you leave a sign on the lawn
-    SIGN ??= new THREE.MeshStandardMaterial({ map: textTex(['NEW FENCE', 'ASK US WHO'], '#ef6c1a', '#ffffff', 512, 300), roughness: 0.7 }); const g = new THREE.Group(); g.position.copy(along(0, -0.9, F)); g.rotation.y = yawAt(1, F);
+    const g = new THREE.Group(); g.position.copy(along(0, -0.9, F)); g.rotation.y = yawAt(1, F);
     for (const s of [0, Math.PI]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.47), SIGN); p.rotation.y = s; p.position.set(0, 0.62, s ? -0.011 : 0.011); g.add(p); } g.add(box(0.8, 0.47, 0.018, M.galv, 0, 0.62, 0), box(0.02, 0.5, 0.02, M.galv, -0.3, 0.2, 0), box(0.02, 0.5, 0.02, M.galv, 0.3, 0.2, 0)); raw.add(g); }
   const g = bake(raw), hinge = new THREE.Group(), yaw = yawAt(1, F), open = !f.done, gs: Box2[] = [];
   if (!f.posts) { const gate = gateFrame({ ...L, main: wood, dark }); gate.position.set(0.1, 0.02, -0.08); gate.updateMatrix(); const q = new THREE.Group(); q.add(gate); hinge.add(bake(q)); hinge.position.copy(at[0]); hinge.rotation.y = yaw + (open ? 1.2 : 0); g.add(hinge); // your own and the old ones are left standing open
