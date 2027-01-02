@@ -1,0 +1,53 @@
+# Fence Simulator: working rules
+
+A browser game about running a small fence company: find the jobs, quote them, build them, bill them.
+Live at https://getwrkinc.github.io/fence-simulator/. Every push to `main` is tested, built and published by GitHub Actions.
+
+## Rules that do not bend
+
+- **This repo is public.** Every price, wage, rate and hour in the game is a made-up placeholder. Never commit real pricing, real pay rates, real supplier or customer names, real people, or any key or password.
+- The made-up town and the names already in the game stay as they are.
+- **Graphics come last.** Only fix a visual if it blocks play.
+- **No backend, logins or multiplayer** until the game itself is done. GitHub Pages only.
+- **Old saves do not matter** while this is in testing. Bump the save key in `src/main.ts` when the save shape changes.
+- Push straight to `main`. No pull requests.
+- Take ideas and mechanics from other simulator games, never their names, art, levels or look.
+
+## The direction
+
+An owner-operator grind. You start with a beat-up truck and a dump trailer, earn money, then buy, lease or sell better equipment and hire employees (not whole crews). Testing mode starts with everything unlocked. Jobs never arrive sold: they are leads you quote. It is always summer, with weather but no seasons.
+
+## Writing in the game
+
+Plain, short, trade language. The in-game ledger is "the books". No brand names for software or suppliers.
+
+## How the code is laid out
+
+- `src/config.ts`: every number worth tuning, job specs and the daily job board.
+- `src/job.ts`: job rules and scoring. No graphics. Tested in `src/job.test.ts`.
+- `src/biz.ts`: the company: leads, quotes, invoices, bank, equipment, wear, skills, reviews, weather. No graphics. Tested in `src/biz.test.ts`.
+- `src/main.ts`, `src/ui.ts`: game loop, controls, screens, sound.
+- `src/world.ts`, `src/models.ts`, `src/fence.ts`, `src/truck.ts`, `src/rig.ts`, `src/traffic.ts`, `src/delivery.ts`, `src/helper.ts`: the 3D side.
+- Put new rules in `job.ts` or `biz.ts` with a test, then wire them into `main.ts`.
+
+## Checking your work
+
+```bash
+npx tsc --noEmit
+npx vitest run
+npx vite build
+npx vite preview --port 4173 --strictPort
+```
+
+With the preview running, a bot plays a whole job through the real controls:
+
+```bash
+node e2e/play.cjs http://localhost:4173/ /tmp/shots ask report
+```
+
+It should end with a score out of 100 and `page errors: []`. Environment switches pick the case:
+`JOB=0|1|2` (small, medium, long), `DAY=n` (which board and weather), `GRIND=1` (grind start, add `MM=1` to lease a Mammoth; without it the bot digs by hand), `HELPER=1`, `UP=1` (pitch the better material), `SHAPE=L|U`, `OWN=1|L` (a fence of your own), `SLOPPY=1`.
+
+Add `?debug` to the game's address to get `window.sim` for poking at state.
+
+Run the tests and at least one bot job before every push, and say plainly what was not tested.
