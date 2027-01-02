@@ -93,6 +93,8 @@ require('fs').mkdirSync(out, { recursive: true });
   const fs = require('fs'), PROF = process.env.PROF, CAREER = PROF && fs.existsSync(PROF) ? JSON.parse(fs.readFileSync(PROF)) : null; // a company carried from job to job in a file, see career.cjs
   try {
     if (HELP) await ev(() => { window.CREW = 1; }); if (process.env.SLOPPY) await ev(() => { window.SLOPPY = 1; });
+    // TOWN=1: every yard in town already has a fence of yours in it
+    if (process.env.TOWN) await ev(() => { let w = []; for (let d = 1; d < 30; d++) for (const j of sim.makeBoard(d)) w = sim.T.settle(sim.T.putUp(w, j, d, { score: 95, stars: 5, said: 'Good.' }), []); sim.prof.work = w; sim.step(1 / 60); });
     if (process.env.DAY) await ev(d => { sim.prof.day = d; sim.newDay(); }, +process.env.DAY);
     // KIND=board|picket|chain: the first sunny board with that fence on it, at the size in JOB. With SHAPE it has to match both
     const KIND = process.env.KIND; if (KIND && !process.env.SHAPE) { await ev(([k, n, up]) => { for (let d = 1; d < 400; d++) { const j = sim.makeBoard(d)[n]; if ((j.kind ?? 'board') === k && j.runs.length === 1 && !j.rush && (!up || sim.B.pitch({ rep: 100, passed: [] }, j)) && sim.B.weatherOf(d) === 'sun') { sim.prof.day = d; sim.newDay(); return; } } throw Error('no such board'); }, [KIND, PICK, !!process.env.UP]); } if (KIND) await ev(k => { window.WANTKIND = k; }, KIND);

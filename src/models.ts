@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { JOB } from './config';
+import { Grade, JOB, Kind } from './config';
 import { grounded } from './look';
 import { alongRun, cutFrom, made } from './surface';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -58,9 +58,10 @@ export function netPanel(len: number, h: number, mat: THREE.Material, x = 0, y =
 /** Roll a sheet out to this length. */
 export function netLength(m: THREE.Mesh, len: number) { const p = m.geometry.attributes.position, u = m.geometry.attributes.uv; for (const i of [1, 2]) { p.setZ(i, -len); u.setX(i, len / DIAMOND); } p.needsUpdate = u.needsUpdate = true; m.frustumCulled = false; }
 /** What the material for the job on the go is made of: wood or steel, and which grade. The fence, the piles, the truck and the delivery all go by this. */
-export function look() {
-  const chain = JOB.kind === 'chain', black = JOB.grade === 'black', cedar = JOB.grade === 'cedar', steel = black ? BLACK : M.galv;
-  return { chain, picket: JOB.kind === 'picket', main: chain ? steel : cedar ? M.cedar : M.wood, dark: chain ? steel : cedar ? M.cedarDark : M.woodDark, net: black ? NET_BLACK : NET, sig: `${JOB.kind}${JOB.grade}` };
+export const look = () => lookOf(JOB.kind, JOB.grade);
+export function lookOf(kind?: Kind, grade?: Grade) {
+  const chain = kind === 'chain', black = grade === 'black', cedar = grade === 'cedar', steel = black ? BLACK : M.galv;
+  return { chain, picket: kind === 'picket', main: chain ? steel : cedar ? M.cedar : M.wood, dark: chain ? steel : cedar ? M.cedarDark : M.woodDark, net: black ? NET_BLACK : NET, sig: `${kind}${grade}` };
 }
 export type Look = ReturnType<typeof look>;
 export function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0, r = 0) {

@@ -5,6 +5,7 @@ import * as J from './job';
 import { POOL } from './pool';
 import type { Topic } from './phone';
 import { Account, acct, dayOne, fenceDone, fenceDropped } from './account';
+import { Done, putUp } from './town';
 
 
 export interface Entry { day: number; what: string; amt: number; job?: string }
@@ -23,6 +24,7 @@ export interface Books {
   mode: 'test' | 'grind'; rep: number; ledger: Entry[]; invoices: Invoice[]; debt: number;
   staff: Hand[]; gone: string[]; goals: Record<string, number>; passed: string[]; bailed: boolean; assets: string[]; lease: string[]; lost: string[]; signed: Signed[];
   skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[]; age: Record<string, number>; shop?: boolean; news: { day: number; text: string }[]; pools?: number; acct?: Account; ups?: string[]; terms?: Term[]; finish?: { day: number; jobs: number }; past?: Past[];
+  work?: Done[]; // every fence still standing around town. It outlives the company
 }
 /** A company that reached every goal: how many days and jobs it took, and on what terms. */
 export interface Past { days: number; jobs: number; terms: Term[] }
@@ -156,10 +158,10 @@ export function bill(b: Books, spec: JobSpec, callback: boolean, late = 0, work 
   b.invoices.push(inv); b.signed = b.signed.filter(x => x !== s); return inv;
 }
 /** The end of a job for a customer, all in one place: the review, the invoice, your name in town and what you kept. `hours` leaves out what the weather cost. */
-export function closeJob(b: Books, spec: JobSpec, r: { score: number; callback: boolean }, hours: number) {
+export function closeJob(b: Books, spec: JobSpec, r: { score: number; callback: boolean }, hours: number, built?: J.Job) {
   const price = deal(b, spec.id)?.price ?? 0, late = daysLate(b, spec.id), rev = review(b, spec, r.score, r.callback, late), inv = bill(b, spec, r.callback, late, stars(r.score, false, 0, mood(spec).fussy)), word = rate(b, r.score, r.callback, late, mood(spec).fussy);
   const quick = !r.callback && !late && rev.stars >= 4 && hours < spec.budgetHours * (1 - TERMS.early); if (quick) b.rep = Math.min(100, b.rep + 1);
-  const says = fenceDone(b, spec, r.score, r.callback, late);
+  const says = fenceDone(b, spec, r.score, r.callback, late); b.work = putUp(b.work ?? [], spec, b.day, { score: r.score, stars: rev.stars, said: rev.text }, built);
   return { price, late, rev, inv, word, quick, says, net: jobNet(b, spec.id) + (inv?.amt ?? 0) };
 }
 export function send(b: Books, inv: Invoice) { if (inv.sent >= 0) return; inv.sent = b.day; inv.due = b.day + (inv.net ?? 1 + (hash(inv.id + 'pay') < 0.35 ? 1 : 0)) + (on(b, 'slow') ? HARD.days : 0); }
