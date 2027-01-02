@@ -25,11 +25,12 @@ Plain, short, trade language. The in-game ledger is "the books". No brand names 
 
 - `src/config.ts`: every number worth tuning, job specs and the daily job board.
 - `src/job.ts`: job rules and scoring. No graphics. Tested in `src/job.test.ts`.
-- `src/biz.ts`: the company: leads, quotes, invoices, bank, equipment, wear, skills, reviews, weather. No graphics. Tested in `src/biz.test.ts`.
+- `src/biz.ts`: the company: leads, quotes, invoices, bank, equipment, wear, skills, reviews, weather. No graphics. Tested in `src/biz.test.ts` and, for the shop, `src/shop.test.ts`.
 - `src/fix.ts`: small repair calls. Tested in `src/fix.test.ts`.
 - `src/away.ts`: employees running a signed job without you. Tested in `src/away.test.ts`.
 - `src/phone.ts`: calls from that crew that the owner answers. Tested in `src/phone.test.ts`.
 - `src/pool.ts`: pool fences and the inspector. Tested in `src/pool.test.ts`.
+- `src/account.ts`: the builder account: the deal, strikes, bonus and losing it. Tested in `src/account.test.ts`.
 - `src/coach.ts`: the first-job tips, one per stage.
 - `src/main.ts`, `src/ui.ts`: game loop, controls, screens, sound.
 - `src/world.ts`, `src/models.ts`, `src/fence.ts`, `src/truck.ts`, `src/rig.ts`, `src/traffic.ts`, `src/delivery.ts`, `src/helper.ts`: the 3D side.
@@ -51,7 +52,7 @@ node e2e/play.cjs http://localhost:4173/ /tmp/shots ask report
 ```
 
 It should end with a score out of 100 and `page errors: []`. Environment switches pick the case:
-`JOB=0|1|2` (small, medium, long), `DAY=n` (which board and weather), `GRIND=1` (grind start, add `MM=1` to lease a Mammoth; without it the bot digs and pulls old posts by hand), `HAND=1` (with `GRIND=1`: turn down the Mammoth on an old-post job), `HELPER=1` (hire both employees and hand them the work), `UP=1` (pitch the better material), `SHAPE=L|U`, `OWN=1|L` (a fence of your own), `AFTEROWN=1` (start a fence of your own and drop it first), `SECOND=1` (sell a second job after dig day and keep both on the schedule), `SEND=1` (after dig day, send both employees to run a second job without you, and answer their phone call), `POOL=1|fail` (a pool fence, done right or all wrong), `BUCKET=1` (clean up the dirt with the Mammoth), `SUB=1` (sub work on lent gear), `BUY=1` (buy the lumber ahead), `FIX=gate|post|section` (one repair call, nothing else), `SLOPPY=1`, `BIG=1` (sell the longest job on the board first), `TOUCH=1` (phone screen, every press through the on-screen stick, pedals and buttons; `SIZE=740x340` for another size).
+`JOB=0|1|2` (small, medium, long), `DAY=n` (which board and weather), `GRIND=1` (grind start, add `MM=1` to lease a Mammoth; without it the bot digs and pulls old posts by hand), `HAND=1` (with `GRIND=1`: turn down the Mammoth on an old-post job), `HELPER=1` (hire both employees and hand them the work), `UP=1` (pitch the better material), `SHAPE=L|U`, `OWN=1|L` (a fence of your own), `AFTEROWN=1` (start a fence of your own and drop it first), `SECOND=1` (sell a second job after dig day and keep both on the schedule), `SEND=1` (after dig day, send both employees to run a second job without you, and answer their phone call), `LOADED=1` (own the shop with every upgrade and the trailer loaded the night before; `trust` too, for a number that was short), `ACCT=1` (take the builder's deal and finish the last fence of it), `POOL=1|fail` (a pool fence, done right or all wrong), `BUCKET=1` (clean up the dirt with the Mammoth), `SUB=1` (sub work on lent gear), `BUY=1` (buy the lumber ahead), `FIX=gate|post|section` (one repair call, nothing else), `SLOPPY=1`, `BIG=1` (sell the longest job on the board first), `TOUCH=1` (phone screen, every press through the on-screen stick, pedals and buttons; `SIZE=740x340` for another size).
 
 `node e2e/career.cjs http://localhost:4173/ 5` plays five grind jobs in a row and prints the money. Add `HELPER=1` for a crew, `BIG=1` for the long jobs, `RESUME=1` to carry on with the company in the file. `src/pace.test.ts` plays 30 to 45 jobs through the money rules alone in under a second, so check there first when you change a price.
 

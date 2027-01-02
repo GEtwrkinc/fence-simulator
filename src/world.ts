@@ -58,9 +58,9 @@ export class World {
   scrap = new THREE.Group(); private gas = new THREE.Group();
   pins: THREE.Group[] = [];
   /** The yard's piles and gate kits are whatever today's job is made of. */
-  private rolls!: THREE.InstancedMesh; private stacks: THREE.InstancedMesh[] = []; private kits: [THREE.Object3D[], THREE.Object3D[]] = [[], []];
+  private rolls!: THREE.InstancedMesh; private stacks: THREE.InstancedMesh[] = []; private kits: THREE.Object3D[][] = [[], [], []];
   setJob() {
-    { const L = look(); this.stacks.forEach((s, i) => { s.material = i === 1 ? L.dark : L.main; s.geometry = L.chain && i < 2 ? PIPES[i] : s.userData.wood; }); this.stacks[2].visible = !L.chain; this.rolls.visible = L.chain; this.rolls.material = L.main; this.kits.forEach((ks, k) => ks.forEach(h => (h.visible = !!k === L.chain))); }
+    { const L = look(); this.stacks.forEach((s, i) => { s.material = i === 1 ? L.dark : L.main; s.geometry = L.chain && i < 2 ? PIPES[i] : s.userData.wood; }); this.stacks[2].visible = !L.chain; this.rolls.visible = L.chain; this.rolls.material = L.main; this.kits.forEach((ks, k) => ks.forEach(h => (h.visible = k === (L.chain ? 1 : L.picket ? 2 : 0)))); }
     this.sitePile.position.set(DROP.x, 0.06, DROP.z); this.customer.root.position.copy(CUSTOMER); this.customer.root.visible = !JOB.own; this.scrap.position.copy(SCRAP);
     const ft = postsAt(JOB.actualFt)[JOB.gasLinePost]; this.gas.visible = ft !== undefined; if (ft !== undefined) { this.gas.position.copy(along(ft, 0, PIN)); this.gas.rotation.y = yawAt(ft, PIN); }
     this.scene.remove(...this.pins); this.pins = (JOB.own ? [] : PIN.pts).map(p => { // survey pins: a bar in the ground with a pink flag
@@ -210,7 +210,7 @@ export class World {
     const bags = new THREE.Group();
     for (let y = 0; y < 5; y++) for (let i = 0; i < 6; i++) bags.add(box(0.62, 0.15, 0.42, M.bag, (i % 2 - 0.5) * 0.66, 0.24 + y * 0.145, ((i >> 1) - 1) * 0.45, 0.06));
     this.bags = [...bags.children]; bags.position.copy(P.bags); this.add(bags, box(1.5, 0.16, 1.5, M.woodDark, P.bags.x, 0.08, P.bags.z)); this.solid(P.bags.x, P.bags.z, 1.5, 1.5);
-    for (let i = 0; i < 3; i++) { const g = gateFrame(); for (const [k, h] of [g, gateFrame({ ...look(), chain: true, main: M.galv })].entries()) { h.position.set(P.gate.x + 0.2 * i, 0.02, P.gate.z + 0.6); h.rotation.set(0, Math.PI / 2, 0.14); h.visible = !k; this.kits[k].push(h); this.add(h); } } this.solid(P.gate.x + 0.2, P.gate.z, 0.9, 1.4);
+    for (let i = 0; i < 3; i++) { const L = { ...look(), chain: false, picket: false }; for (const [k, h] of [gateFrame(), gateFrame({ ...L, chain: true, main: M.galv }), gateFrame({ ...L, picket: true })].entries()) { h.position.set(P.gate.x + 0.2 * i, 0.02, P.gate.z + 0.6); h.rotation.set(0, Math.PI / 2, 0.14); h.visible = !k; this.kits[k].push(h); this.add(h); } } this.solid(P.gate.x + 0.2, P.gate.z, 0.9, 1.4);
     const names: Record<Mat, string> = { posts: 'POSTS', rails: 'RAILS', boards: 'FENCING', bags: 'PORTLAND', gate: 'GATE KITS' };
     for (const k of Object.keys(P) as Mat[]) this.sign(P[k].x + 2.6, P[k].z, [names[k]], '#ef6c1a', '#ffffff', 1.5, 0.45, -Math.PI / 2, 1.9);
     for (const [x, z] of [[-158, -25], [-158, -30], [-157, -68]]) this.add(box(1.2, 0.9, 1.2, M.woodDark, x, 0.45, z, 0.03));
@@ -330,6 +330,12 @@ export function gateFrame(L?: Look) {
   if (L?.chain) { // a pipe frame with mesh in it
     for (const y of [0.12, 1.55]) g.add(pipe(0.024, w, 'z', wood, 0, y, -w / 2)); for (const z of [-0.02, -w + 0.02]) g.add(pipe(0.024, 1.47, 'y', wood, 0, 0.84, z));
     const m = box(0.012, 1.4, w - 0.06, L.net, 0, 0.84, -w / 2); g.add(m, box(0.05, 0.14, 0.05, M.black, -0.045, 1.05, -w + 0.05)); return g;
+  }
+  if (L?.picket) { // same height and spacing as the fence beside it
+    for (const y of [0.28, 0.93]) g.add(box(0.05, 0.09, w, dark, 0.03, y, -w / 2));
+    const br = box(0.045, 0.08, Math.hypot(w, 0.6), dark, 0.035, 0.6, -w / 2); br.rotation.x = Math.atan2(0.6, w); g.add(br);
+    for (let i = 0; i < 6; i++) g.add(box(0.022, 1.15, 0.09, wood, -0.012, 0.6, -0.05 - (w - 0.1) * i / 5));
+    for (const y of [0.3, 0.92]) g.add(box(0.02, 0.06, 0.3, M.black, -0.03, y, -0.14)); g.add(box(0.05, 0.12, 0.05, M.black, -0.045, 0.85, -w + 0.05)); return g;
   }
   for (const y of [0.3, 1.0, 1.62]) g.add(box(0.05, 0.1, w, dark, 0.03, y, -w / 2));
   const br = box(0.045, 0.1, Math.hypot(w, 1.2), dark, 0.035, 0.96, -w / 2); br.rotation.x = Math.atan2(1.2, w); g.add(br);
