@@ -24,7 +24,7 @@ export class FenceView {
   /** A roll of mesh on its way out: where it is hooked, how far it has come and how tight it is. */
   live: { from: number; to: number; pull: number } | null = null;
   /** How far the saw has come along the tops, in feet, while it is running. */
-  cut: number | null = null; private ragged: string[] = [];
+  cut: number | null = null; private scuffs: THREE.Mesh[] = []; private ragged: string[] = [];
   private piles: THREE.Mesh[] = []; private old: THREE.Group[] = []; private panels: THREE.Group[][] = [];
   private gate: THREE.Group | null = null; private hinge = new THREE.Group(); private strings: THREE.Mesh[] = []; private stakes: THREE.Mesh[] = []; private sig = '';
   swing = 0;
@@ -102,7 +102,7 @@ export class FenceView {
     this.old.forEach((g, i) => { g.visible = j.old[i].at === 'ground'; g.position.y = j.old[i].pulled * 0.7; });
     this.panels.forEach((ps, i) => { const t = j.tear[i] ?? 1; for (const g of ps) { g.visible = t < 1; g.rotation.z = g.userData.lean + t * 1.3; } });
     this.line(j); this.strings.forEach(s => (s.visible = !j.laidOut || j.sections.some(p => p === 0)));
-    if (!j.laidOut) { if (this.at.length) this.reset(); return; }
+    if (!j.laidOut) { this.scuffs.forEach(m => (m.visible = false)); if (this.at.length) this.reset(); return; }
     if (!this.at.length) this.build();
     this.solids = [];
     const solid = (p: THREE.Vector3, r: number) => this.solids.push({ x0: p.x - r, x1: p.x + r, z0: p.z - r, z1: p.z + r });
@@ -112,6 +112,7 @@ export class FenceView {
       this.posts[i].rotation.x = h.lean * 0.09;
       if (h.set) solid(this.at[i], 0.1);
     });
+    { const S = j.scuffs ?? []; while (this.scuffs.length < S.length) { const m = box(0.11, 0.2, 0.11, M.chrome, 0, 0, 0); this.scuffs.push(m); this.root.add(m); } this.scuffs.forEach((m, k) => { m.visible = k < S.length; if (m.visible) m.position.copy(along(S[k])).setY(1.05); }); }
     const hung = JOB.kind === 'chain' ? meshed(j) : 0; this.top.forEach((g, k) => (g.visible = k < j.topRail));
     if (this.sheet) { const s = this.sheet, L = this.live; s.g.visible = !!L; if (L) { const a = along(L.from + 0.01), b = along(Math.max(L.from + 0.3, L.to) - 0.01), len = a.distanceTo(b), t = Math.min(1, L.pull); s.g.position.copy(a); s.g.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z)); netLength(s.net, len); s.roll.position.z = -len; s.net.position.y = NET_Y - 0.09 * (1 - t); s.net.rotation.z = 0.05 * (1 - t); } }
     j.sections.forEach((p, i) => {

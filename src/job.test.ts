@@ -128,6 +128,12 @@ describe('job', () => {
     const a = { id: 'a', name: 'A', role: 'carpenter' as const, skill: 5 }; J.mateBuild(j, a, 1, 2); J.nailPickets(j, 1, 0.9); expect(j.bent!.length).toBe(1); while (J.nailPickets(j, 1, 0, 2)); expect(j.sections[1]).toBe(1); // finishing what an employee started
     j.sections.forEach((_, i) => J.build(j, i, 1)); J.hangGate(j, 0.75); const one = J.inspect(j).score; j.bent = []; expect(J.inspect(j).score).toBe(one + 1); j.spacer = s + 0.75; expect(J.inspect(j).score).toBe(one - 3); expect(J.needsTrim(j)).toBe(false); pickJob(CLASSIC);
   });
+  it('cedar wants the right nails, and black chain link gets its scratches painted', () => {
+    const mk = (spec: object) => { pickJob({ ...CLASSIC, oldPosts: [], gasLinePost: -1, ...spec }); const j = J.newJob(); accept(j, true); J.layout(j, 8); j.holes.forEach(h => { h.set = true; h.depth = 50; }); J.nextDay(j); return j; };
+    const c = mk({ id: 'ced', grade: 'cedar' }); expect(J.needsNails(c)).toBe(true); const s = J.inspect(c).score; c.nails = 'dipped'; expect(J.needsNails(c)).toBe(false); expect(J.inspect(c).score).toBe(s); c.nails = 'plain'; expect(J.inspect(c).score).toBe(s - 10); c.nails = 'stainless'; expect(J.inspect(c).score).toBe(Math.min(100, s + 3));
+    const b = mk({ id: 'blk', kind: 'chain', grade: 'black' }); expect(J.needsNails(b)).toBe(false); Object.assign(b.ground, { rails: 9, boards: 99 }); while (J.layRail(b)); while (J.hangMesh(b, 0.77)); expect(b.scuffs).toEqual([34, 64]); const raw = J.inspect(b).score; expect(J.dab(b, 5)).toBe(false); J.dab(b, 0); J.dab(b, 0); expect(J.inspect(b).score).toBe(raw + 4);
+    expect(J.needsNails(mk({}))).toBe(false); pickJob(CLASSIC);
+  });
   it('every board has three jobs that lay out, cut and clear their old posts and gas line', () => {
     for (let seed = 0; seed < 60; seed++) {
       const board = makeBoard(seed); expect(board.length).toBe(3); expect(new Set(board.map(b => b.lot)).size).toBe(3); expect(new Set(board.map(b => b.customer)).size).toBe(3);

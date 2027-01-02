@@ -9,7 +9,7 @@ import * as F from './fix';
 import * as A from './away';
 import * as O from './pool';
 import * as C from './account';
-import { PICKET, TRIM, WORK, WX, upgrade, upgradeOf, fenceName } from './config';
+import { NAILS, Nails, PICKET, TRIM, WORK, WX, upgrade, upgradeOf, fenceName } from './config';
 import { box, look as madeOf, M, makePerson, Shoulder, swing } from './models';
 import { Rig, StoneCrew } from './rig';
 import { Helper } from './helper';
@@ -511,7 +511,7 @@ function jobActs(): [Act?, Act?] {
   if (ti >= 0) return [{ label: job.tear[ti] ? 'Keep tearing it out' : 'Hold to tear out the old fence', hold: dt => { work = 0.2; digSound -= dt; if (digSound < 0) { digSound = 0.45; sound.burst(500, 0.2, 0.8); } if (J.tearOut(job, ti, dt / 3.5)) { sound.burst(120, 0.5, 1); toast(J.torn(job) ? 'Old fence is down. Throw it in the dump trailer.' : 'That stretch is down.', 'good'); save(); } } }, enter];
   if (job.oldWood === 'lawn' && near(SCRAP.x, SCRAP.z, 3)) return [rig.tr.pos.distanceTo(SITE) < 45 ? { label: 'Throw the old fence in the trailer', tap: () => { J.loadOld(job); sound.burst(600, 0.3); toast('Old fence is loaded.', 'good'); save(); } } : say('Trailer is too far away', 'The old fence goes in the dump trailer. Bring it to the site.')];
   // build day: tools live in the build trailer
-  if (job.day === 2 && !job.comp && nearV(rig.beside(0, 1.9), 2.6)) return rig.bt.pos.distanceTo(SITE) < 45 ? [{ label: 'Set up the compressor and saw', tap: () => { J.setUp(job); sound.burst(300, 0.3, 0.8); toast('Compressor is running. Measure a bay before you cut.', 'good', 5000); save(); } }, enter] : [enter];
+  if (job.day === 2 && !job.comp && nearV(rig.beside(0, 1.9), 2.6)) return rig.bt.pos.distanceTo(SITE) < 45 ? [{ label: 'Set up the compressor and saw', tap: () => { J.setUp(job); sound.burst(300, 0.3, 0.8); toast('Compressor is running. Measure a bay before you cut.', 'good', 5000); save(); if (J.needsNails(job)) nailSheet(); } }, enter] : [enter];
   if (job.comp) {
     const c = rig.comp.position, w = rig.saw.position, n = job.sections.length;
     if (near(c.x, c.z, 1.9)) return gun ? [{ label: 'Hang up the nailer', tap: () => { gun = false; sound.burst(900, 0.08); } }] : [{ label: 'Grab the nailer and hose', tap: () => { gun = true; sound.burst(900, 0.1); } }, { label: 'Pack up the tools', tap: () => { J.packUp(job); sound.burst(300, 0.3, 0.8); save(); } }];
@@ -562,6 +562,8 @@ function jobActs(): [Act?, Act?] {
       return job.sections.filter((p, k) => k !== s.i && p > 0).length >= job.cut ? [say('Nothing cut for this bay', 'Cut the rails at the saw first.')] : [{ label: 'Out of material', tap: outOf }];
     }
     if (J.needsTrim(job) && flat(pos, along(postFt(1))) < 2.4) return !site ? [noTruck] : [{ label: 'Run the saw along the tops', tap: startSaw }, enter];
+    const sc = job.sections.every(p => p >= 1) ? (job.scuffs ?? []).findIndex(f => flat(pos, along(f)) < 2) : -1;
+    if (sc >= 0) return [{ label: 'Touch up the scratch', tap: () => { J.dab(job, sc); work = 0.4; sound.burst(3200, 0.25, 0.4); const n = job.scuffs!.length; toast(n ? `Painted. ${n} more.` : 'Good as new.', 'good', 2000); save(); } }, enter];
     const gp = along(JOB.gateFt / 2);
     if (near(gp.x, gp.z, 2.6) && job.sections.every(p => p >= 1) && !J.needsTrim(job)) {
       if (job.gateGap === null) return !site ? [noTruck] : [{ label: 'Hang the gate', tap: () => J.have(job, 'gate') ? gateSheet() : outOf() }];
@@ -624,6 +626,11 @@ function fixGoal(): { text: string; at: THREE.Vector3 | null } {
 }
 const EMPTY = J.emptyBed();
 let gateSwing = 0, digI = -1; // digI: the hole being dug right now, until the button comes up
+// ---------- cedar ----------
+function nailSheet() {
+  const note: Record<Nails, string> = { plain: 'They rust, and the cedar goes black around them', dipped: 'They hold up fine in cedar', stainless: 'Never a mark. A fussy customer will notice' };
+  sheet('What nails?', '<p>This one is cedar. What goes in the nailer?</p>', (Object.keys(NAILS) as Nails[]).map((n): Btn => [`${NAILS[n].name}, ${money(NAILS[n].cost)}`, () => { job.nails = n; B.post(prof, `${NAILS[n].name} nails`, -NAILS[n].cost, JOB.id); sound.burst(900, 0.1); toast(`${note[n]}.`, n === 'plain' ? 'bad' : 'good', 5000); save(); }]), true);
+}
 // ---------- picket ----------
 const inQ = (n: number) => { const w = Math.floor(n), q = Math.round((n - w) * 4); return `${w}${q ? ` ${['', '1/4', '1/2', '3/4'][q]}` : ''} in`; };
 function spacerSheet() {
@@ -730,6 +737,7 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
   if (s === 'Build') { const o = job.sections.flatMap((p, i) => p < 1 && J.canBuild(job, i) ? [i] : []); return o.length ? { text: `${KINDS[JOB.kind ?? 'board'].build}. ${job.sections.filter(p => p < 1).length} sections left`, at: closest(o, i => fence.sectionMid(i)) } : back; }
   if (s === 'Trim') return saw ? { text: 'Keep the saw on the chalk line', at: null } : { text: 'Trim the tops. Start at the gate post', at: along(postFt(1)) };
   if (s === 'Gate') return J.have(job, 'gate') ? { text: 'Hang the gate', at: along(2) } : back;
+  if (s === 'Inspect' && job.scuffs?.length) return { text: `Touch up the scratches in the black. ${job.scuffs.length} left`, at: closest(job.scuffs.map((_, i) => i), i => along(job.scuffs![i])) };
   if (s === 'Inspect' && job.pool && !job.pool.passed && job.scraps !== 'lawn') return { text: 'Call the pool inspector over', at: CUSTOMER };
   return job.scraps === 'lawn' ? { text: J.isChain() ? 'Throw the pipe ends in the pickup' : 'Throw the scraps in the trailer', at: SCRAP } : { text: JOB.own ? 'Stand back and look it over' : 'Walk the fence with the customer', at: CUSTOMER };
 }

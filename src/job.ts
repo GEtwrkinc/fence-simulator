@@ -1,5 +1,5 @@
 // Job rules and scoring. No graphics in here, so it can move to a server later as is.
-import { BUCKET, CHAIN, TRIM, PICKET, WX, WORK, HELPER, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
+import { BUCKET, CHAIN, TRIM, PICKET, Nails, WX, WORK, HELPER, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
 
 export type Bed = Record<Mat, number>;
 export interface Hole { depth: number; set: boolean; lean: number; dirt: number }
@@ -24,6 +24,8 @@ export interface Job {
   tops: number[] | null; // board on board: null until the tops are cut, then where each dip is, in feet
   spacer?: number; // picket: the block between pickets, in inches
   bent?: number[]; // picket: the ones that went on crooked, counted from the gate
+  nails?: Nails; // cedar: what it is nailed with
+  scuffs?: number[]; // black chain link: where the coating got scratched, in feet
   brace?: 'up' | 'down'; // wood gate: up runs from the bottom of the hinge side to the top of the latch side
   gateGap: number | null; // inches
   hours: number;
@@ -205,6 +207,11 @@ export function build(j: Job, i: number, amount: number) {
   j.sections[i] = Math.min(rowCap(j), j.sections[i] + amount);
 }
 
+/** Dab paint on a scratch before it rusts. */
+export function dab(j: Job, k: number): boolean { if (j.scuffs?.[k] === undefined) return false; j.scuffs.splice(k, 1); j.hours += HOURS.dab; return true; }
+/** Cedar needs nails that will not rust into it. */
+export const needsNails = (j: Job) => JOB.grade === 'cedar' && !isChain() && !j.nails && j.sections.some(s => s < 1);
+
 // ---------- picket: two rails, a spacer block, then pickets in a rhythm ----------
 export const isPicket = () => JOB.kind === 'picket';
 /** The gap that fills a bay evenly, a space at both posts, to the nearest quarter inch. */
@@ -259,7 +266,7 @@ export const canCarry = (j: Job, what: 'rail' | 'mesh') => what === 'rail' ? hav
 /** Thread the next length through the loops and onto the last one. */
 export function layRail(j: Job): boolean { if (nextCarry(j) !== 'rail' || !canCarry(j, 'rail')) return false; take(j, 'rails', 1); j.topRail++; work(j, HOURS.rail * WORK.tie); return true; }
 /** The roll is out, stretched this tight and pinned to the post. */
-export function hangMesh(j: Job, pull: number): boolean { if (nextCarry(j) !== 'mesh' || !canCarry(j, 'mesh')) return false; take(j, 'boards', rollPieces(j)); j.mesh.push(Math.round(pull * 100) / 100); work(j, HOURS.roll * WORK.tie); return true; }
+export function hangMesh(j: Job, pull: number): boolean { if (nextCarry(j) !== 'mesh' || !canCarry(j, 'mesh')) return false; take(j, 'boards', rollPieces(j)); if (JOB.grade === 'black') (j.scuffs ??= []).push(postsAt(JOB.actualFt)[rollsAlong()[j.mesh.length].b + 1]); j.mesh.push(Math.round(pull * 100) / 100); work(j, HOURS.roll * WORK.tie); return true; }
 /** A chain link job saved before it had its own steps: put the new material on site and start the build day's work over. Anything finished stays finished. */
 export function oldChain(j: Job) {
   if (!isChain() || j.topRail !== undefined) return; const all = railsAlong(JOB.actualFt).length, done = j.laidOut && j.sections.every(s => s >= 1);
@@ -489,6 +496,8 @@ export function inspect(j: Job): Report {
   if (j.pool) { j.pool.fails ? hit(8 * j.pool.fails, 'Failed the pool inspection the first time') : ok('Passed the pool inspection first time'); if (j.pool.low) hit(j.pool.low * 2, `Fence sits ${j.pool.low} in lower than it had to`); }
   if (j.mesh.length) { const over = j.mesh.filter(t => t > CHAIN.hi).length; over ? hit(Math.min(10, over * 4), `Mesh stretched too tight, it pulled ${over > 1 ? 'the posts' : 'a post'} over`) : ok('Mesh is tight and the top rail runs straight through'); }
   if (j.tops) j.tops.length ? hit(Math.min(8, j.tops.length * 2), `Tops are wavy, ${j.tops.length} dip${j.tops.length > 1 ? 's' : ''} in the saw cut`) : ok('Tops are cut dead straight');
+  if (j.nails) j.nails === 'plain' ? hit(10, 'Plain steel nails, and the cedar is streaking black') : ok(j.nails === 'stainless' ? 'Stainless nails. They will never streak' : 'Hot-dipped nails, so the cedar stays clean');
+  if (j.scuffs) j.scuffs.length ? hit(Math.min(6, j.scuffs.length * 2), `${j.scuffs.length} bare scratch${j.scuffs.length > 1 ? 'es' : ''} on the black. They will rust`) : ok('Scratches are touched up');
   if (j.spacer !== undefined) { const n = j.bent?.length ?? 0; j.spacer !== spacerFor(j) ? hit(4, 'Wrong spacer, so every bay ends on an odd gap') : ok('Pickets are spaced even'); if (n) hit(Math.min(10, n), `${n} crooked picket${n > 1 ? 's' : ''}`); }
   if (j.brace) j.brace === 'down' ? hit(6, 'Gate brace runs the wrong way, so it will sag') : ok('Gate brace runs the right way');
   if (j.badCuts) hit(3 * j.badCuts, `Cut rails wrong, ${j.badCuts} time${j.badCuts > 1 ? 's' : ''}`);
@@ -503,6 +512,7 @@ export function inspect(j: Job): Report {
   const callback = shallow >= 2 || crooked >= 3 || badGate;
   const saved = JOB.budgetHours + j.wx - j.hours;
   const pool = callback || j.gasHit ? 0 : Math.max(0, Math.round(saved * P4P.ratePerHour * P4P.crewShare * (JOB.rush ? 2 : 1)));
+  if (j.nails === 'stainless') score = Math.min(100, score + 3);
   score = Math.max(0, Math.round(score));
   return { score, callback, pool, saved, waste, xp: 50 + score + (callback ? 0 : 50), notes };
 }
