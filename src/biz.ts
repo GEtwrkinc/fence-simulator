@@ -79,7 +79,7 @@ export const ROLES: Record<J.Mate['role'], { name: string; note: string; rate: n
 /** One person on the payroll. `sure` is the chance they turn up in the morning, and nobody tells you that number. */
 export interface Hand extends J.Mate { rate: number; want: number; sure: number; jobs: number; missed: number; missDay?: number; sore: number; off?: boolean; went?: boolean } // `went` is out on a job without you since your last one
 export const BANK = { base: 3000, perJob: 500, max: 15000, rate: 0.01, overdraft: 0.03, chunk: 1000, odMax: 40, floor: 1500, bail: 3000 };
-export const TERMS = { deposit: 0.3, holdback: 0.2, late: 0.05, lateRush: 0.1, lateMax: 0.3, patience: 3, resale: 0.6, stone: 40, overhead: 150, upsell: 0.65, dayHours: 12, early: 0.2, builderNet: 3, builderCut: 0.92, subCut: 0.4, rock: 80, rockHours: 0.75, crewDate: 1.12 };
+export const TERMS = { deposit: 0.3, holdback: 0.2, rough: [0, 0, 0.15, 0.08, 0, 0], late: 0.05, lateRush: 0.1, lateMax: 0.3, patience: 3, resale: 0.6, stone: 40, overhead: 150, upsell: 0.65, dayHours: 12, early: 0.2, builderNet: 3, builderCut: 0.92, subCut: 0.4, rock: 80, rockHours: 0.75, crewDate: 1.12 };
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 10000) / 10000; };
 const round = (n: number, to = 10) => Math.round(n / to) * to;
@@ -149,15 +149,16 @@ export function quote(b: Books, spec: JobSpec, price: number, when = promises(sp
 /** The job is yours at this price, for this date. A builder on account pays nothing down. */
 export function sign(b: Books, spec: JobSpec, price: number, when = promises(spec)[0]): Signed { const deposit = spec.acct ? 0 : round(price * TERMS.deposit), s: Signed = { id: spec.id, price, deposit, due: b.day + when.days, spec: { ...spec }, ...(when.name === 'Crew' ? { crew: true } : {}) }; if (spec.sub) s.bought = { mats: J.lumberFor(spec.actualFt), cost: 0 }; b.signed.push(s); post(b, `Deposit, ${spec.customer}`, deposit, spec.id); return s; }
 /** Job is done: the balance becomes an invoice. Every day late comes off it. Nothing comes in until you send it. */
-export function bill(b: Books, spec: JobSpec, callback: boolean, late = 0) {
-  const s = deal(b, spec.id); if (!s) return null; const cb = callback ? round(s.price * TERMS.holdback) : 0, slow = round(s.price * Math.min(TERMS.lateMax, late * (spec.rush || s.crew ? TERMS.lateRush : TERMS.late))), hold = cb + slow;
-  const inv: Invoice = { id: spec.id, customer: spec.customer, amt: s.price - s.deposit - hold, sent: -1, due: -1, paid: false, ...(spec.acct ? { net: TERMS.builderNet } : {}), ...(hold ? { note: `They held back $${hold} ${[cb && 'over the callback', slow && `for being ${late} day${late > 1 ? 's' : ''} late`].filter(Boolean).join(' and ')}.` } : {}) };
+/** `work` is the stars the work itself earned. Three or under and they keep some back for touch-ups. */
+export function bill(b: Books, spec: JobSpec, callback: boolean, late = 0, work = 5) {
+  const s = deal(b, spec.id); if (!s) return null; const cb = callback ? round(s.price * TERMS.holdback) : 0, slow = round(s.price * Math.min(TERMS.lateMax, late * (spec.rush || s.crew ? TERMS.lateRush : TERMS.late))), fix = callback ? 0 : round(s.price * TERMS.rough[work]), hold = cb + slow + fix;
+  const inv: Invoice = { id: spec.id, customer: spec.customer, amt: s.price - s.deposit - hold, sent: -1, due: -1, paid: false, ...(spec.acct ? { net: TERMS.builderNet } : {}), ...(hold ? { note: `They held back $${hold} ${[cb && 'over the callback', fix && 'for touch-ups', slow && `for being ${late} day${late > 1 ? 's' : ''} late`].filter(Boolean).join(' and ')}.` } : {}) };
   b.invoices.push(inv); b.signed = b.signed.filter(x => x !== s); return inv;
 }
 /** The end of a job for a customer, all in one place: the review, the invoice, your name in town and what you kept. `hours` leaves out what the weather cost. */
 export function closeJob(b: Books, spec: JobSpec, r: { score: number; callback: boolean }, hours: number) {
-  const price = deal(b, spec.id)?.price ?? 0, late = daysLate(b, spec.id), rev = review(b, spec, r.score, r.callback, late), inv = bill(b, spec, r.callback, late), word = rate(b, r.score, r.callback, late, mood(spec).fussy);
-  const quick = !r.callback && !late && hours < spec.budgetHours * (1 - TERMS.early); if (quick) b.rep = Math.min(100, b.rep + 1);
+  const price = deal(b, spec.id)?.price ?? 0, late = daysLate(b, spec.id), rev = review(b, spec, r.score, r.callback, late), inv = bill(b, spec, r.callback, late, stars(r.score, false, 0, mood(spec).fussy)), word = rate(b, r.score, r.callback, late, mood(spec).fussy);
+  const quick = !r.callback && !late && rev.stars >= 4 && hours < spec.budgetHours * (1 - TERMS.early); if (quick) b.rep = Math.min(100, b.rep + 1);
   const says = fenceDone(b, spec, r.score, r.callback, late);
   return { price, late, rev, inv, word, quick, says, net: jobNet(b, spec.id) + (inv?.amt ?? 0) };
 }

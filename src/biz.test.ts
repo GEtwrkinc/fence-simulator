@@ -35,6 +35,7 @@ describe('running the company', () => {
     const b = books(), j = makeBoard(3)[1]; B.quote(b, j, j.payout); const dep = b.signed[0].deposit, inv = B.bill(b, j, true)!;
     expect(inv.amt).toBeLessThan(j.payout - dep); expect(inv.note).toContain('held back');
     expect(B.rate(b, 60, true)).toBeLessThan(0); expect(b.rep).toBe(38); expect(B.rate({ ...b }, 100, false, 1)).toBe(2); expect(B.rate({ ...b }, 100, false, 2)).toBe(0); expect(B.leadCount(20)).toBe(2);
+    const r = books(); B.quote(r, j, 1000); expect(B.bill(r, j, false, 0, 3)!.amt).toBe(700 - 80); const r2 = books(); B.quote(r2, j, 1000); expect(B.bill(r2, j, false, 0, 2)!.note).toContain('touch-ups'); const r4 = books(); B.quote(r4, j, 1000); expect(B.bill(r4, j, false, 0, 4)!.amt).toBe(700);
     const rush = { ...j, rush: true as const }, c = books(); B.quote(c, rush, 1000); expect(B.bill(c, rush, false, 1)!.amt).toBe(1000 - 300 - 100); const calm = { ...j, rush: false }, d = books(); B.quote(d, calm, 1000); expect(B.bill(d, calm, false, 1)!.amt).toBe(650); const e = books(); B.quote(e, calm, 1000); const inv9 = B.bill(e, calm, true, 9)!; expect(inv9.amt).toBe(200); expect(inv9.note).toContain('9 days late'); expect(B.rate(b, 100, false)).toBe(5); b.rep = 99; B.rate(b, 100, false); expect(b.rep).toBe(100);
   });
   it('the bank lends up to a limit that grows with jobs, and charges for it', () => {

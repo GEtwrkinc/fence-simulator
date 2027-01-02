@@ -58,6 +58,6 @@ describe('sending somebody to run a job', () => {
   });
   it('pays, but less than doing it yourself', () => {
     const nets = (k: number) => { const l = jobs.filter(j => j.budgetHours < 40).slice(0, 60).map(j => { const b = books(hand('carpenter', k, { rate: 21 + (k - 2) * 2 })); b.cash = 20000; run(b, j, ['carpenter']); return [B.jobNet(b, j.id) + b.invoices[0].amt, j.payout]; }); return l.reduce((t, [n, p]) => t + n / p, 0) / l.length; };
-    const [n1, n3, n5] = [nets(1), nets(3), nets(5)]; console.log('share of the price kept, green to best', n1.toFixed(2), n3.toFixed(2), n5.toFixed(2)); expect(n1).toBeGreaterThan(0.05); expect(n3).toBeGreaterThan(n1); expect(n5).toBeGreaterThan(n3); expect(n5).toBeLessThan(0.6);
+    const [n1, n3, n5] = [nets(1), nets(3), nets(5)]; console.log('share of the price kept, green to best', n1.toFixed(2), n3.toFixed(2), n5.toFixed(2)); expect(n1).toBeGreaterThan(0); expect(n3).toBeGreaterThan(n1); expect(n5).toBeGreaterThan(n3); expect(n5).toBeLessThan(0.6);
   });
 });
