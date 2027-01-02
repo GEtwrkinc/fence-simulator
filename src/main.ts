@@ -860,7 +860,7 @@ function step(dt: number) {
   world.crateWood.visible = (job.scraps === 'crate' && !J.isChain()) || job.oldWood === 'crate'; world.crateStone.children.forEach((c, i) => (c.visible = job.old[i]?.at === 'crate'));
   world.scrap.visible = job.scraps === 'lawn' || job.oldWood === 'lawn'; sound.engine((driving || riding) && !busy, riding ? Math.abs(rig.mm.v) * 3 : Math.abs(truck.v), riding ? Math.abs(input.y) : Math.abs(input.throttle)); cam(dt);
   const g = goal(); beacon.visible = !!g.at && started; if (g.at) { beacon.position.x = g.at.x; beacon.position.z = g.at.z; (beacon.material as THREE.MeshBasicMaterial).opacity = Math.min(0.35, pos.distanceTo(g.at) / 30); }
-  if (started) { hud(a, g); minimap(g.at); } world.followSun(pos);
+  if (started) { hud(a, g); minimap(g.at); } world.followSun(pos, camYaw, driving ? 38 : phone ? 24 : 30);
 }
 
 // A phone gets a softer picture from the start, and shadows redrawn every other frame: they are most of the drawing.

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { TRAFFIC } from './config';
+import { grounded } from './look';
 import { box, M } from './models';
 import { Box2 } from './world';
 
 function makeCar(color: string) {
-  const g = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.3 });
+  const g = new THREE.Group(), paint = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.3 }); g.add(grounded(3, 6));
   g.add(box(1.8, 0.55, 4.3, paint, 0, 0.62, 0, 0.12), box(1.6, 0.5, 2.1, M.glass, 0, 1.12, -0.2, 0.1), box(1.62, 0.06, 1.9, paint, 0, 1.39, -0.2, 0.03));
   for (const x of [-0.86, 0.86]) for (const z of [-1.35, 1.35]) g.add(box(0.24, 0.62, 0.62, M.black, x, 0.31, z, 0.12));
   for (const x of [-0.6, 0.6]) g.add(box(0.34, 0.16, 0.06, M.lamp, x, 0.7, 2.15), box(0.34, 0.14, 0.06, new THREE.MeshStandardMaterial({ color: '#8e0f0f', emissive: '#ff1a0a', emissiveIntensity: 0.3 }), x, 0.72, -2.15));

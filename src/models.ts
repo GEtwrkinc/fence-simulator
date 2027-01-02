@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { JOB } from './config';
+import { grounded } from './look';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -87,7 +88,7 @@ export interface TruckModel { root: THREE.Group; body: THREE.Group; front: THREE
 /** Crew cab pickup, generic badging. Nose points to +z. */
 export function makeTruck(color?: string): TruckModel {
   const paint = color ? M.paint.clone() : M.paint; if (color) paint.color.set(color);
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body, grounded(3.1, 7.6));
   // lower body with wheel arches
   const s = new THREE.Shape();
   s.moveTo(-3.05, 0.55); s.lineTo(-2.5, 0.55); s.absarc(-1.95, 0.5, 0.55, Math.PI, 0, true); s.lineTo(1.4, 0.5);
@@ -131,7 +132,7 @@ export function makeTruck(color?: string): TruckModel {
 
 /** Lumber yard delivery truck. Nose points to +z, about 8 m long. */
 export function makeFlatbed() {
-  const root = new THREE.Group(), white = std('#e9e7e0', 0.45), wheels: THREE.Object3D[] = [];
+  const root = new THREE.Group(), white = std('#e9e7e0', 0.45), wheels: THREE.Object3D[] = []; root.add(grounded(3.4, 9.5));
   root.add(box(2.2, 1.9, 1.9, white, 0, 1.65, 3.0, 0.14), box(2.0, 0.8, 0.1, M.glass, 0, 1.98, 3.94, 0.04), box(2.24, 0.62, 0.9, M.glass, 0, 2.0, 3.1, 0.04));
   root.add(box(2.24, 0.3, 0.3, M.black, 0, 0.62, 3.9, 0.06), box(1.4, 0.3, 0.06, M.black, 0, 1.15, 3.95), box(2.3, 0.14, 5.9, M.woodDark, 0, 1.03, -1.05), box(0.9, 0.3, 7.2, M.black, 0, 0.78, -0.4), box(2.3, 1.2, 0.1, M.black, 0, 1.6, 1.88));
   for (const x of [-0.85, 0.85]) root.add(box(0.34, 0.2, 0.06, M.lamp, x, 0.95, 3.96), box(0.3, 0.14, 0.06, M.red, x, 0.9, -4.0));
@@ -144,7 +145,7 @@ export function makeFlatbed() {
 
 /** Tandem trailer. Origin sits between the axles, coupler toward +z. `deck` tips about its back edge. */
 function trailerBase(len: number, w: number, color: string) {
-  const root = new THREE.Group(), deck = new THREE.Group(), steel = std(color, 0.55, 0.3), wheels: THREE.Object3D[] = [];
+  const root = new THREE.Group(), deck = new THREE.Group(), steel = std(color, 0.55, 0.3), wheels: THREE.Object3D[] = []; root.add(grounded(w + 1.3, len + 1.1));
   const tire = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 22).rotateZ(Math.PI / 2), rim = new THREE.CylinderGeometry(0.2, 0.2, 0.26, 8).rotateZ(Math.PI / 2);
   for (const z of [-0.42, 0.42]) for (const x of [-1, 1]) { const g = new THREE.Group(), t = new THREE.Mesh(tire, M.rubber); t.castShadow = true; g.add(t, new THREE.Mesh(rim, M.chrome)); g.position.set(x * (w / 2 + 0.16), 0.36, z); root.add(g); wheels.push(g); }
   for (const x of [-1, 1]) root.add(box(0.3, 0.06, 1.75, steel, x * (w / 2 + 0.16), 0.8, 0, 0.02));
@@ -205,7 +206,7 @@ export function makeForklift() {
 
 /** Stand-on mini skid with an auger. Tool end points to +z. */
 export function makeMammoth() {
-  const root = new THREE.Group(), yel = std('#e5a913', 0.45, 0.2);
+  const root = new THREE.Group(), yel = std('#e5a913', 0.45, 0.2); root.add(grounded(1.7, 2.2));
   for (const x of [-0.42, 0.42]) { root.add(box(0.22, 0.42, 1.35, M.rubber, x, 0.23, 0, 0.18)); for (let i = 0; i < 4; i++) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.25, 12).rotateZ(Math.PI / 2), M.galv); w.position.set(x, 0.2, -0.45 + i * 0.3); root.add(w); } }
   root.add(box(0.6, 0.62, 1.0, yel, 0, 0.72, -0.05, 0.07), box(0.56, 0.3, 0.3, M.black, 0, 1.1, -0.35, 0.05), box(0.56, 0.05, 0.42, M.black, 0, 0.26, -0.86), box(0.5, 0.04, 0.04, M.black, 0, 1.28, -0.5));
   for (const x of [-0.38, 0.38]) { const a = box(0.09, 0.13, 1.45, yel, x, 1.02, 0.35, 0.02); a.rotation.x = 0.16; root.add(a); }
@@ -236,7 +237,7 @@ export function makePlug(big: boolean) {
 
 export interface Person { root: THREE.Group; legs: THREE.Group[]; arms: THREE.Group[] }
 export function makePerson(shirt: string, hat: string | null): Person {
-  const root = new THREE.Group(), skin = std('#c98f6b', 0.8), pants = std('#3a4250', 0.95), top = std(shirt, 0.85);
+  const root = new THREE.Group(), skin = std('#c98f6b', 0.8), pants = std('#3a4250', 0.95), top = std(shirt, 0.85); root.add(grounded(0.95, 0.95));
   const limb = (r: number, len: number, mat: THREE.Material, x: number, y: number, end: THREE.Mesh) => {
     const p = new THREE.Group(); p.position.set(x, y, 0);
     const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), mat); m.position.y = -len / 2; m.castShadow = true;

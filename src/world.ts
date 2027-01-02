@@ -3,6 +3,7 @@ import { postsAt } from './job';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Built, FT, JOB, Mat, STREETS } from './config';
+import { grounded, groundedAll } from './look';
 import { box, Look, look, M, makeHouse, makePlug, makePerson, noiseTex, rnd, textTex, pipe, pipeGeo, netPanel } from './models';
 
 const std2 = new THREE.MeshStandardMaterial({ color: '#7f8a45', roughness: 1 });
@@ -74,8 +75,10 @@ export class World {
   private gate = new THREE.Group();
 
   constructor() {
-    this.light(); this.ground(); this.yard(); this.vanDuzen(); this.street(); this.site();
+    this.light(); this.ground(); this.yard(); this.vanDuzen(); this.street(); this.site(); this.add(groundedAll(this.shade));
   }
+  /** What gets a soft dark patch under it: where, and how big. */
+  private shade: [number, number, number, number][] = [];
   private add(...o: THREE.Object3D[]) { this.scene.add(...o); }
   private solid(x: number, z: number, w: number, d: number) { this.solids.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }); }
 
@@ -84,12 +87,19 @@ export class World {
     const u = sky.material.uniforms; u.turbidity.value = 5; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
     const dir = new THREE.Vector3(0.55, 0.6, 0.58).normalize(); u.sunPosition.value.copy(dir);
     this.add(sky, new THREE.HemisphereLight('#cfe4ff', '#6d7a4c', 1.25));
-    const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.04;
+    const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.04; s.shadow.radius = 1.8;
     Object.assign(s.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 160 });
     s.userData.dir = dir; this.add(s, s.target);
     this.scene.fog = new THREE.Fog('#c5d6e2', 120, 420);
   }
-  followSun(p: THREE.Vector3) { this.sun.target.position.copy(p); this.sun.position.copy(p).addScaledVector(this.sun.userData.dir, 80); }
+  /** Shadows cover a square `half` metres each way, set mostly in front of the camera, where you can see them. It moves in whole shadow pixels so the edges do not crawl. */
+  followSun(p: THREE.Vector3, yaw = 0, half = 38) {
+    const s = this.sun, c = s.shadow.camera; if (c.right !== half) { Object.assign(c, { left: -half, right: half, top: half, bottom: -half }); c.updateProjectionMatrix(); }
+    const ax = this.sunAxes, px = half * 2 / s.shadow.mapSize.x, q = p.clone().add(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(half * 0.5));
+    for (const a of ax) { const d = q.dot(a); q.addScaledVector(a, Math.round(d / px) * px - d); }
+    s.target.position.copy(q); s.position.copy(q).addScaledVector(s.userData.dir, 80);
+  }
+  private get sunAxes() { const d = this.sun.userData.dir as THREE.Vector3, x = new THREE.Vector3(0, 1, 0).cross(d).normalize(); return [x, d.clone().cross(x)]; }
 
   private flat(x: number, z: number, w: number, d: number, y: number, mat: THREE.Material) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), mat); m.position.set(x, y, z); m.receiveShadow = true; this.add(m); return m;
@@ -161,7 +171,7 @@ export class World {
         for (let k = 0; k <= n; k++) { const q = a.clone().lerp(b, k / n); solids.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); } }
       const gate = gateFrame({ ...look(), chain: false, picket: false, main: wood, dark }), hinge = new THREE.Group(); gate.position.set(0.1, 0.02, -0.08); hinge.add(gate); hinge.position.copy(at[0]); const yaw = yawAt(1, F); hinge.rotation.y = yaw + 1.2; g.add(hinge); // left standing open
       const gs: Box2[] = []; for (let k = 1; k < 4; k++) { const q = at[0].clone().lerp(at[1], k / 4); gs.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); }
-      g.traverse(o => { o.castShadow = true; }); this.scene.add(g); this.solids.push(...solids); return { g, solids, hinge, yaw, gate: gs, open: true, at: at[0].clone().lerp(at[1], 0.5) };
+      g.traverse(o => { o.castShadow = true; }); for (let i = 1; i < at.length; i++) { const s = grounded(0.9, at[i - 1].distanceTo(at[i]) + 0.3); s.position.lerpVectors(at[i - 1], at[i], 0.5).setY(0.056); s.rotation.y = Math.atan2(at[i].x - at[i - 1].x, at[i].z - at[i - 1].z); if (i > 1) g.add(s); } this.scene.add(g); this.solids.push(...solids); return { g, solids, hinge, yaw, gate: gs, open: true, at: at[0].clone().lerp(at[1], 0.5) };
     });
   }
   private grey = new THREE.MeshStandardMaterial({ color: '#9b9588', roughness: 1 });
@@ -194,7 +204,7 @@ export class World {
     const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(2.48, 2.3, 0.14), steel, 38), m = new THREE.Matrix4();
     for (let i = 0; i < 38; i++) ribs.setMatrixAt(i, m.makeTranslation(0, 1.35, -5.8 + i * 0.313)); ribs.castShadow = true; can.add(ribs);
     for (const x of [-1.2, 1.2]) for (const z of [-6, 6]) can.add(box(0.16, 2.6, 0.16, M.black, x, 1.35, z));
-    can.position.set(-152, 0, -50); this.add(can); this.solid(-152, -50, 2.6, 12.2);
+    can.position.set(-152, 0, -50); this.add(can); this.solid(-152, -50, 2.6, 12.2); this.shade.push([-152, -50, 4.2, 13.8]);
     const jb = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.3), new THREE.MeshStandardMaterial({ map: textTex(['JOB BOARD', 'Today: 3 jobs', 'Pick one'], '#f3ecd9', '#22303a', 512, 300), roughness: 0.8 }));
     jb.position.set(-150.68, 1.6, -50); jb.rotation.y = Math.PI / 2; this.add(jb, box(0.06, 1.42, 2.32, M.wood, -150.73, 1.6, -50));
     // material piles
@@ -203,13 +213,13 @@ export class World {
       for (let i = 0; i < nx * ny; i++) im.setMatrixAt(i, m.makeTranslation(c.x + (rnd() - 0.5) * 0.06, 0.2 + h2 * (((i / nx) | 0) + 0.5), c.z + (i % nx - (nx - 1) / 2) * w2));
       im.castShadow = im.receiveShadow = true; im.userData.wood = im.geometry; this.add(im); this.stacks.push(im);
       for (const x of [-len / 3, len / 3]) this.add(box(0.12, 0.2, nx * w2, M.woodDark, c.x + x, 0.1, c.z));
-      this.solid(c.x, c.z, len, nx * w2);
+      this.solid(c.x, c.z, len, nx * w2); this.shade.push([c.x, c.z, len + 0.9, nx * w2 + 0.9]);
     };
     stack(P.posts, 14, 7, 0.11, 0.11, 2.8, M.wood); stack(P.rails, 16, 9, 0.1, 0.05, 2.5, M.woodDark); stack(P.boards, 11, 26, 0.15, 0.028, 1.9, M.wood);
     this.rolls = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.155, 0.155, 1.5, 14).rotateZ(Math.PI / 2), M.galv, 10); for (let i = 0; i < 10; i++) this.rolls.setMatrixAt(i, m.makeTranslation(P.boards.x, 0.36 + ((i / 5) | 0) * 0.32, P.boards.z + (i % 5 - 2) * 0.33)); this.rolls.castShadow = true; this.add(this.rolls); // chain link mesh
     const bags = new THREE.Group();
     for (let y = 0; y < 5; y++) for (let i = 0; i < 6; i++) bags.add(box(0.62, 0.15, 0.42, M.bag, (i % 2 - 0.5) * 0.66, 0.24 + y * 0.145, ((i >> 1) - 1) * 0.45, 0.06));
-    this.bags = [...bags.children]; bags.position.copy(P.bags); this.add(bags, box(1.5, 0.16, 1.5, M.woodDark, P.bags.x, 0.08, P.bags.z)); this.solid(P.bags.x, P.bags.z, 1.5, 1.5);
+    this.bags = [...bags.children]; bags.position.copy(P.bags); this.add(bags, box(1.5, 0.16, 1.5, M.woodDark, P.bags.x, 0.08, P.bags.z)); this.solid(P.bags.x, P.bags.z, 1.5, 1.5); this.shade.push([P.bags.x, P.bags.z, 2.3, 2.3]);
     for (let i = 0; i < 3; i++) { const L = { ...look(), chain: false, picket: false }; for (const [k, h] of [gateFrame(), gateFrame({ ...L, chain: true, main: M.galv }), gateFrame({ ...L, picket: true })].entries()) { h.position.set(P.gate.x + 0.2 * i, 0.02, P.gate.z + 0.6); h.rotation.set(0, Math.PI / 2, 0.14); h.visible = !k; this.kits[k].push(h); this.add(h); } } this.solid(P.gate.x + 0.2, P.gate.z, 0.9, 1.4);
     const names: Record<Mat, string> = { posts: 'POSTS', rails: 'RAILS', boards: 'FENCING', bags: 'PORTLAND', gate: 'GATE KITS' };
     for (const k of Object.keys(P) as Mat[]) this.sign(P[k].x + 2.6, P[k].z, [names[k]], '#ef6c1a', '#ffffff', 1.5, 0.45, -Math.PI / 2, 1.9);
@@ -226,7 +236,7 @@ export class World {
     const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 17, bevelEnabled: false }), red); shell.position.z = -8.5; shell.castShadow = shell.receiveShadow = true; barn.add(shell);
     for (const s of [-1, 1]) for (const [x0, y0, x1, y1] of [[6.4, 4.2, 4.1, 7.5], [4.1, 7.5, 0, 9.35]]) { const L = Math.hypot(x1 - x0, y1 - y0), r = box(L + 0.1, 0.12, 18, tin, s * (x0 + x1) / 2, (y0 + y1) / 2, 0); r.rotation.z = -s * Math.atan2(y1 - y0, x0 - x1); barn.add(r); }
     barn.add(box(4.2, 4, 0.12, white, 0, 2, 8.52), box(3.9, 3.7, 0.16, red, 0, 1.95, 8.52)); for (const a of [-0.76, 0.76]) { const c = box(0.2, 5.1, 0.2, white, 0, 1.95, 8.55); c.rotation.z = a; barn.add(c); } barn.add(box(1.4, 1.4, 0.15, white, 0, 6.4, 8.52));
-    barn.position.set(-204, 0, -30); barn.rotation.y = Math.PI / 2; this.add(barn); this.solid(-204, -30, 17.6, 12.6);
+    barn.position.set(-204, 0, -30); barn.rotation.y = Math.PI / 2; this.add(barn); this.solid(-204, -30, 17.6, 12.6); this.shade.push([-204, -30, 21, 16], [-202, -60, 21, 21], [CRATES.wood.x, CRATES.wood.z, 6.4, 11], [CRATES.stone.x, CRATES.stone.z, 6.4, 11], [-191.5, -40, 3.6, 5]);
     // salt dome
     const dome = new THREE.Mesh(new THREE.SphereGeometry(8.5, 40, 18, 0.5, Math.PI * 2 - 1, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c9ccc6', roughness: 0.75, side: THREE.DoubleSide })); dome.scale.y = 0.95; dome.position.set(-202, 1.2, -60); dome.rotation.y = Math.PI; dome.castShadow = true; this.add(dome);
     const wall = new THREE.Mesh(new THREE.CylinderGeometry(8.55, 8.55, 1.3, 40, 1, true, 2.08, Math.PI * 2 - 1), M.concrete); (wall.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; wall.position.set(-202, 0.65, -60); this.add(wall);
@@ -266,7 +276,7 @@ export class World {
     houses.push([236, -24, 0]); for (const { dx } of STREETS) houses.push([147 + dx, -52, Math.PI / 2], [147 + dx, -24, Math.PI / 2], [199 + dx, -66, -Math.PI / 2]);
     houses.forEach(([x, z, r], i) => {
       if (x === 108 && z < 0) x = 112;
-      const h = makeHouse(walls[i % 6], roofs[i % 3]); h.position.set(x, 0, z); h.rotation.y = r; this.add(h); const t = Math.abs(Math.sin(r)) > 0.5; this.solid(x, z, t ? 9.4 : 12.4, t ? 12.4 : 9.4);
+      const h = makeHouse(walls[i % 6], roofs[i % 3]); h.position.set(x, 0, z); h.rotation.y = r; this.add(h); const t = Math.abs(Math.sin(r)) > 0.5; this.solid(x, z, t ? 9.4 : 12.4, t ? 12.4 : 9.4); this.shade.push([x, z, t ? 12.4 : 15.4, t ? 15.4 : 12.4]);
       if (!t) this.flat(x + 8.6 * (z < 0 ? 1 : -1), z < 0 ? -12.5 : 15.5, 3.4, 15, 0.035, M.concrete);
     });
     // trees
@@ -282,7 +292,7 @@ export class World {
     for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), k = 1 + 0.16 * Math.sin(v.x * 7 + v.y * 5) * Math.cos(v.z * 6); p.setXYZ(i, v.x * k, v.y * k, v.z * k); } leafG.computeVertexNormals();
     const leaf = new THREE.InstancedMesh(leafG, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), spots.length * 3);
     const o = new THREE.Object3D(), c = new THREE.Color();
-    spots.forEach(([x, z, s], i) => {
+    spots.forEach(([x, z, s], i) => { this.shade.push([x, z, 4.6 * s, 4.6 * s]);
       o.rotation.set(0, rnd() * 6, 0); o.position.set(x, 1.3 * s, z); o.scale.setScalar(s); o.updateMatrix(); trunk.setMatrixAt(i, o.matrix);
       for (let k = 0; k < 3; k++) {
         o.position.set(x + (rnd() - 0.5) * 1.6 * s, (3.1 + k * 0.85) * s, z + (rnd() - 0.5) * 1.6 * s); o.scale.set(1.75 * s, 1.35 * s, 1.75 * s).multiplyScalar(1 - k * 0.15); o.updateMatrix();
@@ -301,7 +311,7 @@ export class World {
 
   private site() {
     STREETS.forEach(({ dx }, i) => {
-      const h = makeHouse(['#dcd6c6', '#c4cdd1', '#d9c9a8'][i], ['#454b52', '#5a4238', '#3d4a3f'][i], 14, 10); h.position.set(197 + dx, 0, -23); this.add(h); this.solid(197 + dx, -23, 14.4, 10.4);
+      const h = makeHouse(['#dcd6c6', '#c4cdd1', '#d9c9a8'][i], ['#454b52', '#5a4238', '#3d4a3f'][i], 14, 10); h.position.set(197 + dx, 0, -23); this.add(h); this.solid(197 + dx, -23, 14.4, 10.4); this.shade.push([197 + dx, -23, 17.4, 13.4]);
       this.flat(185.5 + dx, -12.5, 4, 15, 0.035, M.concrete);
     });
     this.add(this.sitePile); this.customer.root.rotation.y = -0.9; this.add(this.customer.root);

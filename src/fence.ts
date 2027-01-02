@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FT, JOB, PER, PICKET } from './config';
 import { isBig, Job, meshed, postsAt, railsAlong, spacerFor } from './job';
+import { grounded } from './look';
 import { box, look, M, makePlug, netLength, netPanel, pipe } from './models';
 import { along, Box2, gateFrame, LAY, PIN, yawAt } from './world';
 
@@ -42,7 +43,7 @@ export class FenceView {
       for (let k = 0; k + 1 < cuts.length; k++) { const len = (cuts[k + 1] - cuts[k]) * FT, g = onLine((cuts[k] + cuts[k + 1]) / 2, PIN);
         g.add(box(0.03, 1.55, len - 0.06, grey, 0, 0.85, 0), box(0.06, 0.09, len, grey, 0.04, 0.45, 0), box(0.06, 0.09, len, grey, 0.04, 1.3, 0));
         for (let n = 0; n < 2; n++) g.add(box(0.1, 1.7, 0.1, grey, 0.05, 0.85, (n - 0.5) * len * 0.5));
-        g.userData.lean = 0.05 - 0.03 * i; pieces.push(g); }
+        g.add(grounded(0.9, len)); g.userData.lean = 0.05 - 0.03 * i; pieces.push(g); }
       this.panels.push(pieces);
     }
     if (this.old.length) this.root.add(...this.old, ...this.panels.flat());
@@ -71,7 +72,7 @@ export class FenceView {
       const p0 = this.at[i], s = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14).rotateX(-Math.PI / 2), paint); s.position.set(p0.x, 0.045, p0.z); this.marks.push(s);
       const h = new THREE.Group(), disc = new THREE.Mesh(new THREE.CircleGeometry(0.19, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1c130c' })); disc.position.y = 0.05; h.add(disc); h.position.copy(p0); this.holes.push(h);
       const pile = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8, 0, 6.3, 0, 1.5), M.dirt); pile.position.copy(along(f, PILE)); pile.castShadow = true; this.piles.push(pile);
-      const p = onLine(f), c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 18), M.concrete); c.position.y = 0.04; if (chain) { const end = isEnd(f), h = end ? 1.66 : 1.5, r = end ? 0.04 : 0.032, cap = new THREE.Mesh(new THREE.SphereGeometry(r + 0.006, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), galv); cap.position.y = h - 0.005; cap.castShadow = true; p.add(pipe(r, h, 'y', galv, 0, h / 2, 0), cap, c); if (end) for (const y of [0.25, 0.7, 1.15, TOP]) p.add(pipe(r + 0.006, 0.03, 'y', galv, 0, y, 0)); else p.add(pipe(0.033, 0.045, 'z', galv, 0, TOP, 0)); } else p.add(box(0.1, ph, 0.1, wood, 0, ph / 2, 0), box(0.13, 0.03, 0.13, dark, 0, ph + 0.01, 0), c); this.posts.push(p);
+      const p = onLine(f), c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 18), M.concrete); c.position.y = 0.04; if (chain) { const end = isEnd(f), h = end ? 1.66 : 1.5, r = end ? 0.04 : 0.032, cap = new THREE.Mesh(new THREE.SphereGeometry(r + 0.006, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), galv); cap.position.y = h - 0.005; cap.castShadow = true; p.add(pipe(r, h, 'y', galv, 0, h / 2, 0), cap, c); if (end) for (const y of [0.25, 0.7, 1.15, TOP]) p.add(pipe(r + 0.006, 0.03, 'y', galv, 0, y, 0)); else p.add(pipe(0.033, 0.045, 'z', galv, 0, TOP, 0)); } else p.add(box(0.1, ph, 0.1, wood, 0, ph / 2, 0), box(0.13, 0.03, 0.13, dark, 0, ph + 0.01, 0), c); p.add(grounded(0.75, 0.75)); this.posts.push(p);
     });
     for (let i = 1; i < ft.length - 1; i++) { // one bay: a group at its first post, pointing at the next
       const a = this.at[i], b = this.at[i + 1], len = a.distanceTo(b), g = new THREE.Group(); g.position.copy(a); g.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z));
@@ -88,7 +89,7 @@ export class FenceView {
         im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, 1.8, 0.145), wood, n);
         for (let k = 0; k < n; k++) { const back = k < n / 2, t = (k % (n / 2) + (back ? 0.25 : 0.75)) / (n / 2); im.setMatrixAt(k, m.makeTranslation(back ? 0.105 : 0.128, 0.98, -len * t)); im.setColorAt(k, c.setScalar(0.86 + ((k * 37) % 10) / 55)); }
       }
-      im.castShadow = im.receiveShadow = true; im.frustumCulled = false; g.add(...rails, im); this.bays.push({ g, rails, boards: im, net });
+      im.castShadow = im.receiveShadow = true; im.frustumCulled = false; g.add(...rails, im); if (!chain) { const s = grounded(kind === 'picket' ? 0.5 : 0.8, len + 0.3, 0.115, -len / 2); im.userData.shade = s; g.add(s); } this.bays.push({ g, rails, boards: im, net });
     }
     if (chain) { // the top rail: long lengths, each one sleeved into the last, straight over the line posts
       for (const r of railsAlong(JOB.actualFt)) { const a = along(r.from + 0.01), b = along(r.to - 0.01), len = a.distanceTo(b), g = new THREE.Group(); g.position.copy(a); g.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z)); g.add(pipe(0.024, len, 'z', galv, 0, TOP, -len / 2)); if (!isEnd(r.from)) g.add(pipe(0.029, 0.16, 'z', galv, 0, TOP, 0)); this.top.push(g); }
@@ -118,7 +119,7 @@ export class FenceView {
     j.sections.forEach((p, i) => {
       const b = this.bays[i]; if (b.net) { const up = i < hung, k = Math.min(1, p * 1.6); b.net.visible = up; b.net.position.set(0.042 + 0.03 * (1 - k), NET_Y - 0.03 * (1 - k), 0); b.boards.count = Math.floor(p * TIES + 0.001); b.boards.visible = b.boards.count > 0; if (up) this.wall(i, solid); return; }
       const two = (JOB.kind ?? 'board') === 'board'; if (two && p > 0) this.tops(i, j); if (JOB.kind === 'picket' && p > 0) this.pickets(i, j);
-      b.rails.forEach((r, k) => (r.visible = p > k * 0.1 * (two ? 0.5 : 1))); b.boards.count = two ? Math.floor((p < 0.5 ? Math.max(0, (p * 2 - 0.3) / 0.7) : p * 2) * PER.boards / 2 + 0.001) : JOB.kind === 'picket' ? Math.floor(Math.max(0, (p - PICKET.rails) / (1 - PICKET.rails)) * PER.boards + 0.01) : Math.floor(Math.max(0, (p - 0.3) / 0.7) * PER.boards + 0.001); b.boards.visible = b.boards.count > 0;
+      b.rails.forEach((r, k) => (r.visible = p > k * 0.1 * (two ? 0.5 : 1))); b.boards.count = two ? Math.floor((p < 0.5 ? Math.max(0, (p * 2 - 0.3) / 0.7) : p * 2) * PER.boards / 2 + 0.001) : JOB.kind === 'picket' ? Math.floor(Math.max(0, (p - PICKET.rails) / (1 - PICKET.rails)) * PER.boards + 0.01) : Math.floor(Math.max(0, (p - 0.3) / 0.7) * PER.boards + 0.001); b.boards.visible = b.boards.userData.shade.visible = b.boards.count > 0;
       if (p > 0) this.wall(i, solid);
     });
     this.gate!.visible = j.gateGap !== null; this.gate!.rotation.y = this.swing; { const br = this.gate!.getObjectByName('brace'); if (br) { const up = Math.abs(br.rotation.x); br.rotation.x = j.brace === 'down' ? -up : up; } } this.gate!.rotation.x = j.gateGap === 0.25 ? 0.02 : 0;
