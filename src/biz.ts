@@ -8,21 +8,23 @@ export interface Entry { day: number; what: string; amt: number; job?: string }
 export interface Invoice { id: string; customer: string; amt: number; sent: number; due: number; paid: boolean; note?: string; net?: number }
 export interface Review { day: number; customer: string; stars: number; text: string }
 export type Skill = 'dig' | 'build' | 'sell';
+/** A job you have sold and still have to do. `job` is how it stood when you punched out on dig day; until then nothing is in the ground. */
+export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job }
 export interface Books {
   cash: number; day: number; jobs: number;
   mode: 'test' | 'grind'; rep: number; ledger: Entry[]; invoices: Invoice[]; debt: number;
-  staff: Hand[]; gone: string[]; goals: Record<string, number>; passed: string[]; bailed: boolean; assets: string[]; lease: string[]; lost: string[]; won: { id: string; price: number; deposit: number; up?: boolean; spec?: JobSpec; co?: boolean } | null;
+  staff: Hand[]; gone: string[]; goals: Record<string, number>; passed: string[]; bailed: boolean; assets: string[]; lease: string[]; lost: string[]; signed: Signed[];
   skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number;
 }
 export const START = { test: 25000, grind: 1200 };
-export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 50, ledger: [] as Entry[], invoices: [] as Invoice[], debt: 0, staff: [] as Hand[], gone: [] as string[], goals: {} as Record<string, number>, passed: [] as string[], bailed: false, assets: [] as string[], lease: [] as string[], lost: [] as string[], won: null as Books['won'], skills: { dig: 0, build: 0, sell: 0 } as Record<Skill, number>, wear: (mode === 'grind' ? { dino: 55 } : {}) as Record<string, number>, reviews: [] as Review[], garage: -1 });
+export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 50, ledger: [] as Entry[], invoices: [] as Invoice[], debt: 0, staff: [] as Hand[], gone: [] as string[], goals: {} as Record<string, number>, passed: [] as string[], bailed: false, assets: [] as string[], lease: [] as string[], lost: [] as string[], signed: [] as Signed[], skills: { dig: 0, build: 0, sell: 0 } as Record<Skill, number>, wear: (mode === 'grind' ? { dino: 55 } : {}) as Record<string, number>, reviews: [] as Review[], garage: -1 });
 
-/** The big stuff. Buy it, lease it for one job, or sell it back for a bit over half. The beat-up '03 and the dump trailer are yours from the start. */
+/** The big stuff. Buy it, lease it by the day, or sell it back for a bit over half. The beat-up '03 and the dump trailer are yours from the start. */
 export const ASSETS = [
   { id: 'build', name: 'Build trailer', the: 'the build trailer', note: 'Compressor, nailer and chop saw. No building without one.', price: 3500, lease: 140 },
   { id: 'mammoth', name: 'Mammoth', the: 'the Mammoth', note: 'Augers the holes and pulls old posts. Without it you dig by hand and cannot pull posts set in concrete.', price: 9000, lease: 320 },
-  { id: 'yacht', name: 'The Yacht', the: 'the Yacht', note: 'Pulls a trailer like nothing is back there.', price: 6000, lease: 220 },
-  { id: '19', name: 'The 19', the: 'the 19', note: 'Newest truck. Quick.', price: 10000, lease: 360 },
+  { id: 'yacht', name: 'The Yacht', the: 'the Yacht', note: 'Pulls a trailer like nothing is back there.', price: 6000, lease: 110 },
+  { id: '19', name: 'The 19', the: 'the 19', note: 'Newest truck. Quick.', price: 10000, lease: 180 },
 ];
 export const ROLES: Record<J.Mate['role'], { name: string; note: string; rate: number }> = {
   labourer: { name: 'Labourer', note: 'Best on dirt and feeding boards. Will dig, and can set posts or nail a step slower.', rate: 14 },
@@ -31,7 +33,7 @@ export const ROLES: Record<J.Mate['role'], { name: string; note: string; rate: n
 /** One person on the payroll. `sure` is the chance they turn up in the morning, and nobody tells you that number. */
 export interface Hand extends J.Mate { rate: number; want: number; sure: number; jobs: number; missed: number; sore: number; off?: boolean }
 export const BANK = { base: 3000, perJob: 500, max: 15000, rate: 0.01, overdraft: 0.03, chunk: 1000, floor: 1500, bail: 3000 };
-export const TERMS = { deposit: 0.3, holdback: 0.2, lateRush: 0.1, resale: 0.6, stone: 40, overhead: 180, upsell: 0.65, dayHours: 11, early: 0.2, builderNet: 3, builderCut: 0.92, rock: 80, rockHours: 0.75 };
+export const TERMS = { deposit: 0.3, holdback: 0.2, late: 0.05, lateRush: 0.1, lateMax: 0.3, patience: 3, resale: 0.6, stone: 40, overhead: 180, upsell: 0.65, dayHours: 11, early: 0.2, builderNet: 3, builderCut: 0.92, rock: 80, rockHours: 0.75 };
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 10000) / 10000; };
 const round = (n: number, to = 10) => Math.round(n / to) * to;
@@ -46,7 +48,7 @@ export const WEATHER: Record<Sky, { name: string; note: string; dig: number; hou
 export const weatherOf = (day: number): Sky => { const h = hash('sky' + day); return day === 0 || h < 0.58 ? 'sun' : h < 0.76 ? 'heat' : 'rain'; };
 
 /** Money in or out, written in the books. Cash can go below zero: that is the overdraft, and it costs more than the line of credit. */
-export function post(b: Books, what: string, amt: number, job?: string) { if (!amt) return; b.cash += amt; b.ledger.push({ day: b.day, what, amt, ...(job ? { job } : {}) }); if (b.ledger.length > 80) b.ledger.splice(0, b.ledger.length - 80); }
+export function post(b: Books, what: string, amt: number, job?: string) { if (!amt) return; b.cash += amt; b.ledger.push({ day: b.day, what, amt, ...(job ? { job } : {}) }); if (b.ledger.length > 240) b.ledger.splice(0, b.ledger.length - 240); }
 export const has = (b: Books, id: string) => id === 'dino' || b.mode === 'test' || b.assets.includes(id) || b.lease.includes(id);
 export const jobNet = (b: Books, job: string) => b.ledger.filter(e => e.job === job).reduce((t, e) => t + e.amt, 0);
 
@@ -60,44 +62,69 @@ export const QUOTES: [string, number][] = [['Sharpen the pencil', 0.9], ['Fair p
 export const quotePrice = (spec: JobSpec, mult: number) => round(spec.payout * mult);
 /** What the job costs you in material, stone and delivery, before wages and leases. Call it after the job is picked. */
 export function estimate(spec: JobSpec) { const t = J.takeoff(spec.actualFt); return round(MAT_KEYS.reduce((s, m) => s + t[m] * MATS[m].price, 0) + Math.ceil(J.postsAt(spec.actualFt).length / PER.postsPerYard) * TERMS.stone + (spec.yardLumber ? 0 : DELIVERY.fee)); }
-/** Hand in a price. Win it and the deposit lands the same day. */
-export function quote(b: Books, spec: JobSpec, price: number): boolean {
-  if (price > ceiling(b, spec)) { b.lost.push(spec.id); return false; }
-  sign(b, spec, price); return true;
+
+// ---------- the schedule ----------
+/** Days of work in a job for one person, and never less than a dig day and a build day. */
+export const workDays = (spec: JobSpec) => Math.max(2, Math.ceil(spec.budgetHours / TERMS.dayHours));
+export interface Promise { name: string; days: number; price: number }
+/** When you say it will be done. A tight date is worth a bit more to them, a loose one a bit less. A rush job and a builder do not give you a choice. */
+export function promises(spec: JobSpec): Promise[] {
+  const w = workDays(spec); if (spec.acct) return [{ name: 'Their date', days: w + 5, price: 1 }]; if (spec.rush) return [{ name: 'Rush', days: w + 1, price: 1 }];
+  return [{ name: 'Normal', days: w + 3, price: 1 }, { name: 'Tight', days: w + 1, price: 1.05 }, { name: 'Loose', days: w + 5, price: 0.95 }];
 }
-/** The job is yours at this price. A builder on account pays nothing down. */
-export function sign(b: Books, spec: JobSpec, price: number) { const deposit = spec.acct ? 0 : round(price * TERMS.deposit); b.won = { id: spec.id, price, deposit, spec: { ...spec }, ...(spec.grade ? { up: true } : {}) }; post(b, `Deposit, ${spec.customer}`, deposit, spec.id); }
-/** Job is done: the balance becomes an invoice. Nothing comes in until you send it. */
-export function bill(b: Books, spec: JobSpec, callback: boolean, late = false) {
-  if (!b.won) return null; const slow = late && !!spec.rush, hold = (callback ? round(b.won.price * TERMS.holdback) : 0) + (slow ? round(b.won.price * TERMS.lateRush) : 0);
-  const inv: Invoice = { id: spec.id, customer: spec.customer, amt: b.won.price - b.won.deposit - hold, sent: -1, due: -1, paid: false, ...(spec.acct ? { net: TERMS.builderNet } : {}), ...(hold ? { note: `They held back $${hold} ${callback && slow ? 'over the callback and for running late' : callback ? 'over the callback' : 'because the rush job ran late'}.` } : {}) };
-  b.invoices.push(inv); b.won = null; return inv;
+export const deal = (b: Books, id: string) => b.signed.find(s => s.id === id);
+/** One signed job to a street. There is only the one lot on each. */
+export const streetFree = (b: Books, spec: JobSpec) => !b.signed.some(s => s.spec.lot === spec.lot);
+/** Days past the promise, if it got finished today. */
+export const daysLate = (b: Books, id: string) => Math.max(0, b.day - (deal(b, id)?.due ?? Infinity));
+/** Nobody waits forever. If you are well past the day and have not dug a hole, they want the deposit back. `busy` is the job you are on right now. */
+export function dropped(b: Books, busy = ''): Signed[] { const out = b.signed.filter(s => !s.job && s.id !== busy && daysLate(b, s.id) >= TERMS.patience); out.forEach(s => walkAway(b, s.id)); return out; }
+
+/** Hand in a price. Win it and the deposit lands the same day. */
+export function quote(b: Books, spec: JobSpec, price: number, when = promises(spec)[0]): boolean {
+  if (price > Math.round(ceiling(b, spec) * when.price)) { b.lost.push(spec.id); return false; }
+  sign(b, spec, price, when); return true;
+}
+/** The job is yours at this price, for this date. A builder on account pays nothing down. */
+export function sign(b: Books, spec: JobSpec, price: number, when = promises(spec)[0]): Signed { const deposit = spec.acct ? 0 : round(price * TERMS.deposit), s: Signed = { id: spec.id, price, deposit, due: b.day + when.days, spec: { ...spec } }; b.signed.push(s); post(b, `Deposit, ${spec.customer}`, deposit, spec.id); return s; }
+/** Job is done: the balance becomes an invoice. Every day late comes off it. Nothing comes in until you send it. */
+export function bill(b: Books, spec: JobSpec, callback: boolean, late = 0) {
+  const s = deal(b, spec.id); if (!s) return null; const cb = callback ? round(s.price * TERMS.holdback) : 0, slow = round(s.price * Math.min(TERMS.lateMax, late * (spec.rush ? TERMS.lateRush : TERMS.late))), hold = cb + slow;
+  const inv: Invoice = { id: spec.id, customer: spec.customer, amt: s.price - s.deposit - hold, sent: -1, due: -1, paid: false, ...(spec.acct ? { net: TERMS.builderNet } : {}), ...(hold ? { note: `They held back $${hold} ${[cb && 'over the callback', slow && `for being ${late} day${late > 1 ? 's' : ''} late`].filter(Boolean).join(' and ')}.` } : {}) };
+  b.invoices.push(inv); b.signed = b.signed.filter(x => x !== s); return inv;
+}
+/** The end of a job for a customer, all in one place: the review, the invoice, your name in town and what you kept. `hours` leaves out what the weather cost. */
+export function closeJob(b: Books, spec: JobSpec, r: { score: number; callback: boolean }, hours: number) {
+  const price = deal(b, spec.id)?.price ?? 0, late = daysLate(b, spec.id), rev = review(b, spec, r.score, r.callback, late), inv = bill(b, spec, r.callback, late), word = rate(b, r.score, r.callback, late, mood(spec).fussy);
+  const quick = !r.callback && !late && hours < spec.budgetHours * (1 - TERMS.early); if (quick) b.rep = Math.min(100, b.rep + 1);
+  return { price, late, rev, inv, word, quick, net: jobNet(b, spec.id) + (inv?.amt ?? 0) };
 }
 export function send(b: Books, inv: Invoice) { if (inv.sent >= 0) return; inv.sent = b.day; inv.due = b.day + (inv.net ?? 1 + (hash(inv.id + 'pay') < 0.35 ? 1 : 0)); }
 export const creditLimit = (b: Books) => Math.min(BANK.max, BANK.base + b.jobs * BANK.perJob);
 export function borrow(b: Books) { if (b.debt + BANK.chunk > creditLimit(b)) return false; b.debt += BANK.chunk; post(b, 'Line of credit, drawn', BANK.chunk); return true; }
 export function repay(b: Books) { const n = Math.min(BANK.chunk, b.debt, Math.max(0, b.cash)); if (n <= 0) return false; b.debt -= n; post(b, 'Line of credit, paid down', -n); return true; }
-/** A new morning: the overhead comes out whether you worked or not, sent invoices that are due get paid, the bank takes its interest, and one-job leases are over. */
-export function morning(b: Books, sameJob = false) {
+/** A new morning: the overhead comes out whether you worked or not, sent invoices that are due get paid and the bank takes its interest. Leases end overnight, unless a long day `runsOn`, and then you pay for another day of them. */
+export function morning(b: Books, runsOn = false, job?: string) {
   const paid: Invoice[] = []; post(b, 'Overhead: insurance, truck and yard', -TERMS.overhead);
+  if (runsOn) for (const a of ASSETS) if (b.lease.includes(a.id)) post(b, `Lease, ${a.the}, another day`, -a.lease, job);
   for (const i of b.invoices) if (!i.paid && i.sent >= 0 && b.day >= i.due) { i.paid = true; post(b, `Paid, ${i.customer}`, i.amt, i.id); paid.push(i); }
   b.invoices = b.invoices.filter(i => !i.paid);
   if (b.debt > 0) post(b, 'Interest, line of credit', -Math.ceil(b.debt * BANK.rate));
   if (b.cash < 0) post(b, 'Overdraft charge', -Math.ceil(-b.cash * BANK.overdraft));
-  if (!sameJob) b.lease = []; b.lost = []; b.passed = []; return paid;
+  if (!runsOn) b.lease = []; b.lost = []; b.passed = []; return paid;
 }
 /** Word gets around. A clean job lifts what people will pay you; a callback costs you the street. */
-/** `over` is how far past the promised hours the job ran, as a fraction. */
-export function rate(b: Books, score: number, callback: boolean, over = 0, fussy = 0) { const d = STARS[stars(score, callback, over, fussy)]; b.rep = Math.max(0, Math.min(100, b.rep + d)); return d; }
-/** One to five stars. A fussy customer wants five more points for the same star; an easy one lets five go. Running late costs a star, very late two. */
-export const stars = (score: number, callback: boolean, over = 0, fussy = 0) => callback ? 1 : Math.max(1, (score >= Math.min(100, 95 + fussy) ? 5 : score >= 85 + fussy ? 4 : score >= 70 + fussy ? 3 : 2) - (over > 0.1 ? 2 : over > 0 ? 1 : 0));
+/** `late` is days past the promise. */
+export function rate(b: Books, score: number, callback: boolean, late = 0, fussy = 0) { const d = STARS[stars(score, callback, late, fussy)]; b.rep = Math.max(0, Math.min(100, b.rep + d)); return d; }
+/** One to five stars. A fussy customer wants five more points for the same star; an easy one lets five go. Every day late costs a star. */
+export const stars = (score: number, callback: boolean, late = 0, fussy = 0) => callback ? 1 : Math.max(1, (score >= Math.min(100, 95 + fussy) ? 5 : score >= 85 + fussy ? 4 : score >= 70 + fussy ? 3 : 2) - late);
 const STARS = [0, -12, -6, 0, 2, 5];
 /** What kind of customer this is. You only get a hint before you sign. */
 export function mood(spec: JobSpec) { const h = hash(spec.id + 'mood'); return spec.acct ? { fussy: 0, hint: 'A builder. Fixed price, no haggling, and they pay slow.' } : h < 0.25 ? { fussy: 5, hint: 'Fussy. They will go over it with a level.' } : h < 0.6 ? { fussy: -5, hint: 'Easy to deal with.' } : { fussy: 0, hint: '' }; }
 const SAID = ['', 'Had to call them back to fix it. Would not hire again.', 'Not happy with how it turned out.', 'It is a fence. It is fine.', 'Good fence, good people.', 'Best fence on the street. Call them.'];
 /** The customer has their say, and the town reads it. */
-export function review(b: Books, spec: JobSpec, score: number, callback: boolean, over = 0) {
-  const n = stars(score, callback, over, mood(spec).fussy), r: Review = { day: b.day, customer: spec.customer, stars: n, text: over > 0 && n < 5 && !callback ? `${SAID[n]} Took longer than they said.` : SAID[n] };
+export function review(b: Books, spec: JobSpec, score: number, callback: boolean, late = 0) {
+  const n = stars(score, callback, late, mood(spec).fussy), r: Review = { day: b.day, customer: spec.customer, stars: n, text: late > 0 && !callback ? `${SAID[n]} Took longer than they said.` : SAID[n] };
   b.reviews.push(r); if (b.reviews.length > 8) b.reviews.shift(); return r;
 }
 export const starAvg = (b: Books) => b.reviews.length ? Math.round(b.reviews.reduce((t, r) => t + r.stars, 0) / b.reviews.length * 10) / 10 : 0;
@@ -136,7 +163,7 @@ export function builderJob(day: number, rep: number, board: (seed: number) => Jo
   return { ...rest, id: `${day}-b`, customer: BUILDER, acct: true, saidFt: j.actualFt, blurb: `New house, fence goes in before they move in. ${j.blurb.replace('Rush job: tight hours, and it pays for it. ', '')}`, payout: round(Math.round(j.actualFt * 0.5 * KINDS[j.kind ?? 'board'].price) * 100 * TERMS.builderCut + (j.runs.length - 1) * 200), budgetHours: Math.round(j.budgetHours / (j.rush ? 0.9 : 1)) };
 }
 /** Rock in the holes is extra. You get to ask once per signed job, even if you start it over, so ask when you know how many. A price shopper says no. */
-export function changeOrder(b: Books, spec: JobSpec, holes: number) { if (!b.won || b.won.co) return 0; b.won.co = true; if (lead(spec, b.rep).shopper) return 0; const n = holes * TERMS.rock; b.won.price += n; return n; }
+export function changeOrder(b: Books, spec: JobSpec, holes: number) { const s = deal(b, spec.id); if (!s || s.co) return 0; s.co = true; if (lead(spec, b.rep).shopper) return 0; const n = holes * TERMS.rock; s.price += n; return n; }
 /** A bad name means the phone rings less. */
 export const leadCount = (rep: number) => rep < 30 ? 2 : 3;
 
@@ -183,11 +210,11 @@ export function afterJob(b: Books, crew: J.Mate[]): string[] {
 /** The bank lets you go a little overdrawn and then says no. */
 export const canSpend = (b: Books, amt: number) => b.cash - amt >= -BANK.floor;
 /** Out of cash, out of credit and nothing left to sell. */
-export const broke = (b: Books) => b.mode === 'grind' && b.cash < -BANK.floor / 2 && b.debt + BANK.chunk > creditLimit(b) && !b.assets.length && !b.invoices.length && !b.won;
+export const broke = (b: Books) => b.mode === 'grind' && b.cash < -BANK.floor / 2 && b.debt + BANK.chunk > creditLimit(b) && !b.assets.length && !b.invoices.length && !b.signed.length;
 /** One bail-out per company. It all has to be paid back. */
 export function bail(b: Books) { if (b.bailed) return false; b.bailed = true; b.debt += BANK.bail; post(b, 'Bail-out loan from the bank', BANK.bail); b.rep = Math.max(0, b.rep - 10); return true; }
-/** Hand a signed job back before you start it. The deposit goes back and the street hears about it. */
-export function walkAway(b: Books) { if (!b.won) return; post(b, 'Deposit handed back', -b.won.deposit, b.won.id); b.lost.push(b.won.id); b.won = null; b.rep = Math.max(0, b.rep - 8); }
+/** Hand a signed job back before you dig it. The deposit goes back and the street hears about it. */
+export function walkAway(b: Books, id: string) { const s = deal(b, id); if (!s) return; post(b, 'Deposit handed back', -s.deposit, id); b.lost.push(id); b.signed = b.signed.filter(x => x !== s); b.rep = Math.max(0, b.rep - 8); }
 /** Ask for the better material. Price shoppers never go for it, and some others do not either. You get one ask, and a no cools them off a bit. */
 export function pitch(b: Books, spec: JobSpec): boolean { if (!lead(spec, b.rep).shopper && hash(spec.id + 'up') < TERMS.upsell) return true; if (!b.passed.includes(spec.id)) b.passed.push(spec.id); return false; }
 /** The most this customer will pay you today. */

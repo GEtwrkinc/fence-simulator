@@ -149,6 +149,8 @@ export function pickUp(j: Job): Mat | null {
 /** Use material: off the ground first, then off the truck. Never more than there is. */
 function take(j: Job, m: Mat, n: number) { const g = Math.min(n, j.ground[m]); j.ground[m] -= g; j.bed[m] -= Math.min(n - g, j.bed[m]); }
 
+/** What came out of the yard's own piles for this job. */
+export const yardCost = (j: Job) => { const y = yardStock(); return MAT_KEYS.reduce((t, m) => t + Math.max(0, y[m] - j.stock[m]) * MATS[m].price, 0); };
 export const orderCost = (b: Bed) => MAT_KEYS.reduce((t, m) => t + b[m] * MATS[m].price, 0);
 export function order(j: Job, to: Order['to'], mats: Bed): boolean {
   if (j.order || orderCost(mats) <= 0) return false;
@@ -242,7 +244,8 @@ export const emptied = (j: Job) => j.scraps !== 'trailer' && j.oldWood !== 'trai
 export const dumped = (j: Job) => j.day === 2 ? j.scraps !== 'trailer' : emptied(j);
 /** Dig day wraps once the posts are in. Build day wraps once the customer has walked it. */
 export const dumpTime = (j: Job) => j.day === 1 ? j.laidOut && j.holes.every(h => h.set) : j.walked;
-export function nextDay(j: Job) { j.day = 2; j.rigOut = false; j.dayStart = j.hours; j.tasks = {}; j.crewWet = {}; }
+/** Dig day is done. Anything still on the road gets dropped off before morning. */
+export function nextDay(j: Job) { if (j.order) deliver(j); j.day = 2; j.rigOut = false; j.dayStart = j.hours; j.tasks = {}; j.crewWet = {}; }
 
 // ---------- handing work to an employee ----------
 /** An employee on this job. Skill runs 1 to 5. */

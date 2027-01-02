@@ -14,8 +14,9 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Wait out the weather** on a signed job, or have your guy move the stone truck if it parks in your way.
 - **Fences have corners.** The big job on the board is often a backyard: down the side, across the back, and sometimes back up to the house. A stake goes on every pin, every corner gets a post, and every bay is 8 ft.
 - **You run the company.** Jobs come in as leads. You quote a price and they sign or go elsewhere. A signed job pays a deposit; the rest comes in only after you send the invoice from the books.
+- **A schedule.** Hold up to three signed jobs, one to a street. Each has the day you promised it for: a tight date pays a bit more, a loose one a bit less. Dig one while the concrete sets on another. Every day late costs 5% and a star (10% on a rush job), and if you are three days late without a hole in the ground they cancel.
 - **The books and the bank.** Every dollar in and out is written down. The bank has a line of credit, and going overdrawn costs more.
-- **Buy, lease or sell.** Trucks, the Mammoth and the build trailer can be bought, leased for one job, or sold back. Buying beats leasing after about ten jobs.
+- **Buy, lease or sell.** Trucks, the Mammoth and the build trailer can be bought, leased by the day, or sold back. You only need the Mammoth on dig day and the build trailer on build day. Buying beats leasing after about ten jobs.
 - **Two ways to start.** Testing gives you everything. A new player gets the grind. It starts you with a beat-up '03, a dump trailer and $1,200. Switch in the books.
 - **Your name in town** goes up with clean jobs and down with callbacks, and it moves what customers will pay.
 - **Weather.** It is always summer, but some days are a heat wave and some days it rains. Both cost you hours, and rain makes digging slow. The board shows today and tomorrow, so you can wait a day out.

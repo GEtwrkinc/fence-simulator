@@ -10,7 +10,7 @@ describe('running the company', () => {
     const g = books(), t = books('test');
     expect(g.cash).toBe(B.START.grind); expect(B.has(g, 'dino')).toBe(true); expect(B.has(g, 'mammoth')).toBe(false); expect(B.has(g, 'build')).toBe(false);
     expect(B.ASSETS.every(a => B.has(t, a.id))).toBe(true);
-    g.lease.push('build'); expect(B.has(g, 'build')).toBe(true); B.morning(g); expect(B.has(g, 'build')).toBe(false); // a lease is one job
+    g.lease.push('build'); expect(B.has(g, 'build')).toBe(true); B.morning(g); expect(B.has(g, 'build')).toBe(false); // a lease is one day
   });
   it('a lead has a price it will not go over, and a better name lifts it', () => {
     const leads = Array.from({ length: 12 }, (_, d) => makeBoard(d)).flat();
@@ -20,21 +20,21 @@ describe('running the company', () => {
   });
   it('a quote that is too rich loses the lead; a win pays the deposit', () => {
     const b = books(), j = makeBoard(3)[0], L = B.lead(j, b.rep);
-    expect(B.quote(b, j, L.max + 10)).toBe(false); expect(b.lost).toEqual([j.id]); expect(b.cash).toBe(B.START.grind); expect(b.won).toBeNull();
-    const k = makeBoard(3)[1], p = B.lead(k, b.rep).max; expect(B.quote(b, k, p)).toBe(true); expect(b.won!.price).toBe(p); expect(b.cash).toBe(B.START.grind + b.won!.deposit); expect(b.won!.deposit).toBeCloseTo(p * 0.3, -2);
+    expect(B.quote(b, j, L.max + 10)).toBe(false); expect(b.lost).toEqual([j.id]); expect(b.cash).toBe(B.START.grind); expect(b.signed).toEqual([]);
+    const k = makeBoard(3)[1], p = B.lead(k, b.rep).max; expect(B.quote(b, k, p)).toBe(true); const w = B.deal(b, k.id)!; expect(w.price).toBe(p); expect(b.cash).toBe(B.START.grind + w.deposit); expect(w.deposit).toBeCloseTo(p * 0.3, -2);
   });
   it('nothing comes in until the invoice is sent, then it pays a day or two later', () => {
-    const b = books(), j = makeBoard(3)[1]; B.quote(b, j, j.payout); const dep = b.won!.deposit, inv = B.bill(b, j, false)!;
-    expect(inv.amt).toBe(j.payout - dep); expect(b.won).toBeNull();
+    const b = books(), j = makeBoard(3)[1]; B.quote(b, j, j.payout); const dep = b.signed[0].deposit, inv = B.bill(b, j, false)!;
+    expect(inv.amt).toBe(j.payout - dep); expect(b.signed).toEqual([]);
     for (let d = 0; d < 4; d++) { b.day++; B.morning(b); } expect(b.cash).toBe(B.START.grind + dep - 4 * B.TERMS.overhead); expect(b.invoices.length).toBe(1);
     B.send(b, inv); expect(inv.due - b.day).toBeGreaterThanOrEqual(1); expect(inv.due - b.day).toBeLessThanOrEqual(2);
     b.day = inv.due; const paid = B.morning(b); expect(paid.length).toBe(1); expect(b.cash).toBe(B.START.grind + j.payout - 5 * B.TERMS.overhead); expect(b.invoices.length).toBe(0); expect(B.jobNet(b, j.id)).toBe(j.payout);
   });
   it('a callback gets money held back and costs your name', () => {
-    const b = books(), j = makeBoard(3)[1]; B.quote(b, j, j.payout); const dep = b.won!.deposit, inv = B.bill(b, j, true)!;
+    const b = books(), j = makeBoard(3)[1]; B.quote(b, j, j.payout); const dep = b.signed[0].deposit, inv = B.bill(b, j, true)!;
     expect(inv.amt).toBeLessThan(j.payout - dep); expect(inv.note).toContain('held back');
-    expect(B.rate(b, 60, true)).toBeLessThan(0); expect(b.rep).toBe(38); expect(B.rate({ ...b }, 100, false, 0.05)).toBe(2); expect(B.rate({ ...b }, 100, false, 0.3)).toBe(0); expect(B.leadCount(20)).toBe(2);
-    const rush = { ...j, rush: true as const }, c = books(); B.quote(c, rush, 1000); expect(B.bill(c, rush, false, true)!.amt).toBe(1000 - 300 - 100); const calm = { ...j, rush: false }, d = books(); B.quote(d, calm, 1000); expect(B.bill(d, calm, false, true)!.amt).toBe(700); expect(B.rate(b, 100, false)).toBe(5); b.rep = 99; B.rate(b, 100, false); expect(b.rep).toBe(100);
+    expect(B.rate(b, 60, true)).toBeLessThan(0); expect(b.rep).toBe(38); expect(B.rate({ ...b }, 100, false, 1)).toBe(2); expect(B.rate({ ...b }, 100, false, 2)).toBe(0); expect(B.leadCount(20)).toBe(2);
+    const rush = { ...j, rush: true as const }, c = books(); B.quote(c, rush, 1000); expect(B.bill(c, rush, false, 1)!.amt).toBe(1000 - 300 - 100); const calm = { ...j, rush: false }, d = books(); B.quote(d, calm, 1000); expect(B.bill(d, calm, false, 1)!.amt).toBe(650); const e = books(); B.quote(e, calm, 1000); const inv9 = B.bill(e, calm, true, 9)!; expect(inv9.amt).toBe(200); expect(inv9.note).toContain('9 days late'); expect(B.rate(b, 100, false)).toBe(5); b.rep = 99; B.rate(b, 100, false); expect(b.rep).toBe(100);
   });
   it('the bank lends up to a limit that grows with jobs, and charges for it', () => {
     const b = books(); expect(B.creditLimit(b)).toBe(3000); for (let i = 0; i < 3; i++) expect(B.borrow(b)).toBe(true); expect(B.borrow(b)).toBe(false); expect(b.debt).toBe(3000); expect(b.cash).toBe(4200);
@@ -61,13 +61,13 @@ describe('running the company', () => {
     expect(c.payout - B.estimate(c)).toBeGreaterThan(j.payout - base); // the upsell is worth it
     const chain = Array.from({ length: 30 }, (_, d) => makeBoard(d)).flat().find(s => s.kind === 'chain')!, k = upgrade(chain); expect(k.grade).toBe('black'); expect(k.fence).toContain('black');
     pickJob(CLASSIC); expect(JOB.grade).toBeUndefined(); expect(MATS.posts.name).toBe('Posts, 4x4');
-    const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 0 }; B.quote(b, c, 100); expect(b.won!.up).toBe(true);
+    const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 0 }; B.quote(b, c, 100); expect(b.signed[0].spec.grade).toBe('cedar');
   });
   it('a signed job keeps its own spec, so it survives the board changing', () => {
-    const b = books(), j = upgrade(makeBoard(3)[1]); B.quote(b, j, 100); expect(b.won!.spec!.id).toBe(j.id); expect(b.won!.spec!.grade).toBe(j.grade);
+    const b = books(), j = upgrade(makeBoard(3)[1]); B.quote(b, j, 100); expect(b.signed[0].spec.id).toBe(j.id); expect(b.signed[0].spec.grade).toBe(j.grade);
   });
   it('customers leave stars: fussy ones are harder to please, and late costs a star', () => {
-    expect(B.stars(100, false)).toBe(5); expect(B.stars(96, false, 0, 5)).toBe(4); expect(B.stars(91, false, 0, -5)).toBe(5); expect(B.stars(100, false, 0.05)).toBe(4); expect(B.stars(100, false, 0.5)).toBe(3); expect(B.stars(100, true)).toBe(1); expect(B.stars(40, false, 0.5)).toBe(1);
+    expect(B.stars(100, false)).toBe(5); expect(B.stars(96, false, 0, 5)).toBe(4); expect(B.stars(91, false, 0, -5)).toBe(5); expect(B.stars(100, false, 1)).toBe(4); expect(B.stars(100, false, 2)).toBe(3); expect(B.stars(100, true)).toBe(1); expect(B.stars(40, false, 2)).toBe(1);
     const leads = Array.from({ length: 20 }, (_, d) => makeBoard(d)).flat(); expect(new Set(leads.map(j => B.mood(j).fussy)).size).toBe(3);
     const b = books(); for (let i = 0; i < 10; i++) B.review(b, leads[i], 100, false); expect(b.reviews.length).toBe(8); expect(B.starAvg(b)).toBeGreaterThan(4); const r = B.review(b, leads[0], 100, true); expect(r.stars).toBe(1); expect(B.starAvg(b)).toBeLessThan(5);
   });
@@ -87,13 +87,13 @@ describe('running the company', () => {
     const days = Array.from({ length: 60 }, (_, d) => d); expect(days.every(d => B.builderJob(d, 50, makeBoard) === null)).toBe(true);
     const got = days.map(d => B.builderJob(d, 70, makeBoard)).filter(Boolean) as ReturnType<typeof makeBoard>; expect(got.length).toBeGreaterThan(20); expect(got.length).toBeLessThan(50);
     const j = got[0], b = books(); expect(j.acct).toBe(true); expect(j.rush).toBeUndefined(); expect(j.saidFt).toBe(j.actualFt); expect(j.payout).toBeLessThan(j.actualFt * 50 + 500);
-    B.sign(b, j, j.payout); expect(b.won!.deposit).toBe(0); expect(b.cash).toBe(B.START.grind); const inv = B.bill(b, j, false)!; expect(inv.amt).toBe(j.payout); B.send(b, inv); expect(inv.due - b.day).toBe(B.TERMS.builderNet);
+    B.sign(b, j, j.payout); expect(b.signed[0].deposit).toBe(0); expect(b.cash).toBe(B.START.grind); const inv = B.bill(b, j, false)!; expect(inv.amt).toBe(j.payout); B.send(b, inv); expect(inv.due - b.day).toBe(B.TERMS.builderNet);
   });
   it('rock is extra if the customer agrees, and a price shopper does not', () => {
     const leads = Array.from({ length: 20 }, (_, d) => makeBoard(d)).flat(), cheap = leads.find(j => B.lead(j, 50).shopper)!, fair = leads.find(j => !B.lead(j, 50).shopper)!;
-    const b = books(); B.quote(b, fair, 100); expect(B.changeOrder(b, fair, 2)).toBe(2 * B.TERMS.rock); expect(b.won!.price).toBe(100 + 2 * B.TERMS.rock);
-    expect(B.changeOrder(b, fair, 2)).toBe(0); expect(b.won!.price).toBe(100 + 2 * B.TERMS.rock); // one ask per signed job, even after starting it over
-    const c = books(); B.quote(c, cheap, 100); expect(B.changeOrder(c, cheap, 2)).toBe(0); expect(c.won!.price).toBe(100);
+    const b = books(); B.quote(b, fair, 100); expect(B.changeOrder(b, fair, 2)).toBe(2 * B.TERMS.rock); expect(b.signed[0].price).toBe(100 + 2 * B.TERMS.rock);
+    expect(B.changeOrder(b, fair, 2)).toBe(0); expect(b.signed[0].price).toBe(100 + 2 * B.TERMS.rock); // one ask per signed job, even after starting it over
+    const c = books(); B.quote(c, cheap, 100); expect(B.changeOrder(c, cheap, 2)).toBe(0); expect(c.signed[0].price).toBe(100);
   });
   it('people differ in skill, pay and turning up, and the board of applicants changes', () => {
     const all = Array.from({ length: 40 }, (_, w) => { const b = books(); b.day = w * 4; return B.applicants(b); }).flat();
@@ -107,14 +107,14 @@ describe('running the company', () => {
     for (let i = 0; i < 3; i++) B.afterJob(b, crew); expect(b.staff.length).toBe(0); expect(B.applicants(b).some(x => x.id === h.id)).toBe(false);
     const c = books(); B.hire(c, h); c.staff[0].off = true; expect(B.rollCall(c).here).toEqual([]); for (let i = 0; i < 3; i++) B.afterJob(c, []); expect(c.staff.length).toBe(0);
   });
-  it('buying beats leasing after about ten jobs, and a mid-job morning keeps the lease', () => {
-    for (const a of B.ASSETS) { const n = a.price * (1 - B.TERMS.resale) / a.lease; expect(n).toBeGreaterThan(8); expect(n).toBeLessThan(13); }
-    const b = books(); b.lease.push('build'); B.morning(b, true); expect(b.lease).toEqual(['build']); expect(b.cash).toBe(B.START.grind - B.TERMS.overhead); B.morning(b); expect(b.lease).toEqual([]);
+  it('buying beats leasing after about ten jobs, and a day that runs on pays for the lease again', () => {
+    for (const a of B.ASSETS) { const days = a.id === 'yacht' || a.id === '19' ? 2 : 1, n = a.price * (1 - B.TERMS.resale) / (a.lease * days); expect(n).toBeGreaterThan(8); expect(n).toBeLessThan(13); } // a truck works both days, the rest only one
+    const b = books(); b.lease.push('build'); B.morning(b, true); expect(b.lease).toEqual(['build']); expect(b.cash).toBe(B.START.grind - B.TERMS.overhead - B.ASSETS[0].lease); B.morning(b); expect(b.lease).toEqual([]);
   });
   it('you can go broke: the bank says no, bails you out once, and a job can be handed back', () => {
     const b = books(); expect(B.canSpend(b, 2700)).toBe(true); expect(B.canSpend(b, 2701)).toBe(false); b.cash = -1000; expect(B.broke(b)).toBe(false); b.debt = 3000; expect(B.broke(b)).toBe(true); expect(B.broke({ ...b, assets: ['build'] })).toBe(false);
     expect(B.bail(b)).toBe(true); expect(b.cash).toBe(2000); expect(b.debt).toBe(6000); expect(B.bail(b)).toBe(false);
-    const c = books(), j = makeBoard(3)[1]; B.sign(c, j, 1000); B.walkAway(c); expect(c.won).toBeNull(); expect(c.cash).toBe(B.START.grind); expect(c.rep).toBe(42); expect(c.lost).toContain(j.id);
+    const c = books(), j = makeBoard(3)[1]; B.sign(c, j, 1000); B.walkAway(c, j.id); expect(c.signed).toEqual([]); expect(c.cash).toBe(B.START.grind); expect(c.rep).toBe(42); expect(c.lost).toContain(j.id);
   });
   it('a pitch for better material can fall flat, and then they will pay a bit less', () => {
     const leads = Array.from({ length: 60 }, (_, d) => makeBoard(d)).flat().filter(j => !B.lead(j, 50).shopper), yes = leads.filter(j => B.pitch(books(), j)).length / leads.length; expect(yes).toBeGreaterThan(0.5); expect(yes).toBeLessThan(0.8);
@@ -125,5 +125,19 @@ describe('running the company', () => {
     const b = books(); expect(B.checkGoals(b)).toEqual([]); expect(B.nextGoal(b)!.id).toBe('paid'); b.assets.push('build'); b.day = 4; expect(B.checkGoals(b).map(g => g.id)).toEqual(['trailer']); b.assets = []; expect(B.checkGoals(b)).toEqual([]); expect(b.goals.trailer).toBe(4);
     const t = books('test'); t.cash = 1e6; expect(B.checkGoals(t)).toEqual([]); expect(B.nextGoal(t)).toBeUndefined();
     b.assets = B.ASSETS.map(a => a.id); b.cash = 20000; b.rep = 90; b.reviews = Array.from({ length: 8 }, () => ({ day: 0, customer: '', stars: 5, text: '' })); B.post(b, 'Paid, x', 1); B.hire(b, { ...B.applicants(b)[0], jobs: 5 }); B.checkGoals(b); expect(B.allDone(b)).toBe(true);
+  });
+  it('you can hold a job on every street, and each has the day you promised', () => {
+    const b = books(), [x, y, z] = makeBoard(3); for (const j of [x, y, z]) { expect(B.streetFree(b, j)).toBe(true); B.sign(b, j, 1000); expect(B.streetFree(b, j)).toBe(false); } expect(b.signed.length).toBe(3);
+    const calm = { ...y, rush: false }, [n, tight, loose] = B.promises(calm); expect(tight.days).toBeLessThan(n.days); expect(loose.days).toBeGreaterThan(n.days); expect(tight.days).toBeGreaterThan(B.workDays(calm) - 1); expect(B.promises({ ...y, rush: true }).length).toBe(1);
+    const c = books(), max = B.ceiling(c, calm); expect(B.quote(structuredClone(c), calm, Math.round(max * 1.05), tight)).toBe(true); expect(B.quote(structuredClone(c), calm, Math.round(max * 1.05))).toBe(false); expect(B.quote(structuredClone(c), calm, max, loose)).toBe(false);
+  });
+  it('wait three days past the promise without digging and they cancel; once it is dug they wait', () => {
+    const b = books(), [x, y, z] = makeBoard(3); for (const j of [x, y, z]) B.sign(b, j, 1000); pickJob(y); B.deal(b, y.id)!.job = J.newJob(); pickJob(CLASSIC); b.day = Math.max(...b.signed.map(s => s.due)) + B.TERMS.patience - 1;
+    b.signed.forEach(s => { s.due = b.day - 2; }); expect(B.dropped(b)).toEqual([]); b.day++; const cash = b.cash; expect(B.dropped(b, z.id).map(s => s.id)).toEqual([x.id]); expect(b.cash).toBe(cash - 300); expect(b.rep).toBe(42); expect(b.signed.map(s => s.id)).toEqual([y.id, z.id]);
+  });
+  it('closing a job does the review, the invoice and your name in one go', () => {
+    const b = books(), j = { ...makeBoard(3)[1], rush: false }; B.sign(b, j, 2000); B.post(b, 'Lumber', -500, j.id); const late = structuredClone(b); late.day = late.signed[0].due + 2;
+    const c = B.closeJob(b, j, { score: 100, callback: false }, j.budgetHours * 0.5); expect(c.late).toBe(0); expect(c.quick).toBe(true); expect(c.price).toBe(2000); expect(c.inv!.amt).toBe(1400); expect(c.net).toBe(1500); expect(b.rep).toBe(56); expect(b.reviews.length).toBe(1); expect(b.signed).toEqual([]);
+    const d = B.closeJob(late, j, { score: 100, callback: false }, j.budgetHours * 0.5); expect(d.late).toBe(2); expect(d.quick).toBe(false); expect(d.rev.stars).toBe(3); expect(d.rev.text).toContain('longer'); expect(d.inv!.amt).toBe(1200);
   });
 });
