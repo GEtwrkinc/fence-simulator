@@ -51,6 +51,7 @@ export interface Job {
   rigOut: boolean; // trailer has left the yard
   leftBehind: string[];
   stock: Bed; // left in the yard
+  yardPaid: Bed; // what has been paid for out of the yard's piles so far
   order: Order | null;
   orders: number;
   rockHit: number[]; // holes where the rock has been found
@@ -63,7 +64,7 @@ export const newJob = (): Job => ({
   gateGap: null, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
   carHits: 0, stakes: JOB.pins.map(() => null), stakeErr: [], marks: [], jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, crew: [], tasks: {}, crewWet: {}, dayStart: 0, wx: 0, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
   old: JOB.oldPosts.map(() => ({ pulled: 0, at: 'ground' as const, hits: 0 })), barrow: 0, wet: 0, stone: 0, stoneBought: 0, stoneRuns: 0, trailerDirt: 0, tipped: false, scraps: 'none', tear: JOB.oldPosts.length ? [0, 0, 0, 0] : [], oldWood: 'none', walked: false, rigOut: false, leftBehind: [],
-  ground: emptyBed(), stock: yardStock(), order: null, orders: 0, rockHit: [], co: false,
+  ground: emptyBed(), stock: yardStock(), yardPaid: emptyBed(), order: null, orders: 0, rockHit: [], co: false,
 });
 
 /** The straight runs a fence of this length is made of. Only the taped length has corners; a guess is one straight line. */
@@ -149,9 +150,15 @@ export function pickUp(j: Job): Mat | null {
 /** Use material: off the ground first, then off the truck. Never more than there is. */
 function take(j: Job, m: Mat, n: number) { const g = Math.min(n, j.ground[m]); j.ground[m] -= g; j.bed[m] -= Math.min(n - g, j.bed[m]); }
 
-/** What came out of the yard's own piles for this job. */
-export const yardCost = (j: Job) => { const y = yardStock(); return MAT_KEYS.reduce((t, m) => t + Math.max(0, y[m] - j.stock[m]) * MATS[m].price, 0); };
-export const orderCost = (b: Bed) => MAT_KEYS.reduce((t, m) => t + b[m] * MATS[m].price, 0);
+/** Pay today's price for what came out of the yard's own piles and has not been paid for yet. Returns the bill. */
+export function yardBill(j: Job): number {
+  const y = yardStock(); let t = 0; for (const m of MAT_KEYS) { const n = Math.max(0, y[m] - j.stock[m] - j.yardPaid[m]); j.yardPaid[m] += n; t += n * MATS[m].price; } return Math.round(t);
+}
+/** Lumber for a job this long. Portland is always in the yard. */
+export const lumberFor = (ft: number): Bed => ({ ...takeoff(ft), bags: 0 });
+/** Lumber you bought ahead is sitting in the yard, paid for. */
+export function prepaid(j: Job, mats: Bed) { const y = yardStock(); for (const m of MAT_KEYS) { j.yardPaid[m] += mats[m]; j.stock[m] = Math.max(j.stock[m], Math.min(y[m] + mats[m], mats[m])); } }
+export const orderCost = (b: Bed) => Math.round(MAT_KEYS.reduce((t, m) => t + b[m] * MATS[m].price, 0));
 export function order(j: Job, to: Order['to'], mats: Bed): boolean {
   if (j.order || orderCost(mats) <= 0) return false;
   j.order = { to, mats: { ...mats }, wait: DELIVERY.leadSec }; j.orders++; j.hours += DELIVERY.callHours;
@@ -385,7 +392,7 @@ export function inspect(j: Job): Report {
   if (j.badCuts) hit(3 * j.badCuts, `Cut rails wrong, ${j.badCuts} time${j.badCuts > 1 ? 's' : ''}`);
   if (j.stoneRuns) hit(4 * j.stoneRuns, 'Ran out of sand and stone');
   if (j.stoneBought * PER.postsPerYard - j.holes.length >= PER.postsPerYard) hit(2, 'Hauled more stone than the job needed');
-  const waste = MAT_KEYS.reduce((t, m) => t + have(j, m) * MATS[m].price, 0);
+  const waste = Math.round(MAT_KEYS.reduce((t, m) => t + have(j, m) * MATS[m].price, 0));
   if (waste > 60) hit(Math.min(10, Math.ceil(waste / 60)), `$${waste} of extra material hauled around`);
 
   if (MAT_KEYS.some(m => j.ground[m] > 0)) hit(4, 'Leftover material left on the lawn');

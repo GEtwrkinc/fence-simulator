@@ -140,4 +140,17 @@ describe('running the company', () => {
     const c = B.closeJob(b, j, { score: 100, callback: false }, j.budgetHours * 0.5); expect(c.late).toBe(0); expect(c.quick).toBe(true); expect(c.price).toBe(2000); expect(c.inv!.amt).toBe(1400); expect(c.net).toBe(1500); expect(b.rep).toBe(56); expect(b.reviews.length).toBe(1); expect(b.signed).toEqual([]);
     const d = B.closeJob(late, j, { score: 100, callback: false }, j.budgetHours * 0.5); expect(d.late).toBe(2); expect(d.quick).toBe(false); expect(d.rev.stars).toBe(3); expect(d.rev.text).toContain('longer'); expect(d.inv!.amt).toBe(1200);
   });
+  it('lumber and steel drift day to day, and buying ahead locks the price', () => {
+    const w = Array.from({ length: 300 }, (_, d) => B.marketOf(d, 'wood')), st = w.map((_, d) => B.marketOf(d, 'steel')); expect(w[0]).toBe(1); expect(Math.min(...w, ...st)).toBeGreaterThanOrEqual(0.8); expect(Math.max(...w, ...st)).toBeLessThanOrEqual(1.3); expect(Math.min(...w)).toBeLessThan(0.87); expect(Math.max(...w)).toBeGreaterThan(1.22);
+    for (let d = 1; d < 300; d++) expect(Math.abs(w[d] - w[d - 1])).toBeLessThan(0.16); expect(w).not.toEqual(st);
+    const high = w.indexOf(Math.max(...w)), low = w.indexOf(Math.min(...w)), price = (d: number) => { B.openMarket(d); pickJob(CLASSIC); return B.estimate(CLASSIC); }; expect(price(high)).toBeGreaterThan(price(low) * 1.3);
+    const b = books(); b.cash = 5000; price(low); const s = B.sign(b, CLASSIC, 3000), t = B.sign(b, { ...CLASSIC, id: 'x', lot: 1 }, 3000), lot = J.lumberFor(CLASSIC.actualFt), cost = J.orderCost(lot) + 60; const cash = b.cash;
+    expect(B.buyAhead(b, s, lot)).toBe(true); expect(b.cash).toBe(cash - cost); expect(B.buyAhead(b, t, lot)).toBe(false); // one job's worth at a time
+    price(high); const j = J.newJob(); J.prepaid(j, s.bought!.mats); expect(j.stock.posts).toBe(lot.posts); for (const m of ['posts', 'rails', 'boards', 'gate'] as const) j.stock[m] = 0; expect(J.yardBill(j)).toBe(0);
+    const mid = b.cash; B.walkAway(b, s.id); expect(b.cash).toBe(mid - s.deposit + Math.round(cost * 0.6)); B.openMarket(0); pickJob(CLASSIC);
+  });
+  it('small jobs pay for the yard lumber once, at the price of the day it left, and not at all if it was bought ahead', () => {
+    const small = makeBoard(3)[0]; expect(small.yardLumber).toBe(true); pickJob(small); const t = J.takeoff(small.actualFt), j = J.newJob(); j.stock.posts -= t.posts; j.stock.rails -= t.rails; const first = J.yardBill(j); expect(first).toBe(Math.round(t.posts * MATS.posts.price + t.rails * MATS.rails.price)); expect(J.yardBill(j)).toBe(0); j.stock.posts -= 1; expect(J.yardBill(j)).toBe(MATS.posts.price);
+    const k = J.newJob(), was = { ...k.stock }; J.prepaid(k, J.lumberFor(small.actualFt)); expect(k.stock).toEqual(was); k.stock.posts -= t.posts; k.stock.rails -= t.rails; expect(J.yardBill(k)).toBe(0); pickJob(CLASSIC);
+  });
 });

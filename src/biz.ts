@@ -1,6 +1,6 @@
 // Running the company: leads and quotes, invoices, the bank, what you own or lease, and who works for you.
 // PLACEHOLDERS: every price, wage and rate here is made up. This repo is public, so no real ones go in.
-import { DELIVERY, KINDS, JobSpec, MAT_KEYS, MATS, PER } from './config';
+import { DELIVERY, KINDS, JobSpec, MAT_KEYS, MATS, MARKET, PER } from './config';
 import * as J from './job';
 
 
@@ -9,7 +9,7 @@ export interface Invoice { id: string; customer: string; amt: number; sent: numb
 export interface Review { day: number; customer: string; stars: number; text: string }
 export type Skill = 'dig' | 'build' | 'sell';
 /** A job you have sold and still have to do. `job` is how it stood when you punched out on dig day; until then nothing is in the ground. */
-export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job }
+export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number } }
 export interface Books {
   cash: number; day: number; jobs: number;
   mode: 'test' | 'grind'; rep: number; ledger: Entry[]; invoices: Invoice[]; debt: number;
@@ -46,6 +46,20 @@ export const WEATHER: Record<Sky, { name: string; note: string; dig: number; hou
   rain: { name: 'Rain', note: 'Mud. Digging is slow and the work takes a third longer.', dig: 0.7, hours: 1.35 },
 };
 export const weatherOf = (day: number): Sky => { const h = hash('sky' + day); return day === 0 || h < 0.58 ? 'sun' : h < 0.76 ? 'heat' : 'rain'; };
+
+/** What lumber and steel cost today next to normal. It drifts over a week or so, from about a fifth under to nearly a third over. */
+export function marketOf(day: number, stuff: keyof typeof MARKET): number {
+  const gap = 5, at = (k: number) => k === 0 ? 1 : 0.8 + 0.5 * hash(`${stuff} market ${k}`), k = Math.floor(day / gap), t = (day % gap) / gap, e = t * t * (3 - 2 * t); return Math.round((at(k) + (at(k + 1) - at(k)) * e) * 100) / 100;
+}
+/** Set before a job is picked, so everything prices off today. */
+export function openMarket(day: number) { MARKET.wood = marketOf(day, 'wood'); MARKET.steel = marketOf(day, 'steel'); }
+export function marketLine(day: number, stuff: keyof typeof MARKET): string {
+  const p = Math.round((marketOf(day, stuff) - 1) * 100), d = day ? marketOf(day, stuff) - marketOf(day - 1, stuff) : 0;
+  return `${stuff === 'wood' ? 'Lumber' : 'Steel'} is ${p > 1 ? `${p}% over normal` : p < -1 ? `${-p}% under normal` : 'about normal'}${d > 0.015 ? ' and climbing' : d < -0.015 ? ' and coming down' : ''}.`;
+}
+/** Buy the lumber for a signed job before you start it. The yard only has room for one job's worth at a time. */
+export const roomInYard = (b: Books) => !b.signed.some(s => s.bought && !s.job);
+export function buyAhead(b: Books, s: Signed, mats: J.Bed): boolean { const cost = J.orderCost(mats) + DELIVERY.fee; if (s.bought || s.job || !roomInYard(b) || !canSpend(b, cost)) return false; s.bought = { mats: { ...mats }, cost }; post(b, `Lumber bought ahead, ${s.spec.customer}`, -cost, s.id); return true; }
 
 /** Money in or out, written in the books. Cash can go below zero: that is the overdraft, and it costs more than the line of credit. */
 export function post(b: Books, what: string, amt: number, job?: string) { if (!amt) return; b.cash += amt; b.ledger.push({ day: b.day, what, amt, ...(job ? { job } : {}) }); if (b.ledger.length > 240) b.ledger.splice(0, b.ledger.length - 240); }
@@ -214,7 +228,7 @@ export const broke = (b: Books) => b.mode === 'grind' && b.cash < -BANK.floor / 
 /** One bail-out per company. It all has to be paid back. */
 export function bail(b: Books) { if (b.bailed) return false; b.bailed = true; b.debt += BANK.bail; post(b, 'Bail-out loan from the bank', BANK.bail); b.rep = Math.max(0, b.rep - 10); return true; }
 /** Hand a signed job back before you dig it. The deposit goes back and the street hears about it. */
-export function walkAway(b: Books, id: string) { const s = deal(b, id); if (!s) return; post(b, 'Deposit handed back', -s.deposit, id); b.lost.push(id); b.signed = b.signed.filter(x => x !== s); b.rep = Math.max(0, b.rep - 8); }
+export function walkAway(b: Books, id: string) { const s = deal(b, id); if (!s) return; post(b, 'Deposit handed back', -s.deposit, id); if (s.bought) post(b, 'Lumber sent back', Math.round(s.bought.cost * TERMS.resale), id); b.lost.push(id); b.signed = b.signed.filter(x => x !== s); b.rep = Math.max(0, b.rep - 8); }
 /** Ask for the better material. Price shoppers never go for it, and some others do not either. You get one ask, and a no cools them off a bit. */
 export function pitch(b: Books, spec: JobSpec): boolean { if (!lead(spec, b.rep).shopper && hash(spec.id + 'up') < TERMS.upsell) return true; if (!b.passed.includes(spec.id)) b.passed.push(spec.id); return false; }
 /** The most this customer will pay you today. */

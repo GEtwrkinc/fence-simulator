@@ -48,7 +48,7 @@ node e2e/play.cjs http://localhost:4173/ /tmp/shots ask report
 ```
 
 It should end with a score out of 100 and `page errors: []`. Environment switches pick the case:
-`JOB=0|1|2` (small, medium, long), `DAY=n` (which board and weather), `GRIND=1` (grind start, add `MM=1` to lease a Mammoth; without it the bot digs by hand), `HELPER=1` (hire both employees and hand them the work), `UP=1` (pitch the better material), `SHAPE=L|U`, `OWN=1|L` (a fence of your own), `AFTEROWN=1` (start a fence of your own and drop it first), `SECOND=1` (sell a second job after dig day and keep both on the schedule), `FIX=gate|post|section` (one repair call, nothing else), `SLOPPY=1`.
+`JOB=0|1|2` (small, medium, long), `DAY=n` (which board and weather), `GRIND=1` (grind start, add `MM=1` to lease a Mammoth; without it the bot digs by hand), `HELPER=1` (hire both employees and hand them the work), `UP=1` (pitch the better material), `SHAPE=L|U`, `OWN=1|L` (a fence of your own), `AFTEROWN=1` (start a fence of your own and drop it first), `SECOND=1` (sell a second job after dig day and keep both on the schedule), `BUY=1` (buy the lumber ahead), `FIX=gate|post|section` (one repair call, nothing else), `SLOPPY=1`.
 
 `node e2e/career.cjs http://localhost:4173/ 5` plays five grind jobs in a row and prints the money. Add `HELPER=1` for a crew.
 
