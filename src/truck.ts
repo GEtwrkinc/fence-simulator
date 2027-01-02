@@ -8,7 +8,7 @@ import { Box2, gateFrame } from './world';
 
 export class Truck {
   m: ReturnType<typeof makeTruck>; pos = new THREE.Vector3(); yaw = 0; v = 0; steer = 0; private load = new THREE.Group(); private sig = ''; private pitch = 0;
-  constructor(public spec: TruckSpec = TRUCKS[0]) { this.m = makeTruck(spec.color || undefined); this.m.bed.add(this.load); this.home(); }
+  constructor(public spec: TruckSpec = TRUCKS[0]) { this.m = makeTruck(spec.body); this.m.bed.add(this.load); this.home(); }
   home() { this.pos.set(this.spec.at[0], 0, this.spec.at[1]); this.yaw = this.spec.at[2]; this.v = this.steer = 0; this.place(); }
   place() { this.m.root.position.copy(this.pos); this.m.root.rotation.y = this.yaw; }
   solids(): Box2[] { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return [-2.2, -0.75, 0.75, 2.2].map(o => ({ x0: this.pos.x + s * o - 0.9, x1: this.pos.x + s * o + 0.9, z0: this.pos.z + c * o - 0.9, z1: this.pos.z + c * o + 0.9 })); }
