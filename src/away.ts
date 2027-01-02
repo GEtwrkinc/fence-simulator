@@ -33,7 +33,7 @@ export function material(s: B.Signed): number {
     const need = J.emptyBed(), t = J.takeoff(s.spec.actualFt), j = s.job, y = yardStock();
     for (const m of MAT_KEYS) need[m] = !j ? Math.max(0, t[m] - (s.bought?.mats[m] ?? 0)) : m === 'bags' || m === 'posts' ? 0 : Math.max(0, t[m] - J.have(j, m) - (s.spec.yardLumber ? Math.max(0, j.yardPaid[m] - (y[m] - j.stock[m])) : j.stock[m]));
     const lumber = MAT_KEYS.some(m => m !== 'bags' && need[m] > 0);
-    return J.orderCost(need) + (lumber && !s.spec.yardLumber ? DELIVERY.fee : 0) + (j ? 0 : Math.ceil(t.posts / PER.postsPerYard) * B.TERMS.stone) + (s.spec.pool ? POOL.kit : 0);
+    return J.orderCost(need) + (lumber && !s.spec.yardLumber ? DELIVERY.fee : 0) + (j ? 0 : Math.ceil(t.posts / PER.postsPerYard) * B.TERMS.stone) + (s.spec.pool && !s.kit ? POOL.kit : 0);
   });
 }
 const leaseOf = (id: string) => B.ASSETS.find(a => a.id === id)!;
@@ -43,6 +43,7 @@ export const gearToday = (s: B.Signed) => s.spec.sub ? undefined : s.job ? lease
 /** Off they go. The material is paid for now; wages and gear come out day by day. */
 export function sendOut(b: B.Books, s: B.Signed, ids: string[]): boolean {
   const crew = free(b).filter(h => ids.includes(h.id)), cost = material(s); if (!crew.some(ready) || s.away || !B.canSpend(b, cost)) return false;
+  if (s.spec.pool) s.kit = true; if (s.job) withJob(s.spec, () => { const t = J.takeoff(s.spec.actualFt), j = s.job!; for (const m of ['rails', 'boards', 'gate'] as const) j.ground[m] += Math.max(0, t[m] - J.have(j, m)); }); // it is on site now, so it is only paid for once
   s.away = { crew: crew.map(h => h.id), hours: 0, mine: !!s.job, total: s.job?.hours ?? 0, skill: 0, ...s.dug, ...(s.asked ? { asked: s.asked } : {}), ...(s.job && !s.dug ? P.flaws(s.job) : {}) };
   B.post(b, `Material, for ${crew.map(h => h.name).join(' and ')}`, -cost, s.id); ringUp(b, s); return true;
 }
@@ -77,7 +78,8 @@ export function scoreAway(s: B.Signed): { score: number; callback: boolean } {
 export function dayOut(b: B.Books): string[] {
   const say: string[] = []; b.day--;
   for (const s of [...b.signed]) { const a = s.away; if (!a) continue;
-    const gang = b.staff.filter(h => a.crew.includes(h.id)); if (!gang.length) { delete s.away; say.push(`Nobody is left to work at ${s.spec.address}. It is yours to finish.`); continue; }
+    const gang = b.staff.filter(h => a.crew.includes(h.id)); if (!gang.length) { delete s.away; if (!s.job) withJob(s.spec, () => { const mats = J.takeoff(s.spec.actualFt); s.bought = { mats, cost: s.spec.sub ? 0 : J.orderCost(mats) }; }); // the lumber is still yours
+      say.push(`Nobody is left to work at ${s.spec.address}. It is yours to finish.`); continue; }
     const X = a.call && spot(b, s); if (X) say.push(`${s.spec.address}: ${P.guess(X)}`); delete a.call;
     const here = gang.filter(h => B.turnsUp(b, h)), out = gang.filter(h => !here.includes(h)); if (out.length) say.push(`${out.map(h => h.name).join(' and ')} did not show up at ${s.spec.address}.`); if (!here.length) continue;
     const names = here.map(h => h.name).join(' and '), c = chore(s), slow = B.WEATHER[B.weatherOf(b.day)].hours, left = stageHours(s) - a.hours, p = pace(s, here), each = Math.min(B.TERMS.dayHours + (a.late ? P.RING.late : 0), left * slow / p), extra = Math.max(0, each - B.TERMS.dayHours) * (P.RING.half - 1), g = gearToday(s), digging = !s.job;

@@ -44,6 +44,14 @@ describe('sending somebody to run a job', () => {
     const b = books(hand('carpenter', 1)), s = B.sign(b, big, 3000); A.sendOut(b, s, ['carpenter']); while (!s.job) { b.day++; A.dayOut(b); } const was = A.scoreAway(s); A.callBack(s); A.sendOut(b, s, ['carpenter']); expect(A.scoreAway(s)).toEqual(was); expect(s.away!.mine).toBe(false);
     s.away!.call = 'boards'; A.pickUp(b, s, 1); const told = A.scoreAway(s); expect(told.score).toBeLessThan(was.score); A.callBack(s); A.sendOut(b, s, ['carpenter']); expect(A.scoreAway(s)).toEqual(told);
   });
+  it('material and the pool kit are only paid for once, however often you call them back', () => {
+    for (const spec of [big, { ...big, pool: true }, { ...big, kind: 'chain' as const }]) {
+      pickJob(spec); const j = J.newJob(); J.accept(j, true); J.layout(j, J.sectionsFor(spec.actualFt)); j.tear.fill(1); j.old.forEach(o => { o.at = 'crate'; }); j.holes.forEach(h => { h.depth = 50; h.set = true; }); J.nextDay(j); pickJob(CLASSIC);
+      const b = books(hand('carpenter', 5)), s = B.sign(b, spec, 3000); s.job = j; expect(A.material(s)).toBeGreaterThan(100); A.sendOut(b, s, ['carpenter']); const cash = b.cash; for (let i = 0; i < 3; i++) { expect(A.callBack(s)).toBe(true); expect(A.material(s)).toBe(0); expect(A.sendOut(b, s, ['carpenter'])).toBe(true); } expect(b.cash).toBe(cash);
+      expect(s.job.ground.boards).toBeGreaterThan(0);
+    }
+    const b = books(hand('carpenter', 3)), s = B.sign(b, big, 3000), full = A.material(s); A.sendOut(b, s, ['carpenter']); B.letGo(b, 'carpenter'); b.day++; A.dayOut(b); expect(s.away).toBeUndefined(); expect(A.material(s)).toBeLessThan(full / 2);
+  });
   it('you are not out of money while somebody is out earning, and they take the lumber out of your yard', () => {
     const b = books(hand('carpenter', 3)), s = B.sign(b, big, 3000); pickJob(big); B.buyAhead(b, s, J.lumberFor(big.actualFt)); pickJob(CLASSIC); expect(B.roomInYard(b)).toBe(false); A.sendOut(b, s, ['carpenter']); expect(B.roomInYard(b)).toBe(true);
     b.cash = -B.BANK.floor; b.debt = B.BANK.max; expect(B.broke(b)).toBe(false); delete s.away; expect(B.broke(b)).toBe(true);
