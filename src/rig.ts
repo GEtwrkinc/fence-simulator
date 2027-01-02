@@ -46,6 +46,14 @@ export class Rig {
   hitchOf(p: THREE.Vector3, yaw: number) { return dirOf(yaw).multiplyScalar(-TOW.hitchBack).add(p); }
   canHitch(p: THREE.Vector3, yaw: number) { return !this.cur.hitched && this.hitchOf(p, yaw).distanceTo(this.coupler) < TOW.reach && Math.abs(wrap(yaw - this.cur.yaw)) < 0.7; }
   hitch(p: THREE.Vector3, yaw: number) { const c = this.cur; c.hitched = true; c.pos.copy(dirOf(c.yaw).multiplyScalar(-TOW.tongue).add(this.hitchOf(p, yaw))); }
+  /** How far the trailer is folded against the truck, in radians. */
+  bend(yaw: number) { return this.cur.hitched ? Math.abs(wrap(yaw - this.cur.yaw)) : 0; }
+  /** Folded up in a corner: jockey the trailer back in line behind the truck, or as near to it as there is room for. If there is no room at all it comes off the ball. */
+  straighten(p: THREE.Vector3, yaw: number, solids: Box2[]): 'straight' | 'unhooked' {
+    const c = this.cur, h = this.hitchOf(p, yaw), side = Math.sign(wrap(c.yaw - yaw)) || 1;
+    for (const a of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75]) { const y = yaw + a * side, q = dirOf(y).multiplyScalar(-TOW.tongue).add(h); if (![-1.6, 0, 1.6].some(o => { const k = dirOf(y).multiplyScalar(o).add(q); return touching(k.x, k.z, 0.98, solids); })) { c.pos.copy(q); c.yaw = y; this.jack = false; return 'straight'; } }
+    c.hitched = false; this.jack = false; return 'unhooked';
+  }
   /** Try to drag or push the trailer to where the truck wants to go. False means the truck cannot go there. */
   tow(p: THREE.Vector3, yaw: number, solids: Box2[]): boolean {
     const c = this.cur; this.jack = false; if (!c.hitched) return true;

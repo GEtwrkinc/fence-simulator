@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { applyGear, KINDS, SPEED, Built, TOWN, GATEKIT, ownJob, GEAR, HELPER, DELIVERY, DIG, DIRT, DRIVE, FT, HOSE, HOURS, JOB, CLASSIC, makeBoard, STREETS, MATS, MAT_KEYS, Mat, yardStock, JobSpec, PER, pickJob, SLEDGE_HITS, TRUCKS } from './config';
+import { TOW, applyGear, KINDS, SPEED, Built, TOWN, GATEKIT, ownJob, GEAR, HELPER, DELIVERY, DIG, DIRT, DRIVE, FT, HOSE, HOURS, JOB, CLASSIC, makeBoard, STREETS, MATS, MAT_KEYS, Mat, yardStock, JobSpec, PER, pickJob, SLEDGE_HITS, TRUCKS } from './config';
 import { Delivery } from './delivery';
 import { FenceView } from './fence';
 import * as J from './job';
@@ -224,6 +224,11 @@ const nearV = (p: THREE.Vector3, r: number) => near(p.x, p.z, r), say = (label: 
 const oldAt = (i: number) => along(JOB.oldPosts[i], 0, PIN), flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z), postFt = (i: number) => J.postsAt(JOB.actualFt)[i], ftIn = (ft: number) => J.inText(Math.round(ft * 12)), unset = () => job.holes.filter(h => !h.set).length;
 const digAct = (i: number, aug: boolean, label: string): Act => ({ label, gauge: job.holes[i].depth, hold: dt => digHold(i, dt, aug) });
 function hitch() { rig.hitch(truck.pos, truck.yaw); sound.tone([180, 240], 0.08, 'square'); toast('Hooked on. Swing wide and take it slow.', 'good'); save(); }
+/** Folded up with nowhere to pull ahead: get out, crank the jack and walk it around. Costs time, but you are never stuck. */
+function unjack() {
+  const base = [...world.solids, ...fence.solids, ...van.solids, ...crew.solids, ...groundSolids(), ...rig.machineSolids(), ...rig.parkedSolids(), ...trucks.flatMap(t => t.solids())], r = rig.straighten(truck.pos, truck.yaw, base);
+  truck.v = 0; if (job.phase === 'active') job.hours += HOURS.unjack; sound.tone([180, 240], 0.08, 'square'); toast(r === 'straight' ? 'Trailer is back in line. That took a while.' : 'No room to swing it. The trailer is unhooked. Pull clear and back up to it again.', r === 'straight' ? 'good' : 'bad', 5000); save();
+}
 function tipIt() {
   if (rig.mm.on || rig.wb.on) return toast('Get the Mammoth and the wheelbarrow off first.', 'bad');
   rig.tr.tipping = true; tipT = 3.4; truck.v = 0; sound.tone([110, 117, 124, 131], 0.5, 'sawtooth');
@@ -291,6 +296,7 @@ function jobActs(): [Act?, Act?] {
     if (d < 18 && !world.gateTarget) return [gateBtn(), out];
     if (still && rig.canHitch(truck.pos, truck.yaw)) return [{ label: 'Hook up the trailer', tap: hitch }, out];
     if (still && rig.tr.hitched && J.dumpTime(job) && job.trailerDirt > 0 && rig.tail.distanceTo(DUMP) < 26) return [{ label: 'Tip the trailer', tap: tipIt }, out];
+    if (still && rig.bend(truck.yaw) > TOW.jack * 0.5) return [out, { label: 'Straighten the trailer out', tap: unjack }];
     return [out];
   }
   if (riding) return machineActs();
@@ -498,7 +504,7 @@ function drive(dt: number) {
   const base = [...world.solids, ...fence.solids, ...van.solids, ...crew.solids, ...traffic.solids, ...groundSolids(), ...rig.machineSolids(), ...rig.parkedSolids(), ...trucks.filter(t => t !== truck).flatMap(t => t.solids())], on = rig.cur.hitched;
   const hit = truck.update(dt, driving ? input.throttle : 0, driving ? input.x : 0, driving, base, on ? (p, y) => rig.tow(p, y, base) : undefined);
   carCool -= dt; if (hit > 1.5 && carCool < 0 && job.phase === 'active' && traffic.near(truck.pos, 6.5)) { carCool = 3; job.carHits++; sound.burst(90, 0.5, 1); toast('You hit a car. That comes off your score.', 'bad', 4000); save(); }
-  jackCool -= dt; if (rig.jack && jackCool < 0) { jackCool = 4; toast('Jackknifed. Pull ahead to straighten it out.', 'bad', 2600); }
+  jackCool -= dt; if (rig.jack && jackCool < 0) { jackCool = 4; toast('Jackknifed. Pull ahead to straighten it out, or stop and straighten it by hand.', 'bad', 3200); }
   if (on && !inYard(truck.pos.x, truck.pos.z) && !job.rigOut && job.phase === 'active') { job.rigOut = true; save(); }
   if (riding) { rig.driveMachine(dt, input.x, input.y, [...world.solids, ...fence.solids, ...crew.solids, ...traffic.solids, ...groundSolids(), ...trucks.flatMap(t => t.solids()), ...rig.trailerSolids()]); pos.copy(rig.mm.pos); }
   if (hit > 1.5 && !rig.jack) { sound.burst(120, 0.3, 1); if (hit > 3) toast('Easy! That is a company truck.', 'bad', 1800); }
