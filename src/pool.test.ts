@@ -13,7 +13,7 @@ const right = (s: JobSpec) => built(s, O.POOL.under - O.dip(s.id), 56, O.spring(
 describe('pool fences', () => {
   it('only come to a good name, pay more, and are never a low picket or a rush', () => {
     expect(all.length).toBeGreaterThan(50); for (let d = 0; d < 200; d++) expect(O.poolJob(d, O.POOL.rep - 1, makeBoard)).toBeNull();
-    for (const j of all) { expect(j.kind).not.toBe('picket'); expect(j.rush).toBeUndefined(); expect(j.fence).not.toContain('picket'); const base = makeBoard(+j.id.split('-')[0] + 7000).find(x => x.actualFt === j.actualFt && x.customer === j.customer)!; expect(j.payout).toBeGreaterThan(base.payout); }
+    for (const j of all) { expect(j.kind).not.toBe('picket'); expect(j.rush).toBeUndefined(); expect(j.fence).not.toContain('picket'); const base = makeBoard(+j.id.split('-')[0] + 7000).find(x => x.actualFt === j.actualFt && x.customer === j.customer)!; expect(j.payout).toBeGreaterThan(base.payout / (base.rush ? 1.15 : 1) * 1.05); }
   });
   it('the flag does not stick to the next job picked', () => { pickJob(all[0]); expect(JOB.pool).toBe(true); expect(J.newJob().pool).toBeDefined(); pickJob(CLASSIC); expect(JOB.pool).toBeUndefined(); expect(J.newJob().pool).toBeUndefined(); });
   it('nothing gets nailed until the height is set', () => { pickJob(all[0]); const j = J.newJob(); J.accept(j, true); J.layout(j, J.sectionsFor(JOB.actualFt)); j.day = 2; j.cut = 9; j.old.forEach(o => { o.at = 'crate'; }); Object.assign(j.ground, { rails: 99, boards: 999 }); expect(J.canBuild(j, 0)).toBe(false); O.setHeight(j, 1); expect(J.canBuild(j, 0)).toBe(true); });

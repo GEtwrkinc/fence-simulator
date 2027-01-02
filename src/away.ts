@@ -7,7 +7,7 @@ import * as P from './phone';
 import { crewFails, POOL } from './pool';
 
 /** Score a job run by somebody this good lands around, and the odds of a callback. Skill 1 to 5. */
-export const AWAY = { score: [0, 66, 77, 86, 93, 97], callback: [0, 0.35, 0.2, 0.08, 0.03, 0], luck: 5, dig: 0.6, tapes: 3, asks: 4, short: 6, pair: 2, learn: 5, lead: 1.5 };
+export const AWAY = { score: [0, 66, 77, 86, 93, 97], callback: [0, 0.35, 0.2, 0.08, 0.03, 0], luck: 5, dig: 0.6, tapes: 3, asks: 4, short: 6, pair: 2, learn: 5, lead: 1.25, pace: 0.85 };
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return ((h >>> 0) % 10000) / 10000; };
 
 /** The job rules read whatever job is picked. Look at another one and put yours back after. */
@@ -19,7 +19,8 @@ export const free = (b: B.Books) => b.staff.filter(h => !h.off && !B.outOn(b, h.
 export const ready = (h: B.Hand) => h.jobs >= AWAY.learn;
 /** Crew hours in the part they are on now. Rock takes longer. */
 const stageHours = (s: B.Signed) => (s.away?.add ?? 0) + (s.job ? s.spec.budgetHours * (1 - AWAY.dig) : s.spec.budgetHours * AWAY.dig + (s.spec.rock?.length ?? 0) * HOURS.rock);
-const pace = (s: B.Signed, crew: J.Mate[]) => crew.reduce((t, m) => t + J.mateSpeed(m, chore(s)), 0);
+/** Nobody works as fast with the boss away. */
+const pace = (s: B.Signed, crew: J.Mate[]) => crew.reduce((t, m) => t + J.mateSpeed(m, chore(s)), 0) * AWAY.pace;
 /** The best of them at this. */
 const lead = (crew: J.Mate[], c: J.Chore) => Math.max(...crew.map(m => J.skillAt(m, c)));
 /** Work days it should take in good weather if everybody shows up. */
