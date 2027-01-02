@@ -127,7 +127,7 @@ describe('running the company', () => {
   it('goals tick off once in the grind and stay done; testing has none', () => {
     const b = books(); expect(B.checkGoals(b)).toEqual([]); expect(B.nextGoal(b)!.id).toBe('paid'); b.assets.push('build'); b.day = 4; expect(B.checkGoals(b).map(g => g.id)).toEqual(['trailer']); b.assets = []; expect(B.checkGoals(b)).toEqual([]); expect(b.goals.trailer).toBe(4);
     const t = books('test'); t.cash = 1e6; expect(B.checkGoals(t)).toEqual([]); expect(B.nextGoal(t)).toBeUndefined();
-    b.assets = B.ASSETS.map(a => a.id); b.cash = 20000; b.rep = 90; b.reviews = Array.from({ length: 8 }, () => ({ day: 0, customer: '', stars: 5, text: '' })); B.post(b, 'Paid, x', 1); B.hire(b, { ...B.applicants(b)[0], jobs: 5 }); B.checkGoals(b); expect(B.allDone(b)).toBe(true);
+    b.assets = B.ASSETS.map(a => a.id); b.cash = 20000; b.rep = 90; b.reviews = Array.from({ length: 8 }, () => ({ day: 0, customer: '', stars: 5, text: '' })); B.post(b, 'Paid, x', 1); B.hire(b, { ...B.applicants(b)[0], jobs: 5 }); B.checkGoals(b); expect(B.allDone(b)).toBe(false); b.shop = true; B.checkGoals(b); expect(B.allDone(b)).toBe(true);
   });
   it('you can hold a job on every street, and each has the day you promised', () => {
     const b = books(), [x, y, z] = makeBoard(3); for (const j of [x, y, z]) { expect(B.streetFree(b, j)).toBe(true); B.sign(b, j, 1000); expect(B.streetFree(b, j)).toBe(false); } expect(b.signed.length).toBe(3);
@@ -157,7 +157,7 @@ describe('running the company', () => {
     const k = J.newJob(), was = { ...k.stock }; J.prepaid(k, J.lumberFor(small.actualFt)); expect(k.stock).toEqual(was); k.stock.posts -= t.posts; k.stock.rails -= t.rails; expect(J.yardBill(k)).toBe(0); pickJob(CLASSIC);
   });
   it('used gear is cheap, worn, wears quicker and never services back to new', () => {
-    const wk = (w: number) => ({ ...books(), day: w * B.USED.days }), ads = Array.from({ length: 60 }, (_, w) => B.usedAds(wk(w))); expect(ads.every(l => l.length >= 1 && l.length <= 2 && new Set(l.map(u => u.id)).size === l.length)).toBe(true); expect(new Set(ads.flat().map(u => u.id)).size).toBe(4);
+    const wk = (w: number) => ({ ...books(), day: B.USED.first + w * B.USED.days }), ads = Array.from({ length: 60 }, (_, w) => B.usedAds(wk(w))); expect(ads.every(l => l.length >= 1 && l.length <= 2 && new Set(l.map(u => u.id)).size === l.length)).toBe(true); expect(new Set(ads.flat().map(u => u.id)).size).toBe(4);
     for (const u of ads.flat()) { const a = B.ASSETS.find(x => x.id === u.id)!; expect(u.price).toBeLessThan(a.price * 0.62); expect(u.price).toBeGreaterThan(a.price * 0.35); }
     const u = ads.flat().find(x => x.id === 'mammoth')!, b = books(); b.cash = 9000; B.buyUsed(b, u); expect(b.cash).toBe(9000 - u.price); expect(B.has(b, 'mammoth')).toBe(true); expect(B.condition(b, 'mammoth')).toBe(u.cond); B.wearOut(b, 'mammoth', 12); expect(B.condition(b, 'mammoth')).toBe(u.cond - 18); B.service(b, 'mammoth', 'it'); expect(B.condition(b, 'mammoth')).toBe(80);
     const cash = b.cash; B.sell(b, 'mammoth'); expect(b.cash).toBe(cash + Math.round(u.price * 0.6)); expect(B.condition(b, 'mammoth')).toBe(100); expect(b.used).toEqual({}); b.used.build = 1500; b.assets.push('build'); expect(B.buildMult(b)).toBe(0.85);

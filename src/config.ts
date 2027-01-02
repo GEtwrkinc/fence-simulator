@@ -45,6 +45,9 @@ export const KINDS: Record<Kind, { name: string; price: number; rails: number; b
 export const STREETS = [{ name: 'Canal St', dx: 0 }, { name: 'Mill St', dx: -120 }, { name: 'Oak St', dx: -240 }];
 /** The job the game was built around. Tests use it too. */
 export const CLASSIC: JobSpec = { id: 'corner-lot-wood', customer: 'The Harpers', address: '14 Canal St', fence: WOOD, blurb: 'Old fence to tear out, gas line on the lot.', saidFt: 56, actualFt: 64, gateFt: 4, payout: 3200, budgetHours: 24, oldPosts: [15, 45, 60.5], gasLinePost: 5, yardLumber: false, lot: 0, pins: [[177, -14], [177, -14 - 64 * FT]], runs: [64] };
+/** What a straight fence goes for, in hundreds. The first stretch carries the setup, so past that each foot is worth less: everybody wants a break on a long one. */
+export const LONG = { from: 60, foot: 0.35 };
+export const fencePrice = (ft: number) => Math.min(ft, LONG.from) * 0.5 + Math.max(0, ft - LONG.from) * LONG.foot;
 /** Tearing out an old fence is work, so it goes on the price. */
 export const TEAROUT = { base: 200, post: 40 };
 export const NAMES = ['Bakers', 'Harpers', 'Morgans', 'Clarks', 'Youngs', 'Walkers', 'Reids', 'Fosters', 'Grants', 'Coles', 'Pratts', 'Dunns'];
@@ -70,7 +73,7 @@ export function makeBoard(seed: number): JobSpec[] {
     return {
       ...(rush ? { rush } : {}), ...(kind !== 'board' ? { kind } : {}), ...(rock.length ? { rock } : {}), id: `${seed}-${k}`, customer: `The ${take(names)}`, address: `${10 + 2 * Math.floor(r() * 20)} ${STREETS[lot].name}`, fence: KINDS[kind].name, lot,
       blurb: [rush ? 'Rush job: tight hours, and it pays for it.' : '', runs.length === 3 ? 'Three sides, ties back to the house.' : corner ? 'Side and back, one corner.' : '', old ? 'Old fence to tear out.' : 'Bare lot.', gas ? 'Gas line on the lot.' : '', ft <= 44 ? 'Loads out of the yard.' : ''].filter(Boolean).join(' '),
-      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(ft * 0.5 * KINDS[kind].price * (rush ? 1.15 : 1)) * 100 + (runs.length - 1) * 200 + (old ? TEAROUT.base + TEAROUT.post * (k + 2) : 0), budgetHours: Math.round(hours * (rush ? 0.9 : 1)),
+      saidFt: short ? ft - 8 : ft, actualFt: ft, gateFt: 4, payout: Math.round(fencePrice(ft) * KINDS[kind].price * (rush ? 1.15 : 1)) * 100 + (runs.length - 1) * 200 + (old ? TEAROUT.base + TEAROUT.post * (k + 2) : 0), budgetHours: Math.round(hours * (rush ? 0.9 : 1)),
       pins, runs, oldPosts, gasLinePost: gasPost, yardLumber: ft <= 44,
     };
   });

@@ -43,7 +43,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Money.** What each job clears is yours to spend once they pay. The gear shop on the job board sells a bigger wheelbarrow, a sharper auger bit and a bigger mixer drum.
 - **Employees.** One labourer and one carpenter at most, each with a skill level, a wage and a habit of turning up or not. On site, walk up to one or use the clipboard to hand them a task: digging, setting posts, dirt, feeding boards or nailing. They keep at it while you do something else. They get better, ask for raises, and quit without them.
 - **Real days.** A fence takes at least two days on the calendar, and a long day for a small crew spills into another. Overhead, interest, payments and weather all follow.
-- **Goals.** The grind has eight, from getting your first job paid to owning it all and owing nothing.
+- **Goals.** The grind has nine, from getting your first job paid to owning it all, and last of all buying a shop so you stop renting a yard. Gear you own adds to the insurance, so sell what you do not use.
 - **First-job tips.** One short tip a stage. Turn them off or back on from the clipboard.
 
 ## The job, over two days

@@ -10,9 +10,9 @@ export type FixStep = 'kit' | 'clear' | 'work' | 'finish' | 'done';
 export interface Call { id: string; kind: FixKind; customer: string; address: string; lot: number; fair: number; max: number }
 export interface Fix extends Call { price: number; step: FixStep; t: number; carHits: number }
 export const FIXES: Record<FixKind, { name: string; says: string; kit: string; cost: number; fair: number; clear: string; secs: number; todo: string }> = {
-  gate: { name: 'Sagging gate', says: 'The gate drags and will not latch.', kit: 'hinges and a brace', cost: 45, fair: 320, clear: 'Hold to take the gate off', secs: 3, todo: 'Take the gate off, plumb the hinge post, hang it again.' },
-  post: { name: 'Rotted post', says: 'One post is rotted off and the fence is leaning on it.', kit: 'a post and two bags of dry mix', cost: 50, fair: 420, clear: 'Hold to work the rotted post out', secs: 4.5, todo: 'Get the old post out, dig it to 48 in, set the new one.' },
-  section: { name: 'Blown-down section', says: 'The wind took a whole section down.', kit: 'rails and boards for one bay', cost: 90, fair: 460, clear: 'Hold to strip the broken section', secs: 4, todo: 'Strip what is broken, build the bay, pick up the scraps.' },
+  gate: { name: 'Sagging gate', says: 'The gate drags and will not latch.', kit: 'hinges and a brace', cost: 45, fair: 380, clear: 'Hold to take the gate off', secs: 3, todo: 'Take the gate off, plumb the hinge post, hang it again.' },
+  post: { name: 'Rotted post', says: 'One post is rotted off and the fence is leaning on it.', kit: 'a post and two bags of dry mix', cost: 50, fair: 480, clear: 'Hold to work the rotted post out', secs: 4.5, todo: 'Get the old post out, dig it to 48 in, set the new one.' },
+  section: { name: 'Blown-down section', says: 'The wind took a whole section down.', kit: 'rails and boards for one bay', cost: 90, fair: 530, clear: 'Hold to strip the broken section', secs: 4, todo: 'Strip what is broken, build the bay, pick up the scraps.' },
 };
 export const FIX = { aDay: 2, wear: 3, drop: 3, build: 8, at: 2 };
 
