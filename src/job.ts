@@ -1,5 +1,5 @@
 // Job rules and scoring. No graphics in here, so it can move to a server later as is.
-import { BUCKET, CHAIN, TRIM, WX, WORK, HELPER, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
+import { BUCKET, CHAIN, TRIM, PICKET, WX, WORK, HELPER, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
 
 export type Bed = Record<Mat, number>;
 export interface Hole { depth: number; set: boolean; lean: number; dirt: number }
@@ -22,6 +22,8 @@ export interface Job {
   mesh: number[]; // chain link: how tight each roll got stretched, in order from the gate
   sections: number[]; // 0..1 built
   tops: number[] | null; // board on board: null until the tops are cut, then where each dip is, in feet
+  spacer?: number; // picket: the block between pickets, in inches
+  bent?: number[]; // picket: the ones that went on crooked, counted from the gate
   brace?: 'up' | 'down'; // wood gate: up runs from the bottom of the hinge side to the top of the latch side
   gateGap: number | null; // inches
   hours: number;
@@ -203,6 +205,22 @@ export function build(j: Job, i: number, amount: number) {
   j.sections[i] = Math.min(rowCap(j), j.sections[i] + amount);
 }
 
+// ---------- picket: two rails, a spacer block, then pickets in a rhythm ----------
+export const isPicket = () => JOB.kind === 'picket';
+/** The gap that fills a bay evenly, a space at both posts, to the nearest quarter inch. */
+export const spacerFor = (j: Job) => Math.round((bayIn(j) - PER.boards * PICKET.wide) / (PER.boards + 1) * 4) / 4;
+export const spacerChoices = (j: Job) => { const s = spacerFor(j); return [s - 0.75, s, s + 0.75]; };
+/** What is left at the far post with this block. */
+export const lastGap = (j: Job, block: number) => Math.round((bayIn(j) - PER.boards * (PICKET.wide + block)) * 4) / 4;
+export const railsUp = (j: Job, i: number) => j.sections[i] >= PICKET.rails - 0.001;
+/** The spacer rocks from -1 to 1. Near 0 it sits flat and the pickets go on plumb. */
+export const sitsFlat = (rock: number) => Math.abs(rock) <= PICKET.flat;
+/** Nail the next few. If the spacer was not flat the first of them goes on crooked. */
+export function nailPickets(j: Job, i: number, rock: number, hands = 1): boolean {
+  if (!isPicket() || !railsUp(j, i) || j.spacer === undefined || !canBuild(j, i)) return false; const per = (1 - PICKET.rails) / PER.boards, done = Math.round((j.sections[i] - PICKET.rails) / per), next = Math.min(PER.boards, done + PICKET.tap * hands);
+  if (!sitsFlat(rock)) (j.bent ??= []).push(i * PER.boards + Math.min(done, PER.boards - 1)); j.sections[i] = next >= PER.boards ? 1 : PICKET.rails + next * per; return true;
+}
+
 // ---------- board on board: the whole back row, then the front row over the gaps, then one saw cut along the tops ----------
 export const isBoard = () => (JOB.kind ?? 'board') === 'board';
 /** The front row only starts once the back row is up from end to end, so 0.5 is as far as a bay goes until then. */
@@ -361,7 +379,7 @@ export function targets(j: Job, c: Chore): number[] {
 /** Everything a mate does costs hours at their rate, not yours. */
 function asMate<T>(j: Job, m: Mate, c: Chore, f: () => T): T { const h = j.hours, w = j.wx, r = f(), k = mateHours(m, c); j.hours = h + (j.hours - h) * k; j.wx = w + (j.wx - w) * k; return r; }
 export const mateDig = (j: Job, m: Mate, i: number, dt: number) => asMate(j, m, 'dig', () => { const r = dig(j, i, dt * HELPER.dig / DIG.hand * mateSpeed(m, 'dig'), false), h = j.holes[i]; if (h.depth > DIG.frost + 1) { h.dirt -= (h.depth - DIG.frost - 1) / DIG.frost; h.depth = DIG.frost + 1; } return r; });
-export const mateBuild = (j: Job, m: Mate, i: number, dt: number) => asMate(j, m, 'nail', () => build(j, i, dt / HELPER.nail * mateSpeed(m, 'nail')));
+export const mateBuild = (j: Job, m: Mate, i: number, dt: number) => { if (isPicket()) j.spacer ??= spacerFor(j); return asMate(j, m, 'nail', () => build(j, i, dt / HELPER.nail * mateSpeed(m, 'nail'))); };
 /** One length of rail or one roll of mesh, start to finish. A green hand cranks the odd roll too tight. */
 export const mateHang = (j: Job, m: Mate, what: 'rail' | 'mesh', luck: number) => asMate(j, m, 'nail', () => what === 'rail' ? layRail(j) : hangMesh(j, luck < [0, 0.3, 0.15, 0.06, 0.02, 0][skillAt(m, 'nail')] ? 1 : 0.77));
 /** They mix their own batch, for holes that are ready and that nobody else is carrying for. */
@@ -471,6 +489,7 @@ export function inspect(j: Job): Report {
   if (j.pool) { j.pool.fails ? hit(8 * j.pool.fails, 'Failed the pool inspection the first time') : ok('Passed the pool inspection first time'); if (j.pool.low) hit(j.pool.low * 2, `Fence sits ${j.pool.low} in lower than it had to`); }
   if (j.mesh.length) { const over = j.mesh.filter(t => t > CHAIN.hi).length; over ? hit(Math.min(10, over * 4), `Mesh stretched too tight, it pulled ${over > 1 ? 'the posts' : 'a post'} over`) : ok('Mesh is tight and the top rail runs straight through'); }
   if (j.tops) j.tops.length ? hit(Math.min(8, j.tops.length * 2), `Tops are wavy, ${j.tops.length} dip${j.tops.length > 1 ? 's' : ''} in the saw cut`) : ok('Tops are cut dead straight');
+  if (j.spacer !== undefined) { const n = j.bent?.length ?? 0; j.spacer !== spacerFor(j) ? hit(4, 'Wrong spacer, so every bay ends on an odd gap') : ok('Pickets are spaced even'); if (n) hit(Math.min(10, n), `${n} crooked picket${n > 1 ? 's' : ''}`); }
   if (j.brace) j.brace === 'down' ? hit(6, 'Gate brace runs the wrong way, so it will sag') : ok('Gate brace runs the right way');
   if (j.badCuts) hit(3 * j.badCuts, `Cut rails wrong, ${j.badCuts} time${j.badCuts > 1 ? 's' : ''}`);
   if (j.stoneRuns) hit(4 * j.stoneRuns, 'Ran out of sand and stone');

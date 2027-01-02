@@ -121,6 +121,13 @@ describe('job', () => {
     J.hangGate(j, 0.75); const wavy = J.inspect(j).score; j.tops = []; const flat = J.inspect(j).score; expect(flat - wavy).toBe(4); j.brace = 'down'; expect(flat - J.inspect(j).score).toBe(6); j.brace = 'up'; expect(J.inspect(j).score).toBe(flat);
     const s = { h: 0.5, v: 0 }; let on = true; for (let i = 0; i < 300; i++) on = J.steerSaw(s, s.h + s.v * 0.4 < 0.5, 1 / 30) && on; expect(on).toBe(true); for (let i = 0; i < 90; i++) on = J.steerSaw(s, false, 1 / 30); expect(on).toBe(false);
   });
+  it('pickets need the right spacer, and go on crooked when it is not flat', () => {
+    const P = { ...CLASSIC, id: 'pk', kind: 'picket' as const, oldPosts: [], gasLinePost: -1 }; pickJob(P); const j = J.newJob(); accept(j, true); J.layout(j, 8); j.holes.forEach(h => { h.set = true; h.depth = 50; }); J.nextDay(j); Object.assign(j.ground, { rails: 16, boards: 96, gate: 1 }); J.setUp(j); J.cutFirst(j, J.bayIn(j)); J.cutRest(j);
+    const s = J.spacerFor(j); expect(s).toBe(3.75); expect(Math.abs(J.lastGap(j, s) - s)).toBeLessThan(1); expect(J.spacerChoices(j)).toContain(s); expect(J.nailPickets(j, 0, 0)).toBe(false);
+    J.build(j, 0, 0.2); expect(J.nailPickets(j, 0, 0)).toBe(false); j.spacer = s; let n = 0; while (J.nailPickets(j, 0, 0)) n++; expect(n).toBe(4); expect(j.sections[0]).toBe(1); expect(j.bent ?? []).toEqual([]);
+    const a = { id: 'a', name: 'A', role: 'carpenter' as const, skill: 5 }; J.mateBuild(j, a, 1, 2); J.nailPickets(j, 1, 0.9); expect(j.bent!.length).toBe(1); while (J.nailPickets(j, 1, 0, 2)); expect(j.sections[1]).toBe(1); // finishing what an employee started
+    j.sections.forEach((_, i) => J.build(j, i, 1)); J.hangGate(j, 0.75); const one = J.inspect(j).score; j.bent = []; expect(J.inspect(j).score).toBe(one + 1); j.spacer = s + 0.75; expect(J.inspect(j).score).toBe(one - 3); expect(J.needsTrim(j)).toBe(false); pickJob(CLASSIC);
+  });
   it('every board has three jobs that lay out, cut and clear their old posts and gas line', () => {
     for (let seed = 0; seed < 60; seed++) {
       const board = makeBoard(seed); expect(board.length).toBe(3); expect(new Set(board.map(b => b.lot)).size).toBe(3); expect(new Set(board.map(b => b.customer)).size).toBe(3);

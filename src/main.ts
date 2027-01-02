@@ -9,7 +9,7 @@ import * as F from './fix';
 import * as A from './away';
 import * as O from './pool';
 import * as C from './account';
-import { TRIM, WORK, WX, upgrade, upgradeOf, fenceName } from './config';
+import { PICKET, TRIM, WORK, WX, upgrade, upgradeOf, fenceName } from './config';
 import { box, look as madeOf, M, makePerson, Shoulder, swing } from './models';
 import { Rig, StoneCrew } from './rig';
 import { Helper } from './helper';
@@ -20,7 +20,7 @@ import { $, Input, sheet, sheetOpen, Sound, toast } from './ui';
 import { along, local, PIN, setPins, setStakes, BOARD, BUTTON, CRATES, CUSTOMER, DROP, DUMP, GATE, inYard, lot, PILES, SCRAP, setLot, SITE, World, YARD, YARDGUY } from './world';
 
 interface Profile extends B.Books { xp: number; clean: number; best: number; bestBy: Record<string, number>; owned: string[]; day: number; links: Record<number, 'down' | 'gate'>; built: Built[]; town: number[]; seen: string[]; noTips: boolean }
-interface Act { label: string; tap?: () => void; hold?: (dt: number) => void; gauge?: number; pull?: number; line?: number }
+interface Act { label: string; tap?: () => void; hold?: (dt: number) => void; gauge?: number; pull?: number; line?: number; beat?: number }
 const KEY = 'fence-sim-v7', OLD = 'fence-sim-v6', DEBUG = new URLSearchParams(location.search).has('debug');
 
 const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
@@ -42,7 +42,7 @@ let job = J.newJob(), prof: Profile = { ...B.fresh('test'), xp: 0, jobs: 0, clea
 let fix: F.Fix | null = null; // the repair call you are out on
 let fresh = false; // nobody has played here before
 let level: { i: number; t: number } | null = null, yellCool = 0, gateIdle = 0, arrived = false, loadTick = 0, digSound = 0;
-let carry: 'rail' | 'mesh' | null = null, hook = -1, reel = 0, tug = 0, slide = 0, saw: { ft: number; h: number; v: number; off: number; lift: boolean; dips: number[] } | null = null; // chain link: what is on your shoulder, where the roll is hooked (feet), how far it is out, how tight it is
+let carry: 'rail' | 'mesh' | null = null, hook = -1, reel = 0, tug = 0, slide = 0, saw: { ft: number; h: number; v: number; off: number; lift: boolean; dips: number[] } | null = null, rock = 0, nailT = 0; // chain link: what is on your shoulder, where the roll is hooked (feet), how far it is out, how tight it is
 /** Set down whatever you are carrying. It goes back on the pile. */
 function dropCarry() { saw = null; fence.cut = null; carry = null; hook = -1; reel = tug = slide = 0; fence.live = null; }
 let riding = false, pushing = false, gun = false, tipT = 0, mixT = 0, cutT = 0, jackCool = 0; // on the Mammoth, on the wheelbarrow, trailer tipping, mixer running
@@ -557,6 +557,7 @@ function jobActs(): [Act?, Act?] {
       if (!job.measured && !job.cut) return [{ label: 'Measure the bay', tap: () => { job.measured = true; sound.burst(1200, 0.05); toast(`${J.inText(J.bayIn(job))} post to post. Cut the rails at the saw.`, 'good', 7000); save(); } }];
       if (job.pool?.gap === null && job.cut) return [{ label: 'Set the height', tap: heightSheet }];
       if (J.isBoard() && s.p >= 0.5 && J.rowCap(job) < 1) return [say('Back row is up here', 'The front row waits until the back row is up from end to end.'), enter];
+      if (gun && J.isPicket() && J.canBuild(job, s.i)) return !J.railsUp(job, s.i) ? [{ label: 'Hold to nail the rails', hold: dt => buildHold(s.i, dt, PICKET.rails - s.p) }] : job.spacer === undefined ? [{ label: 'Pick the spacer', tap: spacerSheet }] : [{ label: 'Nail when it sits flat', beat: Math.sin(rock * PICKET.rock), tap: () => nailTap(s.i) }];
       if (J.canBuild(job, s.i)) return [gun ? { label: J.isBoard() ? s.p < 0.5 ? 'Hold to nail the back row' : 'Hold to nail the front row' : 'Hold to build', hold: dt => buildHold(s.i, dt) } : say('No nailer', 'Grab the nailer and hose at the compressor.')];
       return job.sections.filter((p, k) => k !== s.i && p > 0).length >= job.cut ? [say('Nothing cut for this bay', 'Cut the rails at the saw first.')] : [{ label: 'Out of material', tap: outOf }];
     }
@@ -623,6 +624,15 @@ function fixGoal(): { text: string; at: THREE.Vector3 | null } {
 }
 const EMPTY = J.emptyBed();
 let gateSwing = 0, digI = -1; // digI: the hole being dug right now, until the button comes up
+// ---------- picket ----------
+const inQ = (n: number) => { const w = Math.floor(n), q = Math.round((n - w) * 4); return `${w}${q ? ` ${['', '1/4', '1/2', '3/4'][q]}` : ''} in`; };
+function spacerSheet() {
+  sheet('Cut a spacer block', `<p>The bay is ${J.inText(J.bayIn(job))} post to post. ${PER.boards} pickets go in it, each ${inQ(PICKET.wide)} wide, with a gap at both posts. That makes ${PER.boards + 1} gaps.</p><p>How wide is the block?</p>`, J.spacerChoices(job).map((n): Btn => [inQ(n), () => { job.spacer = n; const off = n !== J.spacerFor(job), end = J.lastGap(job, n); sound.burst(2400, 0.3, 0.7); toast(off ? end > 0 ? `That leaves ${inQ(end)} at the far post. It will show.` : 'Too wide. The last picket is jammed on the post.' : 'That fills the bay even. Nail away.', off ? 'bad' : 'good', 5000); save(); }]), true);
+}
+function nailTap(i: number) {
+  if (nailT > 0) return; nailT = PICKET.next; const r = Math.sin(rock * PICKET.rock), ok = J.sitsFlat(r); if (!J.nailPickets(job, i, r, hands[0].onSite && J.onIt(job, 'feed') ? 2 : 1)) return; work = 0.3; fence.sync(job);
+  ok ? sound.burst(1500, 0.06, 0.8) : sound.tone([190], 0.1, 'sawtooth'); if (!ok) toast('That one went on crooked.', 'bad', 1400); if (job.sections[i] >= 1) { sound.tone([523, 659], 0.06); save(); }
+}
 // ---------- board on board ----------
 /** Down the whole line in one go, with the blade on the chalk line. */
 function startSaw() { saw = { ft: postFt(1), h: 0.5, v: 0, off: 0, lift: false, dips: [] }; camYaw = yawAlong(postFt(1)) - 0.5; sound.burst(2400, 0.4, 0.8); }
@@ -648,7 +658,7 @@ function digHold(i: number, dt: number, aug: boolean) {
   if (hit === 'gas') { input.clear(); digI = -1; sound.tone([880, 660, 880, 660], 0.2, 'square'); sheet('You hit the gas line', `<p>It was painted. Everybody off site until the gas company clears it.</p><p class="bad">${HOURS.gasHit} hours gone, and it comes off your score.</p>`, [['Back to work']]); save(); }
 }
 function lockPost(i: number) { if (fix) return fixLock(i); const lean = Math.sin(level!.t * 2.6); J.setPost(job, i, lean); level = null; fence.sync(job); J.isPlumb(lean) ? (sound.tone([660, 880], 0.07), toast('Plumb.', 'good', 1200)) : (sound.tone([200]), toast('That one is leaning. Set the barrow down and you can straighten it today.', 'bad', 3500)); save(); }
-function buildHold(i: number, dt: number) { const a = Math.floor(job.sections[i] * 19); J.build(job, i, dt / (J.isChain() ? 2.6 : 3.2) * (J.isChain() ? SPEED.tie : SPEED.build) * (hands[0].onSite && J.onIt(job, 'feed') ? HELPER.build : 1)); work = 0.2; if (Math.floor(job.sections[i] * 19) !== a) J.isChain() ? sound.burst(2600, 0.03, 0.4) : sound.burst(1500, 0.05, 0.7); if (job.sections[i] >= 1) save(); }
+function buildHold(i: number, dt: number, most = 1) { const a = Math.floor(job.sections[i] * 19); J.build(job, i, Math.min(most, dt / (J.isChain() ? 2.6 : 3.2) * (J.isChain() ? SPEED.tie : SPEED.build) * (hands[0].onSite && J.onIt(job, 'feed') ? HELPER.build : 1))); work = 0.2; if (Math.floor(job.sections[i] * 19) !== a) J.isChain() ? sound.burst(2600, 0.03, 0.4) : sound.burst(1500, 0.05, 0.7); if (job.sections[i] >= 1) save(); }
 
 // ---------- objective ----------
 function goal(): { text: string; at: THREE.Vector3 | null } {
@@ -800,10 +810,10 @@ function minimap(at: THREE.Vector3 | null) {
   dot(rig.tr.pos.x, rig.tr.pos.z, 7, '#26282b'); dot(rig.bt.pos.x, rig.bt.pos.z, 7, '#2b3a4a'); if (!rig.mm.on && B.has(prof, 'mammoth')) dot(rig.mm.pos.x, rig.mm.pos.z, 6, '#e5a913'); if (crew.state !== 'gone') dot(crew.pos.x, crew.pos.z, 9, '#8a2f22'); traffic.cars.forEach(c => dot(c.x, c.dir * 2.5, 4, '#d8d8d8')); trucks.forEach(t => dot(t.pos.x, t.pos.z, t === truck ? 9 : 6, t.spec.color || '#16385f')); if (van.busy) dot(van.pos.x, van.pos.z, 9, '#1d7a45'); if (at) { const dx = at.x - pos.x, dz = at.z - pos.z, d = Math.hypot(dx, dz), m = Math.min(1, 104 / k / (d || 1)); dot(pos.x + dx * m, pos.z + dz * m, 12, '#ef6c1a'); } dot(pos.x, pos.z, 8, '#fff');
 }
 const setBtn = (id: 'a1' | 'a2', a: Act | undefined, key: string) => { const b = $(id); b.hidden = !a; if (a && b.dataset.l !== a.label) { b.dataset.l = a.label; b.innerHTML = `<kbd>${key}</kbd>`; b.append(a.label); } };
-let tipAt: J.Stage | 'Chain' | null = null;
+let tipAt: J.Stage | 'Chain' | 'Picket' | null = null;
 /** The first-job walkthrough: one tip a stage, gone for good once you move past it or close it. */
 function coach() {
-  const st = J.stageOf(job), s = st === 'Build' && J.isChain() ? 'Chain' as const : st; if (tipAt && tipAt !== s && !prof.seen.includes(tipAt)) { if (!(tipAt === 'Brief' && job.phase === 'offer')) prof.seen.push(tipAt); } tipAt = s;
+  const st = J.stageOf(job), s = st === 'Build' && J.isChain() ? 'Chain' as const : st === 'Build' && J.isPicket() ? 'Picket' as const : st; if (tipAt && tipAt !== s && !prof.seen.includes(tipAt)) { if (!(tipAt === 'Brief' && job.phase === 'offer')) prof.seen.push(tipAt); } tipAt = s;
   const t = fix ? undefined : tipFor(s, prof.seen, prof.noTips), e = $('tip'); e.hidden = !t; if (!t) return; const touch = document.body.classList.contains('touch'), text = `${t.say} ${(touch ? t.t : t.k) ?? ''}`.trim(); if ($('tipText').textContent !== text) $('tipText').textContent = text;
 }
 function hud(a: [Act?, Act?], g: ReturnType<typeof goal>) { $('bCall').hidden ||= sheetOpen();
@@ -816,12 +826,12 @@ function hud(a: [Act?, Act?], g: ReturnType<typeof goal>) { $('bCall').hidden ||
   if (ln !== undefined) { const q = $('gauge'), b = q.querySelector<HTMLElement>('.band')!; b.style.top = `${(1 - TRIM.hi) * 100}%`; b.style.height = `${(TRIM.hi - TRIM.lo) * 100}%`; q.querySelector<HTMLElement>('.fill')!.style.height = `${(1 - ln) * 100}%`; q.querySelector('span')!.textContent = ln > TRIM.hi ? 'High' : ln < TRIM.lo ? 'Low' : 'On the line'; }
   if (t !== undefined) { const q = $('gauge'), pc = (n: number) => `${n / CHAIN.max * 100}%`, b = q.querySelector<HTMLElement>('.band')!; b.style.top = pc(CHAIN.lo); b.style.height = pc(CHAIN.hi - CHAIN.lo); q.querySelector<HTMLElement>('.fill')!.style.height = pc(t); q.querySelector('span')!.textContent = t < CHAIN.lo ? 'Slack' : t > CHAIN.hi ? 'Tight' : 'Good'; }
   if (d !== undefined) { const q = $('gauge'), pc = (n: number) => `${n / DIG.max * 100}%`, b = q.querySelector<HTMLElement>('.band')!; b.style.top = pc(DIG.frost); b.style.height = pc(DIG.over - DIG.frost); q.querySelector<HTMLElement>('.fill')!.style.height = pc(d); q.querySelector('span')!.textContent = `${Math.floor(d)} in`; }
-  $('level').hidden = !level; if (level) document.querySelector<HTMLElement>('#level .bub')!.style.left = `${50 + Math.sin(level.t * 2.6) * 50 * 0.86}%`;
+  const bub = level ? Math.sin(level.t * 2.6) : a[0]?.beat; $('level').hidden = bub === undefined; if (bub !== undefined) document.querySelector<HTMLElement>('#level .bub')!.style.left = `${50 + bub * 50 * 0.86}%`;
 }
 function step(dt: number) {
   const busy = sheetOpen() || !started; let a: [Act?, Act?] = [];
   if (!busy) {
-    job.hours += job.phase === 'active' ? dt * HOURS.perSecond : 0; if (level) level.t += dt;
+    job.hours += job.phase === 'active' ? dt * HOURS.perSecond : 0; if (level) level.t += dt; rock += dt; nailT -= dt;
     if (!input.held.a1 && !input.held.a2) { if (digI >= 0) save(); digI = -1; if (carry === 'mesh' && tug >= CHAIN.lo) pinMesh(); mixT = cutT = 0; }
     if (tipT > 0) { tipT -= dt; if (tipT <= 0) { const q = rig.behind(4.4); J.tip(job); rig.tr.tipping = false; world.dirtPile.position.set(q.x, 0, q.z); world.dirtPile.scale.set(2.2, 0.9, 2.2); world.dirtPile.visible = true; sound.burst(70, 0.6, 1); toast('Dirt is out.', 'good'); save(); } }
     phoneRing(dt); delivery(dt); stoneTruck(dt); drive(dt); if (!driving && !riding) walk(dt);
