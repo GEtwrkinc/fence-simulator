@@ -47,7 +47,8 @@ require('fs').mkdirSync(out, { recursive: true });
   }, TOUCH);
   // Work the board the way a careful owner would: dearest lead first, fair price, next lead if they say no, and home if nobody signs.
   const sellOne = async () => { for (let d = 0; d < 9; d++) {
-    const all = await p.locator('#sheet .btns button').allTextContents(); if (process.env.BIG) all.reverse(); // BIG=1: longest job first
+    if (process.env.ACCT && await p.locator('#sheet .btns button', { hasText: 'wants to talk' }).count()) { await btn('wants to talk'); await btn('Take the deal'); console.log('took the deal'); }
+    const all = await p.locator('#sheet .btns button').allTextContents(); if (process.env.BIG) all.reverse(); if (process.env.ACCT) all.sort((x, y) => /^Builder/.test(y) - /^Builder/.test(x)); // BIG=1: longest job first
     for (const t of all) { if (!/^(Lead|Builder work)/.test(t) || await ev(() => !!sim.prof.signed.length)) continue;
       const b = p.locator('#sheet .btns button', { hasText: t }); if (!await b.count()) continue; await b.first().click(); if (process.env.HELPER && await p.locator('#sheet .btns button', { hasText: 'Crew date instead' }).count()) await btn('Crew date instead'); await btn(/^Builder/.test(t) ? 'Take it at' : 'Fair price'); }
     if (await ev(() => !!sim.prof.signed.length)) { while (await p.locator('#sheet .btns button', { hasText: LEASE }).count()) await btn(LEASE); return; }
