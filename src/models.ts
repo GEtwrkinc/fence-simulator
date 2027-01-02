@@ -64,6 +64,9 @@ export function box(w: number, h: number, d: number, mat: THREE.Material, x = 0,
   const m = new THREE.Mesh(r ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m;
 }
+/** Round pipe lying along x, y or z. Chain link is all pipe. */
+export const pipeGeo = (r: number, len: number, along: 'x' | 'y' | 'z') => { const g = new THREE.CylinderGeometry(r, r, len, 14); return along === 'y' ? g : along === 'x' ? g.rotateZ(Math.PI / 2) : g.rotateX(Math.PI / 2); };
+export function pipe(r: number, len: number, along: 'x' | 'y' | 'z', mat: THREE.Material, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(pipeGeo(r, len, along), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
 
 /** Side profile (z forward, y up) pushed out to a width, with softened edges. */
 function profile(pts: [number, number][], width: number, mat: THREE.Material, bevel = 0.05) {

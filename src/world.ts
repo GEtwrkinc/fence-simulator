@@ -3,7 +3,7 @@ import { postsAt } from './job';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Built, FT, JOB, Mat, STREETS } from './config';
-import { box, Look, look, M, makeHouse, makePlug, makePerson, noiseTex, rnd, textTex } from './models';
+import { box, Look, look, M, makeHouse, makePlug, makePerson, noiseTex, rnd, textTex, pipe, pipeGeo } from './models';
 
 const std2 = new THREE.MeshStandardMaterial({ color: '#7f8a45', roughness: 1 });
 export interface Box2 { x0: number; x1: number; z0: number; z1: number; truckOnly?: boolean }
@@ -60,7 +60,7 @@ export class World {
   /** The yard's piles and gate kits are whatever today's job is made of. */
   private rolls!: THREE.InstancedMesh; private stacks: THREE.InstancedMesh[] = []; private kits: [THREE.Object3D[], THREE.Object3D[]] = [[], []];
   setJob() {
-    { const L = look(); this.stacks.forEach((s, i) => (s.material = i === 1 ? L.dark : L.main)); this.stacks[2].visible = !L.chain; this.rolls.visible = L.chain; this.rolls.material = L.main; this.kits.forEach((ks, k) => ks.forEach(h => (h.visible = !!k === L.chain))); }
+    { const L = look(); this.stacks.forEach((s, i) => { s.material = i === 1 ? L.dark : L.main; s.geometry = L.chain && i < 2 ? PIPES[i] : s.userData.wood; }); this.stacks[2].visible = !L.chain; this.rolls.visible = L.chain; this.rolls.material = L.main; this.kits.forEach((ks, k) => ks.forEach(h => (h.visible = !!k === L.chain))); }
     this.sitePile.position.set(DROP.x, 0.06, DROP.z); this.customer.root.position.copy(CUSTOMER); this.customer.root.visible = !JOB.own; this.scrap.position.copy(SCRAP);
     const ft = postsAt(JOB.actualFt)[JOB.gasLinePost]; this.gas.visible = ft !== undefined; if (ft !== undefined) { this.gas.position.copy(along(ft, 0, PIN)); this.gas.rotation.y = yawAt(ft, PIN); }
     this.scene.remove(...this.pins); this.pins = (JOB.own ? [] : PIN.pts).map(p => { // survey pins: a bar in the ground with a pink flag
@@ -201,7 +201,7 @@ export class World {
     const P = PILES, stack = (c: THREE.Vector3, nx: number, ny: number, w2: number, h2: number, len: number, mat: THREE.Material) => {
       const im = new THREE.InstancedMesh(new THREE.BoxGeometry(len, h2 * 0.94, w2 * 0.94), mat, nx * ny);
       for (let i = 0; i < nx * ny; i++) im.setMatrixAt(i, m.makeTranslation(c.x + (rnd() - 0.5) * 0.06, 0.2 + h2 * (((i / nx) | 0) + 0.5), c.z + (i % nx - (nx - 1) / 2) * w2));
-      im.castShadow = im.receiveShadow = true; this.add(im); this.stacks.push(im);
+      im.castShadow = im.receiveShadow = true; im.userData.wood = im.geometry; this.add(im); this.stacks.push(im);
       for (const x of [-len / 3, len / 3]) this.add(box(0.12, 0.2, nx * w2, M.woodDark, c.x + x, 0.1, c.z));
       this.solid(c.x, c.z, len, nx * w2);
     };
@@ -322,11 +322,13 @@ export class World {
   }
 }
 
+/** The yard's steel posts and top rail. */
+const PIPES = [pipeGeo(0.052, 2.8, 'x'), pipeGeo(0.026, 2.5, 'x')];
 /** 4 ft gate. Hinge at z = 0, opens away to -z. */
 export function gateFrame(L?: Look) {
   const g = new THREE.Group(), w = JOB.gateFt * FT - 0.16, wood = L?.main ?? M.wood, dark = L?.dark ?? M.woodDark;
   if (L?.chain) { // a pipe frame with mesh in it
-    for (const y of [0.12, 1.55]) g.add(box(0.045, 0.045, w, wood, 0, y, -w / 2)); for (const z of [-0.02, -w + 0.02]) g.add(box(0.045, 1.47, 0.045, wood, 0, 0.84, z));
+    for (const y of [0.12, 1.55]) g.add(pipe(0.024, w, 'z', wood, 0, y, -w / 2)); for (const z of [-0.02, -w + 0.02]) g.add(pipe(0.024, 1.47, 'y', wood, 0, 0.84, z));
     const m = box(0.012, 1.4, w - 0.06, L.net, 0, 0.84, -w / 2); g.add(m, box(0.05, 0.14, 0.05, M.black, -0.045, 1.05, -w + 0.05)); return g;
   }
   for (const y of [0.3, 1.0, 1.62]) g.add(box(0.05, 0.1, w, dark, 0.03, y, -w / 2));

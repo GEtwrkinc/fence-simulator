@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FT, JOB, PER } from './config';
 import { isBig, Job, postsAt } from './job';
-import { box, look, M, makePlug } from './models';
+import { box, look, M, makePlug, pipe } from './models';
 import { along, Box2, gateFrame, LAY, PIN, yawAt } from './world';
 
 const V = THREE.Vector3;
@@ -56,16 +56,16 @@ export class FenceView {
   private build() {
     const ft = postsAt(JOB.actualFt); this.at = ft.map(f => along(f));
     const L = look(), wood = L.main, dark = L.dark, galv = L.main, chain = L.chain;
-    const paint = new THREE.MeshBasicMaterial({ color: '#ff7a1a' }), kind = JOB.kind ?? 'board', ph = chain ? 1.6 : kind === 'picket' ? 1.35 : 1.95, pm = chain ? galv : wood, pw = chain ? 0.07 : 0.1;
+    const paint = new THREE.MeshBasicMaterial({ color: '#ff7a1a' }), kind = JOB.kind ?? 'board', ph = chain ? 1.6 : kind === 'picket' ? 1.35 : 1.95;
     ft.forEach((f, i) => {
       const p0 = this.at[i], s = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14).rotateX(-Math.PI / 2), paint); s.position.set(p0.x, 0.045, p0.z); this.marks.push(s);
       const h = new THREE.Group(), disc = new THREE.Mesh(new THREE.CircleGeometry(0.19, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1c130c' })); disc.position.y = 0.05; h.add(disc); h.position.copy(p0); this.holes.push(h);
       const pile = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8, 0, 6.3, 0, 1.5), M.dirt); pile.position.copy(along(f, 0.68)); pile.castShadow = true; this.piles.push(pile);
-      const p = onLine(f), c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 18), M.concrete); c.position.y = 0.04; p.add(box(pw, ph, pw, pm, 0, ph / 2, 0), box(pw + 0.03, 0.03, pw + 0.03, chain ? galv : dark, 0, ph + 0.01, 0), c); this.posts.push(p);
+      const p = onLine(f), c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 18), M.concrete); c.position.y = 0.04; if (chain) { const cap = new THREE.Mesh(new THREE.SphereGeometry(0.046, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), galv); cap.position.y = ph - 0.005; cap.castShadow = true; p.add(pipe(0.04, ph, 'y', galv, 0, ph / 2, 0), cap, c); } else p.add(box(0.1, ph, 0.1, wood, 0, ph / 2, 0), box(0.13, 0.03, 0.13, dark, 0, ph + 0.01, 0), c); this.posts.push(p);
     });
     for (let i = 1; i < ft.length - 1; i++) { // one bay: a group at its first post, pointing at the next
       const a = this.at[i], b = this.at[i + 1], len = a.distanceTo(b), g = new THREE.Group(); g.position.copy(a); g.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z));
-      const rails = (chain ? [1.55] : kind === 'picket' ? [0.3, 0.95] : [0.3, 0.98, 1.66]).map(y => box(chain ? 0.04 : 0.045, chain ? 0.04 : 0.09, len, chain ? galv : dark, chain ? 0 : 0.07, y, -len / 2));
+      const rails = (chain ? [1.55] : kind === 'picket' ? [0.3, 0.95] : [0.3, 0.98, 1.66]).map(y => chain ? pipe(0.022, len, 'z', galv, 0, y, -len / 2) : box(0.045, 0.09, len, dark, 0.07, y, -len / 2));
       const n = PER.boards, m = new THREE.Matrix4(), c = new THREE.Color(); let im: THREE.InstancedMesh;
       if (chain) { // the mesh goes up in pieces, each one a see-through panel
         im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 1.45, len / n), L.net, n);
