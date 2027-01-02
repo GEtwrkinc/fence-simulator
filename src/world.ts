@@ -159,7 +159,7 @@ export class World {
       for (let i = 1; i < at.length - 1; i++) { const a = at[i], b = at[i + 1], len = a.distanceTo(b), bay = new THREE.Group(), n = Math.ceil(len / 0.3); bay.position.copy(a); bay.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z));
         bay.add(...[0.3, 0.98, 1.66].map(y => box(0.045, 0.09, len, dark, 0.07, y, -len / 2)), box(0.04, 1.8, len - 0.02, wood, 0.115, 0.98, -len / 2)); g.add(bay);
         for (let k = 0; k <= n; k++) { const q = a.clone().lerp(b, k / n); solids.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); } }
-      const gate = gateFrame(), hinge = new THREE.Group(); gate.position.set(0.1, 0.02, -0.08); hinge.add(gate); hinge.position.copy(at[0]); const yaw = yawAt(1, F); hinge.rotation.y = yaw + 1.2; g.add(hinge); // left standing open
+      const gate = gateFrame({ ...look(), chain: false, picket: false, main: wood, dark }), hinge = new THREE.Group(); gate.position.set(0.1, 0.02, -0.08); hinge.add(gate); hinge.position.copy(at[0]); const yaw = yawAt(1, F); hinge.rotation.y = yaw + 1.2; g.add(hinge); // left standing open
       const gs: Box2[] = []; for (let k = 1; k < 4; k++) { const q = at[0].clone().lerp(at[1], k / 4); gs.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); }
       g.traverse(o => { o.castShadow = true; }); this.scene.add(g); this.solids.push(...solids); return { g, solids, hinge, yaw, gate: gs, open: true, at: at[0].clone().lerp(at[1], 0.5) };
     });
