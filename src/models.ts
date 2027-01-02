@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { JOB } from './config';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -51,10 +52,21 @@ export const M = {
   concrete: std('#a9a69e', 0.95), bag: std('#d8cfb8', 0.95), dirt: std('#5d4430', 1), red: std('#a31515', 0.4), lamp: new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff3d0', emissiveIntensity: 0.6 }),
 };
 
+const CEDAR = M.wood.clone(), CEDAR_DARK = M.woodDark.clone(), BLACK = std('#1d1f22', 0.55, 0.4); CEDAR.color.set('#d9895a'); CEDAR_DARK.color.set('#b5683f');
+const net = (c: string, opacity: number) => new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity, metalness: 0.5, roughness: 0.5, side: THREE.DoubleSide }), NET = net('#c3cace', 0.45), NET_BLACK = net('#26282b', 0.6);
+/** What the material for the job on the go is made of: wood or steel, and which grade. The fence, the piles, the truck and the delivery all go by this. */
+export function look() {
+  const chain = JOB.kind === 'chain', black = JOB.grade === 'black', cedar = JOB.grade === 'cedar', steel = black ? BLACK : M.galv;
+  return { chain, main: chain ? steel : cedar ? CEDAR : M.wood, dark: chain ? steel : cedar ? CEDAR_DARK : M.woodDark, net: black ? NET_BLACK : NET, sig: `${chain}${black}${cedar}` };
+}
+export type Look = ReturnType<typeof look>;
 export function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0, r = 0) {
   const m = new THREE.Mesh(r ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m;
 }
+/** Round pipe lying along x, y or z. Chain link is all pipe. */
+export const pipeGeo = (r: number, len: number, along: 'x' | 'y' | 'z') => { const g = new THREE.CylinderGeometry(r, r, len, 14); return along === 'y' ? g : along === 'x' ? g.rotateZ(Math.PI / 2) : g.rotateX(Math.PI / 2); };
+export function pipe(r: number, len: number, along: 'x' | 'y' | 'z', mat: THREE.Material, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(pipeGeo(r, len, along), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
 
 /** Side profile (z forward, y up) pushed out to a width, with softened edges. */
 function profile(pts: [number, number][], width: number, mat: THREE.Material, bevel = 0.05) {

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { DRIVE, TOW, TRUCKS, TruckSpec } from './config';
 import { Bed } from './job';
-import { box, M, makeTruck } from './models';
+import type { Look } from './models';
+import { box, look, M, makeTruck, pipeGeo } from './models';
 import { Box2, gateFrame } from './world';
 
 export class Truck {
@@ -37,17 +38,20 @@ export class Truck {
     return hit;
   }
   /** What you loaded is what you see in the box. */
-  showLoad(b: Bed) { const sig = Object.values(b).join(); if (sig === this.sig) return; this.sig = sig; fillLoad(this.load, b); }
+  showLoad(b: Bed) { const sig = Object.values(b).join() + look().sig; if (sig === this.sig) return; this.sig = sig; fillLoad(this.load, b); }
 }
 
+const MESH_ROLL = 8; // 4 ft pieces that go in one roll
+/** Chain link comes rolled up. Two wide, stacked. */
+function meshRolls(n: number, L: Look) { return Array.from({ length: n }, (_, i) => { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 1.5, 14).rotateX(Math.PI / 2), L.main), core = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.51, 10).rotateX(Math.PI / 2), M.black); r.add(core); r.castShadow = true; r.position.set(0.36 + (i % 2) * 0.32, 0.155 + ((i / 2) | 0) * 0.32, 0); return r; }); }
 /** Stacks material into a group. Used by the truck, the delivery flatbed and the pile on site. */
 export function fillLoad(g0: THREE.Group, b: Bed) {
-  g0.clear();
-  const row = (n: number, per: number, w: number, h: number, len: number, mat: THREE.Material, x: number, y: number, z = 0.0) => { if (!n) return; const im = new THREE.InstancedMesh(new THREE.BoxGeometry(w * 0.94, h * 0.92, len), mat, n), m = new THREE.Matrix4(); for (let i = 0; i < n; i++) im.setMatrixAt(i, m.makeTranslation(x + (i % per) * w, y + h * (((i / per) | 0) + 0.5), z)); im.castShadow = true; g0.add(im); };
-  row(b.posts, 4, 0.11, 0.11, 2.7, M.wood, -0.72, 0, -0.35); row(b.rails, 4, 0.1, 0.05, 2.4, M.woodDark, -0.2, 0, -0.2); row(Math.ceil(b.boards / 2), 5, 0.15, 0.03, 1.85, M.wood, 0.2, 0);
+  g0.clear(); const L = look(), steel = L.chain;
+  const row = (n: number, per: number, w: number, h: number, len: number, mat: THREE.Material, x: number, y: number, z = 0.0) => { if (!n) return; const im = new THREE.InstancedMesh(steel ? pipeGeo(h * 0.47, len, 'z') : new THREE.BoxGeometry(w * 0.94, h * 0.92, len), mat, n), m = new THREE.Matrix4(); for (let i = 0; i < n; i++) im.setMatrixAt(i, m.makeTranslation(x + (i % per) * w, y + h * (((i / per) | 0) + 0.5), z)); im.castShadow = true; g0.add(im); };
+  row(b.posts, 4, steel ? 0.085 : 0.11, steel ? 0.08 : 0.11, 2.7, L.main, -0.72, 0, -0.35); row(b.rails, 4, steel ? 0.06 : 0.1, 0.05, 2.4, L.dark, -0.2, 0, -0.2); if (steel && b.boards > 0) g0.add(...meshRolls(Math.ceil(b.boards / MESH_ROLL), L)); else if (!steel) row(Math.ceil(b.boards / 2), 5, 0.15, 0.03, 1.85, L.main, 0.2, 0);
   // bags sit on whatever is really under them, or on the ground
-  const pile = { posts: Math.ceil(b.posts / 4) * 0.11, rails: Math.ceil(b.rails / 4) * 0.05, boards: Math.ceil(Math.ceil(b.boards / 2) / 5) * 0.03 };
+  const pile = { posts: Math.ceil(b.posts / 4) * (steel ? 0.08 : 0.11), rails: Math.ceil(b.rails / 4) * 0.05, boards: steel ? Math.ceil(b.boards / MESH_ROLL / 2) * 0.32 : Math.ceil(Math.ceil(b.boards / 2) / 5) * 0.03 };
   const under = (x: number) => (x < -0.27 ? pile.posts : x < 0.13 ? pile.rails : pile.boards), base = Math.max(pile.posts, pile.rails, pile.boards);
   for (let i = 0; i < Math.min(b.bags, 30); i++) { const x = -0.58 + (i % 4) * 0.39; g0.add(box(0.42, 0.14, 0.34, M.bag, x, under(x) + 0.07 + ((i / 8) | 0) * 0.14, 0.7 - (((i % 8) / 4) | 0) * 0.37, 0.05)); }
-  if (b.gate) { const g = gateFrame(); g.rotation.set(0, 0, 1.45); g.position.set(0.85, base + 0.24, -0.1); g0.add(g); }
+  if (b.gate) { const g = gateFrame(L); g.rotation.set(0, 0, 1.45); g.position.set(0.85, base + 0.24, -0.1); g0.add(g); }
 }
