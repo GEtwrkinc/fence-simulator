@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as B from './biz';
-import { CLASSIC, JOB, MATS, WX, makeBoard, pickJob, upgrade } from './config';
+import { CLASSIC, fenceName, JOB, MATS, WX, makeBoard, pickJob, upgrade } from './config';
 import * as J from './job';
+import { poolJob } from './pool';
 
 const books = (mode: B.Books['mode'] = 'grind'): B.Books => ({ ...B.fresh(mode), day: 0, jobs: 0 });
 
@@ -176,5 +177,13 @@ describe('running the company', () => {
   it('an idle day deep in the hole costs a flat charge, and starting a job over does not count a missed day twice', () => {
     const b = books(); b.cash = -3000; B.morning(b); expect(b.cash).toBe(-3000 - B.TERMS.overhead - B.BANK.odMax);
     const c = books(); B.hire(c, { ...B.applicants(c)[0], sure: 0 }); B.rollCall(c); B.rollCall(c); expect(c.staff[0].missed).toBe(1); c.day++; B.rollCall(c); expect(c.staff[0].missed).toBe(2);
+  });
+});
+
+describe('what was sold is what gets built', () => {
+  it('every lead, pool, builder and sub job is named after the fence it is made of, and so is the better material', () => {
+    const b = { ...B.fresh('grind'), rep: 100, jobs: 20 } as B.Books; let n = 0;
+    for (let day = 0; day < 200; day++) { b.day = day; for (const j of [...makeBoard(day), poolJob(day, 100, makeBoard), B.builderJob(day, 100, makeBoard, true), B.subJob(b, makeBoard)]) { if (!j) continue; for (const s of j.grade ? [j] : [j, upgrade(j)]) { expect(s.fence).toBe(fenceName(s.kind ?? 'board', s.grade)); pickJob(s); expect([JOB.kind ?? 'board', JOB.fence]).toEqual([s.kind ?? 'board', s.fence]); n++; } } }
+    pickJob(CLASSIC); expect(n).toBeGreaterThan(1000);
   });
 });
