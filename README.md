@@ -20,7 +20,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Used gear.** One or two old pieces are for sale at a time. They cost about half, they are already worn, and they wear out quicker.
 - **Sub work.** Until you own a build trailer and a Mammoth, a bigger outfit sometimes needs hands. They lend the gear and supply the lumber, and pay less than half of what your own job would.
 - **The books and the bank.** Every dollar in and out is written down. The bank has a line of credit, and going overdrawn costs more.
-- **Buy, lease or sell.** Trucks, the Mammoth and the build trailer can be bought, leased by the day, or sold back. You only need the Mammoth on dig day and the build trailer on build day. Buying beats leasing after about ten jobs.
+- **Buy, lease or sell.** Trucks, the Mammoth and the build trailer can be bought, leased by the day, or sold back. You need the build trailer on build day. The Mammoth is for dig day, and you can do its work by hand if you have the hours. Buying beats leasing after about ten jobs.
 - **Two ways to start.** Testing gives you everything. A new player gets the grind. It starts you with a beat-up '03, a dump trailer and $1,200. Switch in the books.
 - **Your name in town** goes up with clean jobs and down with callbacks, and it moves what customers will pay.
 - **Weather.** It is always summer, but some days are a heat wave and some days it rains. Both cost you hours, and rain makes digging slow. The board shows today and tomorrow, so you can wait a day out.
@@ -52,7 +52,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 1. Read the job board. Take the customer's number or have it taped.
 2. Next door: tell the yard guy how much sand and stone you want. Your second truck gets loaded and meets you at the job.
 3. Order the lumber to the site, load portland from the yard, back up to the dump trailer and hook on.
-4. On site: drive a stake at each end of the line (on the survey pins, or on the end posts of the old fence), pull the tape, then walk the string and spray a mark for every post. The fence gets built where you staked it, at any angle. Off the line or sloppy marks cost points. Then pull the old posts and auger the holes with the Mammoth. Hand dig at the gas line.
+4. On site: drive a stake at each end of the line (on the survey pins, or on the end posts of the old fence), pull the tape, then walk the string and spray a mark for every post. The fence gets built where you staked it, at any angle. Off the line or sloppy marks cost points. Then pull the old posts and auger the holes with the Mammoth, or do both by hand, which is slower. Hand dig at the gas line.
 5. Mix at the stone trailer, run the barrow to the holes, set and plumb.
 6. Shovel the dirt into the barrow and run it up into the dump trailer.
 7. Load the gear, dump next door (concrete crate, dirt pile), park and punch out. The concrete sets overnight.

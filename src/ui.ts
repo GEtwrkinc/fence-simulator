@@ -7,9 +7,12 @@ export function toast(text: string, kind: '' | 'bad' | 'good' = '', ms = 3200) {
 export const sheetOpen = () => !$('sheet').hidden;
 /** body is always our own markup, never player input. */
 export function sheet(title: string, body: string, btns: [string, (() => void)?][], choice = false) {
-  const s = $('sheet'); s.querySelector('h2')!.textContent = title; s.querySelector('.body')!.innerHTML = body;
+  const s = $('sheet'), paper = s.querySelector<HTMLElement>('.paper')!, h2 = s.querySelector('h2')!, same = h2.textContent === title; h2.textContent = title; s.querySelector('.body')!.innerHTML = body;
   const b = s.querySelector('.btns')!; b.classList.toggle('choice', choice); b.replaceChildren(...btns.map(([label, fn]) => { const e = document.createElement('button'); e.textContent = label; e.onclick = () => { s.hidden = true; fn?.(); }; return e; }));
-  s.hidden = false; if (!choice) (b.firstElementChild as HTMLElement)?.focus({ preventScroll: true });
+  s.hidden = false; if (!same) paper.scrollTop = 0; // a new sheet starts at the top
+  const more = () => paper.classList.toggle('more', paper.scrollHeight - paper.scrollTop - paper.clientHeight > 24); paper.onscroll = window.onresize = more; more(); // on a phone the choices can run past the bottom edge, so say so
+  s.querySelector<HTMLElement>('.cue button')!.onclick = () => paper.scrollBy({ top: paper.clientHeight * 0.7, behavior: 'smooth' });
+  if (!choice) (b.firstElementChild as HTMLElement)?.focus({ preventScroll: true });
 }
 
 /** Keyboard, mouse and touch boiled down to one set of values. */

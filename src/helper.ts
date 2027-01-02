@@ -21,6 +21,7 @@ export class Helper {
     let say: string | undefined; const c = j.tasks[m.id];
     if (c !== this.c) { if (this.load && j.holes[0]) { j.holes[0].dirt += this.load; this.load = 0; } this.c = c; this.i = -1; this.t = 0; }
     let goal = j.day === 2 ? S.rig.beside(this.side - 4, 3.4) : S.rig.behind(7.5 + this.side), work = false;
+    if (j.crewWet[m.id] && (c !== 'set' || !J.targets(j, 'set').length)) { J.putBack(j, m); say = 'save'; }
     const reach = (r: number) => Math.hypot(pos.x - goal.x, pos.z - goal.z) < r, wet = j.crewWet[m.id] ?? 0;
     if (c && c !== 'feed') {
       const open = J.targets(j, c).filter(i => !S.taken.has(c + i)); if (!open.includes(this.i)) { this.i = open.sort((a, b) => S.posts[Math.min(a, S.posts.length - 1)].distanceTo(pos) - S.posts[Math.min(b, S.posts.length - 1)].distanceTo(pos))[0] ?? -1; this.t = 0; }
@@ -29,7 +30,6 @@ export class Helper {
       else if (c === 'set') {
         if (!wet) { if (i >= 0 && S.crew.state === 'site') { goal = S.crew.mixer.clone().add(new THREE.Vector3(-1.6, 0, this.side)); if (reach(1.2)) { work = true; S.crew.spin(dt); this.t += dt * J.mateSpeed(m, 'set'); if (this.t > HELPER.mix) { this.t = 0; J.mateMix(j, m); say = 'save'; } } } }
         else if (i >= 0) { goal = S.posts[i].clone().add(new THREE.Vector3(-0.9, 0, 0.3)); if (reach(0.6)) { work = true; this.t += dt * J.mateSpeed(m, 'set'); if (this.t > HELPER.set) { this.t = 0; J.mateSet(j, m, i, Math.random()); say = J.isPlumb(j.holes[i].lean) ? 'save' : `${m.name} left post ${i + 1} leaning. Straighten it before the concrete sets.`; } } }
-        else if (j.holes.every(h => h.set)) { delete j.crewWet[m.id]; say = 'save'; }
       } else if (c === 'nail' && i >= 0 && S.gunFree) { const b = S.bay(i); goal = b.clone().add(new THREE.Vector3(-1.1, 0, 0)); if (reach(0.7)) { work = true; J.mateBuild(j, m, i, dt); if (j.sections[i] >= 1) say = 'save'; } }
       else if (c === 'dirt') {
         if (this.load >= HELPER.carry - 0.01 || (i < 0 && this.load > 0)) {

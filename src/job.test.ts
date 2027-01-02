@@ -75,6 +75,11 @@ describe('job', () => {
     expect(J.canBuild(j, 0)).toBe(false);
     expect(J.pull(j, 0, 1)).toBe(true); expect(J.pull(j, 1, 1)).toBe(false); J.dropPlug(j); expect(J.pull(j, 1, 1)).toBe(true);
   });
+  it('old posts come out by hand too, straight to the trailer, for a lot more hours', () => {
+    const j = J.newJob(); accept(j, true); fill(j, 64); J.layout(j, 8); const h0 = j.hours;
+    expect(J.pull(j, 0, 0.5, true)).toBe(false); expect(J.pull(j, 0, 0.5, true)).toBe(true); expect(j.old[0].at).toBe('trailer'); const byHand = j.hours - h0;
+    expect(J.pull(j, 1, 1)).toBe(true); expect(byHand).toBeGreaterThan(3 * (j.hours - h0 - byHand)); expect(J.handExtra(JOB)).toBeGreaterThan(JOB.oldPosts.length);
+  });
   it('mixes only what the posts need and never in a dirty barrow', () => {
     const j = J.newJob(); accept(j, true); fill(j, 64); J.layout(j, 8); j.holes.forEach(h => (h.depth = 50));
     expect(J.setPost(j, 0, 0)).toBe(false); // nothing mixed yet
@@ -216,6 +221,7 @@ describe('job', () => {
     expect(half).toBeLessThan(48); expect(j.holes.every(h => h.depth >= 48 && h.depth <= 56)).toBe(true); expect(j.gasHit).toBe(false); expect(J.choresNow(j)).not.toContain('dig');
     for (let k = 0; k < 50 && J.targets(j, 'set').length; k++) { if (!j.crewWet.a) J.mateMix(j, ace); J.mateSet(j, ace, J.targets(j, 'set')[0], 0); } expect(j.holes.every(h => h.set && J.isPlumb(h.lean))).toBe(true); expect(j.ground.bags).toBe(0); expect(j.stone).toBe(0); expect(j.wet).toBe(0);
     const hours = (m: J.Mate) => { const x = mk(), h = x.hours; J.mateDig(x, m, 1, 1); return x.hours - h; }; expect(hours(green)).toBeGreaterThan(hours(ace) * 1.5);
+    const w = mk(); w.crew = [ace]; w.holes.forEach(h => (h.depth = 50)); const was = [w.stone, J.have(w, 'bags')]; J.mateMix(w, ace); expect(J.crewWet(w)).toBeGreaterThan(0); J.putBack(w, ace); expect([w.stone, J.have(w, 'bags')]).toEqual(was); expect(J.crewWet(w)).toBe(0); // told to do something else with a full bucket
     const k = mk(); k.crew = [green]; k.holes.forEach(h => (h.depth = 50)); J.mateMix(k, green); expect(J.batchSize(k)).toBe(5); J.mateSet(k, green, 0, 0.1); expect(J.isPlumb(k.holes[0].lean)).toBe(false); expect(J.straighten(k, 0)).toBe(true); expect(J.isPlumb(k.holes[0].lean)).toBe(true); expect(J.straighten(k, 0)).toBe(false); k.holes[0].lean = 0.5; k.day = 2; expect(J.straighten(k, 0)).toBe(false); // the odd one leans, and it can be fixed the same day
     j.day = 2; j.comp = true; j.cut = j.sections.length; J.build(j, 0, 0.5); while (J.targets(j, 'nail').length) J.mateBuild(j, ace, J.targets(j, 'nail')[0], 0.5); expect(j.sections.every(x => x >= 1)).toBe(true); expect(J.choresNow(j)).toEqual([]); expect(j.ground.boards).toBe(0);
   });

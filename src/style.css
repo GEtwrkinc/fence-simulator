@@ -46,6 +46,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .paper .bad{color:#a82216;font-weight:700}.big{font-size:42px;font-weight:800;line-height:1}
 .paper .step{display:inline-flex;align-items:center;gap:8px}.paper .step button{width:44px;height:40px;border-radius:4px;background:var(--ink);color:#fff;font-size:20px;font-weight:800}.paper .step b{min-width:34px;text-align:center}
 .btns{display:grid;gap:8px;margin-top:14px}.btns button{min-height:48px;padding:10px 14px;border-radius:4px;background:var(--ink);color:#fff;font-weight:700}.btns button:first-child{background:var(--hi);color:#1c0f05}
+.cue{display:none;position:sticky;bottom:0;height:0;pointer-events:none}.more .cue{display:block}.cue button{position:absolute;left:-22px;right:-22px;bottom:-20px;height:64px;padding:30px 0 0;font-size:15px;font-weight:800;color:var(--ink);background:linear-gradient(0deg,var(--paper) 55%,transparent);pointer-events:auto}
 .btns.choice button:first-child{background:var(--ink);color:#fff}
 #start{position:fixed;inset:0;display:flex;align-items:flex-end;padding:6vh 6vw;background:linear-gradient(0deg,rgba(15,22,28,.85),rgba(15,22,28,0) 75%)}
 #start h1{font-size:clamp(40px,9vw,84px);line-height:.95;margin:0;letter-spacing:-.02em}#start p{font-size:19px;margin:10px 0 18px}#start button{background:var(--hi);color:#1c0f05;font-weight:800;font-size:19px;padding:15px 30px;border-radius:6px}#start small{display:block;margin-top:16px;font-size:14px;opacity:.85;max-width:520px}

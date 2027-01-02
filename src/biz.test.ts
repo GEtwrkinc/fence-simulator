@@ -111,6 +111,9 @@ describe('running the company', () => {
     for (const a of B.ASSETS) { const days = a.id === 'yacht' || a.id === '19' ? 2 : 1, n = a.price * (1 - B.TERMS.resale) / (a.lease * days); expect(n).toBeGreaterThan(8); expect(n).toBeLessThan(13); } // a truck works both days, the rest only one
     const b = books(); b.lease.push('build'); B.morning(b, true); expect(b.lease).toEqual(['build']); expect(b.cash).toBe(B.START.grind - B.TERMS.overhead - B.ASSETS[0].lease); B.morning(b); expect(b.lease).toEqual([]);
   });
+  it('a signed job you cannot afford to finish still gets you to the bank', () => {
+    const b = books(); B.sign(b, CLASSIC, 2000); b.debt = 3000; b.cash = -1300; expect(B.broke(b)).toBe(false); b.cash = -1480; expect(B.broke(b)).toBe(true); expect(B.broke({ ...b, debt: 0 })).toBe(false); B.bail(b); expect(B.canSpend(b, B.ASSETS[0].lease)).toBe(true); expect(B.broke(b)).toBe(false);
+  });
   it('you can go broke: the bank says no, bails you out once, and a job can be handed back', () => {
     const b = books(); expect(B.canSpend(b, 2700)).toBe(true); expect(B.canSpend(b, 2701)).toBe(false); b.cash = -1000; expect(B.broke(b)).toBe(false); b.debt = 3000; expect(B.broke(b)).toBe(true); expect(B.broke({ ...b, assets: ['build'] })).toBe(false);
     expect(B.bail(b)).toBe(true); expect(b.cash).toBe(2000); expect(b.debt).toBe(6000); expect(B.bail(b)).toBe(false);

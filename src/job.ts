@@ -197,7 +197,6 @@ export function hangGate(j: Job, gap: number): boolean {
 }
 
 // ---------- tear-out, dirt and the dump run ----------
-/** Pull with the machine. Returns true when it lets go. */
 export const staked = (j: Job) => j.stakes.every(s => s !== null);
 /** Drive an end stake. `err` is how far it is off the pin, in metres. */
 export function stake(j: Job, k: number, at: [number, number], err: number) { if (j.stakes[k]) return; j.stakes[k] = at; j.stakeErr[k] = err; j.hours += HOURS.stake; }
@@ -214,13 +213,16 @@ export function tearOut(j: Job, i: number, amount: number): boolean {
 }
 export function loadOld(j: Job) { if (j.oldWood === 'lawn') { j.oldWood = 'trailer'; j.hours += HOURS.clean; } }
 export function tossOld(j: Job) { if (j.oldWood === 'trailer') j.oldWood = 'crate'; }
-export function pull(j: Job, i: number, amount: number): boolean {
+/** Get an old post out. The machine holds on to the plug until you drop it. By hand you dig around it, pry it out and roll it to the trailer. Returns true when it is out. */
+export function pull(j: Job, i: number, amount: number, byHand = false): boolean {
   const o = j.old[i]; if (!torn(j) || o.at !== 'ground' || j.old.some(x => x.at === 'machine')) return false;
-  if (o.pulled === 0) j.hours += HOURS.pull * WORK.pull;
+  if (o.pulled === 0) { if (byHand) work(j, HOURS.handPull); else j.hours += HOURS.pull * WORK.pull; }
   o.pulled = Math.min(1, o.pulled + amount); if (o.pulled < 1) return false;
-  o.at = 'machine'; return true;
+  o.at = byHand ? 'trailer' : 'machine'; return true;
 }
 export function dropPlug(j: Job) { const o = j.old.find(x => x.at === 'machine'); if (o) o.at = 'trailer'; }
+/** About how many more hours it takes to pull the old posts and dig the holes without the Mammoth. */
+export const handExtra = (spec: JobSpec) => spec.oldPosts.length * (HOURS.handPull - HOURS.pull * WORK.pull) + postsAt(spec.saidFt).length * (HOURS.handDig - HOURS.auger) * WORK.dig;
 export const dirtLeft = (j: Job) => j.holes.reduce((t, h) => t + h.dirt, 0);
 /** One mixer batch: portland off the pile, sand and stone off the trailer. Never mixes more than the posts need. */
 export function batchSize(j: Job) { return Math.min(PER.batch, Math.max(0, j.holes.filter(h => !h.set).length - crewWet(j)), Math.floor(have(j, 'bags') / PER.bagsPerPost), j.stone); }
@@ -295,6 +297,8 @@ export function mateMix(j: Job, m: Mate): number {
   const ready = targets(j, 'set').length - j.wet - crewWet(j), n = Math.min(3, ready, Math.floor(have(j, 'bags') / PER.bagsPerPost), j.stone, have(j, 'posts') - j.wet - crewWet(j)); if (n < 1) return 0;
   take(j, 'bags', n * PER.bagsPerPost); j.stone -= n; j.crewWet[m.id] = (j.crewWet[m.id] ?? 0) + n; asMate(j, m, 'set', () => { j.hours += HOURS.mix; }); return n;
 }
+/** Mixed for nothing: told to do something else, or somebody beat them to the holes. It goes back, or nobody could mix for those posts again. */
+export function putBack(j: Job, m: Mate) { const n = j.crewWet[m.id] ?? 0; j.stone += n; j.ground.bags += n * PER.bagsPerPost; delete j.crewWet[m.id]; }
 /** `luck` is 0 to 1. A green hand leaves the odd post leaning. */
 export function mateSet(j: Job, m: Mate, i: number, luck: number): boolean {
   const wet = j.wet, ok = luck >= [0, 0.2, 0.1, 0.04, 0.01, 0][skillAt(m, 'set')]; if (!j.crewWet[m.id]) return false;

@@ -22,7 +22,7 @@ export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 5
 /** The big stuff. Buy it, lease it by the day, or sell it back for a bit over half. The beat-up '03 and the dump trailer are yours from the start. */
 export const ASSETS = [
   { id: 'build', name: 'Build trailer', the: 'the build trailer', note: 'Compressor, nailer and chop saw. No building without one.', price: 3500, lease: 140 },
-  { id: 'mammoth', name: 'Mammoth', the: 'the Mammoth', note: 'Augers the holes and pulls old posts. Without it you dig by hand and cannot pull posts set in concrete.', price: 9000, lease: 320 },
+  { id: 'mammoth', name: 'Mammoth', the: 'the Mammoth', note: 'Augers the holes and pulls old posts. Without it you do both by hand, and posts set in concrete are slow.', price: 9000, lease: 320 },
   { id: 'yacht', name: 'The Yacht', the: 'the Yacht', note: 'Pulls a trailer like nothing is back there.', price: 6000, lease: 110 },
   { id: '19', name: 'The 19', the: 'the 19', note: 'Newest truck. Quick.', price: 10000, lease: 180 },
 ];
@@ -249,8 +249,8 @@ export function afterJob(b: Books, crew: J.Mate[]): string[] {
 // ---------- money trouble ----------
 /** The bank lets you go a little overdrawn and then says no. */
 export const canSpend = (b: Books, amt: number) => b.cash - amt >= -BANK.floor;
-/** Out of cash, out of credit and nothing left to sell. */
-export const broke = (b: Books) => b.mode === 'grind' && b.cash < -BANK.floor / 2 && b.debt + BANK.chunk > creditLimit(b) && !b.assets.length && !b.invoices.length && !b.signed.length;
+/** Out of cash, out of credit and nothing left to sell. With a signed job you are only stuck once the bank will not cover a build trailer to finish one. */
+export const broke = (b: Books) => b.mode === 'grind' && (b.signed.length ? !canSpend(b, ASSETS[0].lease) : b.cash < -BANK.floor / 2) && b.debt + BANK.chunk > creditLimit(b) && !b.assets.length && !b.invoices.length;
 /** One bail-out per company. It all has to be paid back. */
 export function bail(b: Books) { if (b.bailed) return false; b.bailed = true; b.debt += BANK.bail; post(b, 'Bail-out loan from the bank', BANK.bail); b.rep = Math.max(0, b.rep - 10); return true; }
 /** Hand a signed job back before you dig it. The deposit goes back and the street hears about it. */
