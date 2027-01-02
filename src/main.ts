@@ -384,7 +384,7 @@ function machineActs(): [Act?, Act?] {
       if (h.h.depth < DIG.frost) return [digAct(h.i, true, h.i === JOB.gasLinePost ? 'Auger it, gas line here' : h.h.depth ? `Keep going, ${Math.floor(h.h.depth)} in` : 'Hold to auger'), off];
     }
   }
-  if (m.pos.distanceTo(rig.behind(4.6)) < 2.8) return [{ label: 'Drive it up the ramps', tap: () => { const t = rig.tr, side = new THREE.Vector3(-Math.cos(t.yaw), 0, Math.sin(t.yaw)).multiplyScalar(2.2).add(rig.behind(3.6)); rig.loadMachine(); riding = false; pos.copy(side); sound.burst(160, 0.5, 0.8); save(); } }, off];
+  if (!job.scoop && m.pos.distanceTo(rig.behind(4.6)) < 2.8) return [{ label: 'Drive it up the ramps', tap: () => { const t = rig.tr, side = new THREE.Vector3(-Math.cos(t.yaw), 0, Math.sin(t.yaw)).multiplyScalar(2.2).add(rig.behind(3.6)); rig.loadMachine(); riding = false; pos.copy(side); sound.burst(160, 0.5, 0.8); save(); } }, off];
   if (!job.bucket && J.dirtLeft(job) > 0 && (pile || !J.augerWork(job))) return [swap('bucket'), off];
   return [undefined, off];
 }
