@@ -628,8 +628,9 @@ const EMPTY = J.emptyBed();
 let gateSwing = 0, digI = -1; // digI: the hole being dug right now, until the button comes up
 // ---------- cedar ----------
 function nailSheet() {
+  const d = B.deal(prof, JOB.id); if (d?.nails) { job.nails = d.nails; return save(); } // the box is already paid for
   const note: Record<Nails, string> = { plain: 'They rust, and the cedar goes black around them', dipped: 'They hold up fine in cedar', stainless: 'Never a mark. A fussy customer will notice' };
-  sheet('What nails?', '<p>This one is cedar. What goes in the nailer?</p>', (Object.keys(NAILS) as Nails[]).map((n): Btn => [`${NAILS[n].name}, ${money(NAILS[n].cost)}`, () => { job.nails = n; B.post(prof, `${NAILS[n].name} nails`, -NAILS[n].cost, JOB.id); sound.burst(900, 0.1); toast(`${note[n]}.`, n === 'plain' ? 'bad' : 'good', 5000); save(); }]), true);
+  sheet('What nails?', '<p>This one is cedar. What goes in the nailer?</p>', (Object.keys(NAILS) as Nails[]).map((n): Btn => [`${NAILS[n].name}, ${money(NAILS[n].cost)}`, () => { job.nails = n; if (d) d.nails = n; B.post(prof, `${NAILS[n].name} nails`, -NAILS[n].cost, JOB.id); sound.burst(900, 0.1); toast(`${note[n]}.`, n === 'plain' ? 'bad' : 'good', 5000); save(); }]), true);
 }
 // ---------- picket ----------
 const inQ = (n: number) => { const w = Math.floor(n), q = Math.round((n - w) * 4); return `${w}${q ? ` ${['', '1/4', '1/2', '3/4'][q]}` : ''} in`; };
@@ -879,7 +880,7 @@ function frame(t: number) {
 
 restore(); syncWorld(); resize();
 try { fence.sync(job); step(0.016); } catch (e) { console.error(e); wipe(); fence.sync(job); step(0.016); } // a save that breaks the first frame is dropped, so Start always works
-const go = () => { started = true; $('start').hidden = true; $('hud').hidden = false; sound.start(); camInit = false; if (driving) camYaw = truck.yaw; };
+const go = () => { started = true; $('start').hidden = true; $('hud').hidden = false; sound.start(); camInit = false; if (driving) camYaw = truck.yaw; if (!fix && job.phase === 'active' && job.comp && J.needsNails(job)) nailSheet(); }; // closed the page on that question, so it comes back
 $('go').onclick = () => { if (fresh) begin('grind'); go(); }; $('goTest').onclick = () => { prof.noTips = true; go(); };
 if (fresh) { $('go').textContent = 'Start from the bottom'; $('goTest').hidden = $('goNote').hidden = false; }
 $('bTip').onclick = () => { if (tipAt) prof.seen.push(tipAt); save(); }; $('bTipsOff').onclick = () => { prof.noTips = true; save(); };

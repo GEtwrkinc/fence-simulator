@@ -1,6 +1,6 @@
 // Running the company: leads and quotes, invoices, the bank, what you own or lease, and who works for you.
 // PLACEHOLDERS: every price, wage and rate here is made up. This repo is public, so no real ones go in.
-import { DELIVERY, fencePrice, KINDS, JobSpec, MAT_KEYS, MATS, MARKET, PAY, PER } from './config';
+import { DELIVERY, fencePrice, KINDS, JobSpec, MAT_KEYS, MATS, MARKET, PAY, PER, Nails } from './config';
 import * as J from './job';
 import { POOL } from './pool';
 import type { Topic } from './phone';
@@ -12,7 +12,7 @@ export interface Invoice { id: string; customer: string; amt: number; sent: numb
 export interface Review { day: number; customer: string; stars: number; text: string }
 export type Skill = 'dig' | 'build' | 'sell';
 /** A job you have sold and still have to do. `job` is how it stood when you punched out on dig day; until then nothing is in the ground. */
-export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number }; kit?: boolean; crew?: boolean; away?: Away; asked?: Topic[]; dug?: Pick<Away, 'mine' | 'skill' | 'short' | 'adj' | 'flop' | 'add'> } // `dug` is how the job stood the last time a crew was on it
+export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number }; kit?: boolean; nails?: Nails; crew?: boolean; away?: Away; asked?: Topic[]; dug?: Pick<Away, 'mine' | 'skill' | 'short' | 'adj' | 'flop' | 'add'> } // `dug` is how the job stood the last time a crew was on it
 /** Employees running a job without you: who went, hours into the part they are on, and how good the work is so far. `mine` means you dug it. */
 export interface Away { crew: string[]; hours: number; total: number; skill: number; mine: boolean; half?: boolean; taped?: boolean; short?: boolean;
   call?: Topic; asked?: Topic[]; // on the phone now, and what they have already asked
