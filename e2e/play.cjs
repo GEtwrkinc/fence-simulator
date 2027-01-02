@@ -6,13 +6,25 @@ function trust0() { return process.argv[4] === 'trust' ? 'report|fail|stone' : '
 require('fs').mkdirSync(out, { recursive: true });
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const p = await b.newPage({ viewport: { width: 1100, height: 640 } }); const errs = [];
+  // TOUCH=1 plays with a finger on a phone screen, SIZE=360x640 picks another one. Every press has to land on the real control at that spot.
+  const TOUCH = !!process.env.TOUCH, [vw, vh] = (process.env.SIZE || '401x740').split('x').map(Number);
+  const p = await b.newPage(TOUCH ? { viewport: { width: vw, height: vh }, hasTouch: true, isMobile: true } : { viewport: { width: 1100, height: 640 } }); const errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
   await p.goto(url + '?debug'); await p.waitForFunction(() => window.sim); await p.evaluate(() => sim.stop());
   let n = 0; const shot = async (name, yaw, pitch) => { if (!new RegExp(only).test(name)) return; await p.evaluate(([y, q]) => { if (y !== undefined) sim.view(y, q); sim.step(1 / 60); sim.render(); }, [yaw, pitch]); await p.screenshot({ path: `${out}/${String(n++).padStart(2, '0')}-${name}.png` }); };
   await p.click(process.env.PROF ? '#go' : '#goTest'); // a carried company plays as a new player would, tips and all
-  await p.evaluate(() => {
-    const I = sim.input, D = 1 / 30, ang = a => Math.atan2(Math.sin(a), Math.cos(a)), at = o => `${o.x.toFixed(1)},${o.z.toFixed(1)}`;
+  await p.evaluate(TOUCH => {
+    if (TOUCH) { const st0 = sim.step;
+      // stand-ins for the keys: stick, pedals and buttons pressed as pointer events at their place on the screen
+      Element.prototype.setPointerCapture = () => {}; const R = sim.input, down = {}, want = { keys: new Set(), held: { a1: false, a2: false } }, $ = id => document.getElementById(id);
+      const spot = (id, fx = 0.5, fy = 0.5) => { const q = $(id).getBoundingClientRect(), x = q.left + q.width * fx, y = q.top + q.height * fy; if (!q.width) throw Error(`${id} is not on the screen`); if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) throw Error(`${id} is off the screen`); const t = document.elementFromPoint(x, y); if (!t || !(t === $(id) || $(id).contains(t))) throw Error(`${id} is covered by ${t && (t.id || t.parentElement.id || t.className)} "${t && t.textContent.slice(0, 40)}"`); return [t, x, y]; };
+      const ids = { stick: 1, bGas: 2, bBrake: 3, a1: 4, a2: 5 }, fire = (t, type, id, x, y) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: ids[id], pointerType: 'touch', clientX: x, clientY: y }));
+      const press = (id, on) => { if (!!down[id] === on) return; if (on) { const [t, x, y] = spot(id); down[id] = [t, x, y]; fire(t, 'pointerdown', id, x, y); } else { const [, x, y] = down[id]; down[id] = null; fire($(id), 'pointerup', id, x, y); } };
+      const stick = (x, y) => { if (!x && !y) { press('stick', false); return; } press('stick', true); const q = $('stick').getBoundingClientRect(); fire($('stick'), 'pointermove', 'stick', q.left + q.width / 2 + x * 46, q.top + q.height / 2 - y * 46); };
+      const sync = () => { if (!$('sheet').hidden) { for (const id in ids) { if (down[id]) press(id, false); } return; } const k = want.keys, has = c => k.has(c) ? 1 : 0, y = has('KeyW') - has('KeyS'); press('bGas', sim.driving && y > 0); press('bBrake', sim.driving && y < 0); stick(has('KeyD') - has('KeyA'), sim.driving ? 0 : y); for (const a of ['a1', 'a2']) { if (want.held[a] && $(a).hidden) st0(1 / 30); press(a, want.held[a]); } };
+      sim.step = d => { sync(); st0(d); }; window.FAKE = { keys: want.keys, held: want.held, press: a => { press(a, false); if ($(a).hidden) st0(1 / 30); press(a, true); press(a, false); } };
+    }
+    const I = window.FAKE || sim.input, D = 1 / 30, ang = a => Math.atan2(Math.sin(a), Math.cos(a)), at = o => `${o.x.toFixed(1)},${o.z.toFixed(1)}`;
     window.MM = () => sim.B.has(sim.prof, 'mammoth'); { const st = sim.step; window.SECS = 0; sim.step = d => { window.SECS += d; st(d); }; } window.run = k => { for (let i = 0; i < k; i++) sim.step(D); };
     const walk1 = (x, z, r) => { let best = 1e9, since = 0; for (let i = 0; i < 3000; i++) { const d = Math.hypot(x - sim.pos.x, z - sim.pos.z); if (d < r) { I.keys.clear(); sim.step(D); return true; } if (d < best - 0.05) { best = d; since = 0; } else if (++since > 60) break; sim.view(Math.atan2(x - sim.pos.x, z - sim.pos.z), 0.28); I.keys.add('KeyW'); sim.step(D); } I.keys.clear(); return false; };
     // straight there, or around whatever is parked in the way
@@ -32,7 +44,7 @@ require('fs').mkdirSync(out, { recursive: true });
     window.grab = () => { const w = sim.rig.wb.pos; walkTo(w.x, w.z, 1.4); tap('Grab'); };
     window.unloadGear = (dx, dz) => { let [x, z] = tailSpot(); walkTo(x, z, 0.7); tap('Take the wheelbarrow off'); walkTo(x + dx, z + dz, 0.8); tap('Set the barrow down'); if (!window.MM()) return; walkTo(x, z, 0.7); tap('Back the Mammoth off'); run(45); tap('Run the Mammoth'); };
     window.loadGear = () => { grab(); const [x, z] = tailSpot(); walkTo(x, z, 0.8); tap('Load the barrow'); if (!window.MM()) return; const m = sim.rig.mm.pos; walkTo(m.x, m.z, 1.9); tap('Run the Mammoth'); const b = sim.rig.behind(9), y = sim.rig.tr.yaw, rx = -Math.cos(y), rz = Math.sin(y), sd = (sim.rig.mm.pos.x - b.x) * rx + (sim.rig.mm.pos.z - b.z) * rz < 0 ? -4 : 4; ride(b.x + rx * sd, b.z + rz * sd, 1.5); ride(b.x, b.z, 1.2); const q = sim.rig.behind(4.6); ride(q.x, q.z, 1.2); tap('Drive it up'); run(45); };
-  });
+  }, TOUCH);
   // Work the board the way a careful owner would: dearest lead first, fair price, next lead if they say no, and home if nobody signs.
   const sellOne = async () => { for (let d = 0; d < 9; d++) {
     for (const t of await p.locator('#sheet .btns button').allTextContents()) { if (!/^(Lead|Builder work)/.test(t) || await ev(() => !!sim.prof.signed.length)) continue;
