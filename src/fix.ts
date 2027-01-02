@@ -1,6 +1,6 @@
 // Small repair calls: a sagging gate, a rotted post, a section blown down. Half a day, paid on the spot. No graphics in here.
 // PLACEHOLDERS: every price here is made up.
-import { CLASSIC, DIG, FT, JobSpec, NAMES, STREETS } from './config';
+import { CLASSIC, DIG, FT, JobSpec, NAMES, PAY, STREETS } from './config';
 import { Books, learn, post, weatherOf } from './biz';
 import * as J from './job';
 
@@ -22,7 +22,7 @@ const round = (n: number) => Math.round(n / 10) * 10;
 export function calls(day: number): Call[] {
   if (day < 1) return []; const wet = weatherOf(day - 1) === 'rain', h = hash('calls' + day), n = wet ? (h < 0.4 ? 2 : 1) : h < 0.45 ? 1 : 0;
   return Array.from({ length: n }, (_, i): Call => {
-    const id = `fix-${day}-${i}`, r = (k: string) => hash(id + k), kind: FixKind = wet && !i ? 'section' : (['gate', 'post', 'section'] as const)[Math.floor(r('kind') * 3)], lot = (Math.floor(r('lot') * 3) + i) % STREETS.length, fair = round(FIXES[kind].fair * (0.85 + 0.3 * r('fair')));
+    const id = `fix-${day}-${i}`, r = (k: string) => hash(id + k), kind: FixKind = wet && !i ? 'section' : (['gate', 'post', 'section'] as const)[Math.floor(r('kind') * 3)], lot = (Math.floor(r('lot') * 3) + i) % STREETS.length, fair = round(FIXES[kind].fair * PAY.mult * (0.85 + 0.3 * r('fair')));
     return { id, kind, customer: `The ${NAMES[(Math.floor(hash('who' + day) * NAMES.length) + i * 5) % NAMES.length]}`, address: `${11 + 2 * Math.floor(r('no') * 20)} ${STREETS[lot].name}`, lot, fair, max: round(fair * (0.92 + 0.45 * r('max'))) };
   });
 }
