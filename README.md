@@ -33,6 +33,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Rush jobs** show up from the third day: less time on the clock, and it pays more.
 - **More in the shop.** A second nailer, post puller jaws, and a full-time hand who comes on every job.
 - **Old fences around town** stand between the houses north of the road. Hold beside one to tear it out. Gates on standing fences open and close.
+- **Chain link goes up its own way.** No build trailer, no air, no saw. Take the pickup, shoulder each 20 ft length of top rail from the pile to the line, hook a roll of mesh on the post, walk it out, stretch it into the green and tie every bay. Crank it too tight and it pulls the post over. An employee can do all of it. The pipe ends go home in the truck, so there is no dump run.
 - **Chain link comes apart.** Walk up to any panel of the yard fence and hold to take it down. A gap on the west side is a shortcut to Van Duzen's.
 - **Hang a gate in the gap** for $60, then open and close it. Or put the panel back.
 - **Build a fence of your own, anywhere.** Pick it on the job board: straight, one corner or two. Load up, drive wherever you like, drive the first stake, walk the length and drive the end stake. The stone trailer comes to you. No pay, but the fence stays in the world. Hold beside it to tear it out.

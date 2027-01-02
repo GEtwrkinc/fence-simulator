@@ -39,7 +39,7 @@ export function material(s: B.Signed): number {
 }
 const leaseOf = (id: string) => B.ASSETS.find(a => a.id === id)!;
 /** What they need today. A bigger outfit lends theirs. */
-const wants = (s: B.Signed) => s.spec.sub ? undefined : s.job ? leaseOf('build') : s.spec.oldPosts.length ? leaseOf('mammoth') : undefined;
+const wants = (s: B.Signed) => s.spec.sub ? undefined : s.job ? s.spec.kind === 'chain' ? undefined : leaseOf('build') : s.spec.oldPosts.length ? leaseOf('mammoth') : undefined;
 
 /** They lease it by the day, so your own gear stays with you. Tools for your crew in the shop cover the first job that needs any. */
 export const gearToday = (b: B.Books, s: B.Signed) => B.up(b, 'tools') && b.signed.find(x => (x.away || x === s) && wants(x)) === s ? undefined : wants(s);

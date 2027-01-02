@@ -1,5 +1,5 @@
 // Job rules and scoring. No graphics in here, so it can move to a server later as is.
-import { BUCKET, WX, WORK, HELPER, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
+import { BUCKET, CHAIN, WX, WORK, HELPER, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
 
 export type Bed = Record<Mat, number>;
 export interface Hole { depth: number; set: boolean; lean: number; dirt: number }
@@ -18,6 +18,8 @@ export interface Job {
   laidOut: boolean;
   bed: Bed;
   holes: Hole[];
+  topRail: number; // chain link: lengths of top rail up, in order from the gate
+  mesh: number[]; // chain link: how tight each roll got stretched, in order from the gate
   sections: number[]; // 0..1 built
   gateGap: number | null; // inches
   hours: number;
@@ -65,7 +67,7 @@ export interface Job {
 
 export const emptyBed = (): Bed => ({ posts: 0, rails: 0, boards: 0, bags: 0, gate: 0 });
 export const newJob = (): Job => ({
-  phase: 'offer', planFt: JOB.saidFt, remeasured: false, laidOut: false, bed: emptyBed(), holes: [], sections: [],
+  phase: 'offer', planFt: JOB.saidFt, remeasured: false, laidOut: false, bed: emptyBed(), holes: [], topRail: 0, mesh: [], sections: [],
   gateGap: null, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
   carHits: 0, stakes: JOB.pins.map(() => null), stakeErr: [], marks: [], jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, crew: [], tasks: {}, crewWet: {}, dayStart: 0, wx: 0, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
   old: JOB.oldPosts.map(() => ({ pulled: 0, at: 'ground' as const, hits: 0 })), barrow: 0, wet: 0, stone: 0, stoneBought: 0, stoneRuns: 0, trailerDirt: 0, tipped: false, scraps: 'none', tear: JOB.oldPosts.length ? [0, 0, 0, 0] : [], oldWood: 'none', walked: false, rigOut: false, leftBehind: [],
@@ -77,7 +79,7 @@ const runsFor = (ft: number) => ft === JOB.actualFt && JOB.runs.length > 1 ? JOB
 export const sectionsFor = (ft: number) => runsFor(ft).reduce((n, r, k) => n + Math.ceil((r - (k ? 0 : JOB.gateFt)) / PER.maxSpacingFt), 0);
 export function takeoff(ft: number): Bed {
   const s = sectionsFor(ft), posts = s + 2; // one extra post for the far side of the gate
-  return { posts, rails: s * PER.rails, boards: s * PER.boards, bags: posts * PER.bagsPerPost, gate: 1 };
+  return { posts, rails: isChain() ? railsAlong(ft).length : s * PER.rails, boards: s * PER.boards, bags: posts * PER.bagsPerPost, gate: 1 };
 }
 /** Post positions in feet from the front stake. The gate sits between the first two. */
 export function postsAt(ft: number): number[] {
@@ -108,7 +110,7 @@ export function remaining(j: Job): Bed {
   if (!j.laidOut) return need;
   const posts = j.holes.filter(h => !h.set).length;
   const secs = j.sections.filter(s => s === 0).length;
-  return { posts, bags: Math.max(0, posts - j.wet - crewWet(j)) * PER.bagsPerPost, rails: secs * PER.rails, boards: secs * PER.boards, gate: j.gateGap === null ? 1 : 0 };
+  return { posts, bags: Math.max(0, posts - j.wet - crewWet(j)) * PER.bagsPerPost, rails: isChain() ? railsAlong(JOB.actualFt).length - j.topRail : secs * PER.rails, boards: (isChain() ? j.sections.length - meshed(j) : secs) * PER.boards, gate: j.gateGap === null ? 1 : 0 };
 }
 /** Hours for work the weather slows down. */
 function work(j: Job, h: number) { j.hours += h * WX.hours; j.wx += h * (WX.hours - 1); }
@@ -190,12 +192,49 @@ export function setPost(j: Job, i: number, lean: number): boolean {
 
 /** Push a leaning post back while the concrete is still wet. Tomorrow is too late. */
 export function straighten(j: Job, i: number): boolean { const h = j.holes[i]; if (j.day !== 1 || !h?.set || isPlumb(h.lean)) return false; h.lean = 0; j.hours += HOURS.straighten; return true; }
-export const canBuild = (j: Job, i: number) =>
+export const canBuild = (j: Job, i: number) => isChain() ? i < meshed(j) && j.old.every(o => o.at !== 'ground') :
   j.pool?.gap !== null && j.old.every(o => o.at !== 'ground') && j.sections.filter((s, k) => k !== i && s > 0).length < j.cut && (j.sections[i] > 0 || (have(j, 'rails') >= PER.rails && have(j, 'boards') >= PER.boards));
 export function build(j: Job, i: number, amount: number) {
   if (!canBuild(j, i)) return;
-  if (j.sections[i] === 0) { take(j, 'rails', PER.rails); take(j, 'boards', PER.boards); work(j, HOURS.section * WORK.build); }
+  if (j.sections[i] === 0 && isChain()) work(j, HOURS.tie * WORK.tie);
+  else if (j.sections[i] === 0) { take(j, 'rails', PER.rails); take(j, 'boards', PER.boards); work(j, HOURS.section * WORK.build); }
   j.sections[i] = Math.min(1, j.sections[i] + amount);
+}
+
+// ---------- chain link: top rail, then mesh, then ties. No air, no saw, no build trailer ----------
+export const isChain = () => JOB.kind === 'chain';
+/** Where each length of top rail goes, in feet along the line. It runs unbroken past the line posts and only stops at a corner or an end, so the last one of each run gets cut. */
+export function railsAlong(ft: number): { from: number; to: number; cut: boolean }[] {
+  const out: { from: number; to: number; cut: boolean }[] = []; let start = 0;
+  runsFor(ft).forEach((r, k) => { const end = start + r; for (let a = start + (k ? 0 : JOB.gateFt); a < end - 0.01; a += CHAIN.rail) out.push({ from: a, to: Math.min(end, a + CHAIN.rail), cut: end - a < CHAIN.rail - 0.01 }); start = end; });
+  return out;
+}
+/** Which bays each roll of mesh covers, `b` not included. A roll never goes around a corner. */
+export function rollsAlong(): { a: number; b: number }[] {
+  const out: { a: number; b: number }[] = []; let n = 0;
+  JOB.runs.forEach((r, k) => { const s = Math.ceil((r - (k ? 0 : JOB.gateFt)) / PER.maxSpacingFt); for (let a = 0; a < s; a += CHAIN.roll) out.push({ a: n + a, b: n + Math.min(s, a + CHAIN.roll) }); n += s; });
+  return out;
+}
+/** Bays with mesh hanging on them. */
+export const meshed = (j: Job) => j.mesh.length ? rollsAlong()[j.mesh.length - 1].b : 0;
+/** What the next trip to the pile is for. `held` is how many lengths of rail somebody is already walking over with. Mesh waits until the whole top rail is up. */
+export function nextCarry(j: Job, held = 0): 'rail' | 'mesh' | null {
+  if (!j.laidOut || !isChain() || j.day !== 2) return null;
+  return j.topRail + held < railsAlong(JOB.actualFt).length ? 'rail'  : held || j.pool?.gap === null ? null : j.mesh.length < rollsAlong().length && j.topRail >= railsAlong(JOB.actualFt).length ? 'mesh' : null;
+}
+const rollPieces = (j: Job) => { const r = rollsAlong()[j.mesh.length]; return r ? (r.b - r.a) * PER.boards : 0; };
+/** Is there enough on site to carry one over? */
+export const canCarry = (j: Job, what: 'rail' | 'mesh') => what === 'rail' ? have(j, 'rails') >= 1 : have(j, 'boards') >= rollPieces(j);
+/** Thread the next length through the loops and onto the last one. */
+export function layRail(j: Job): boolean { if (nextCarry(j) !== 'rail' || !canCarry(j, 'rail')) return false; take(j, 'rails', 1); j.topRail++; work(j, HOURS.rail * WORK.tie); return true; }
+/** The roll is out, stretched this tight and pinned to the post. */
+export function hangMesh(j: Job, pull: number): boolean { if (nextCarry(j) !== 'mesh' || !canCarry(j, 'mesh')) return false; take(j, 'boards', rollPieces(j)); j.mesh.push(Math.round(pull * 100) / 100); work(j, HOURS.roll * WORK.tie); return true; }
+/** A chain link job saved before it had its own steps: put the new material on site and start the build day's work over. Anything finished stays finished. */
+export function oldChain(j: Job) {
+  if (!isChain() || j.topRail !== undefined) return; const all = railsAlong(JOB.actualFt).length, done = j.laidOut && j.sections.every(s => s >= 1);
+  j.topRail = done ? all : 0; j.mesh = done ? rollsAlong().map(() => 0.77) : []; j.comp = false;
+  for (const b of [j.bed, j.ground, j.stock, j.yardPaid, ...(j.order ? [j.order.mats] : [])]) b.rails = Math.min(b.rails, takeoff(j.planFt).rails);
+  if (j.laidOut && j.day === 2 && !done) { j.sections.fill(0); j.bed.rails = j.bed.boards = 0; j.ground.rails = all; j.ground.boards = j.sections.length * PER.boards; }
 }
 
 export function hangGate(j: Job, gap: number): boolean {
@@ -253,7 +292,8 @@ export function scoop(j: Job, i: number, dt: number): boolean { const h = j.hole
 export function dumpBucket(j: Job) { if (j.scoop > 0) { j.trailerDirt += j.scoop; j.scoop = 0; j.hours += HOURS.bucketRun; } }
 /** The auger still has work: posts to pull or holes to drill. */
 export const augerWork = (j: Job) => j.old.some(o => o.at === 'ground' || o.at === 'machine') || j.holes.some(h => !h.set && h.depth < DIG.frost);
-export function loadScraps(j: Job) { if (j.scraps === 'lawn') { j.scraps = 'trailer'; j.hours += HOURS.clean; } }
+/** Chain link leaves a few ends of pipe. They ride home in the pickup for scrap, so there is no dump run. */
+export function loadScraps(j: Job) { if (j.scraps === 'lawn') { j.scraps = isChain() ? 'crate' : 'trailer'; j.hours += HOURS.clean; } }
 export function tossScraps(j: Job) { if (j.scraps === 'trailer') j.scraps = 'crate'; }
 /** The corner plug is too big to throw until it has been broken up. */
 export const isBig = (i: number) => i === JOB.oldPosts.length - 1;
@@ -282,6 +322,8 @@ export const CHORES: Record<Chore, { name: string; doing: string; day: 1 | 2; ro
   feed: { name: 'feed you boards', doing: 'feeding you boards', day: 2, role: 'labourer' },
   nail: { name: 'nail up sections', doing: 'nailing', day: 2, role: 'carpenter' },
 };
+/** What the chore is called on this fence. There is nothing to nail on chain link. */
+export const choreName = (c: Chore) => isChain() && c === 'nail' ? { name: 'carry rail, hang mesh and tie', doing: 'putting up chain link' } : isChain() && c === 'feed' ? { name: 'hand you ties', doing: 'handing you ties' } : CHORES[c];
 export const crewWet = (j: Job) => Object.values(j.crewWet).reduce((a, b) => a + b, 0);
 /** How good they are at this chore, 1 to 5. Out of their trade they work a step below. */
 export const skillAt = (m: Mate, c: Chore) => Math.max(1, m.skill - (CHORES[c].role && CHORES[c].role !== m.role ? 1 : 0));
@@ -301,12 +343,14 @@ export function targets(j: Job, c: Chore): number[] {
   if (c === 'dig') return torn(j) ? ix(j.holes, (h, i) => digFor(j, h, i)) : [];
   if (c === 'set') return ix(j.holes, h => !h.set && h.depth >= DIG.frost);
   if (c === 'dirt') return ix(j.holes, h => h.set && h.dirt > 0);
-  return j.comp ? ix(j.sections, (s, i) => s < 1 && canBuild(j, i)) : [];
+  return j.comp || isChain() ? ix(j.sections, (s, i) => s < 1 && canBuild(j, i)) : [];
 }
 /** Everything a mate does costs hours at their rate, not yours. */
 function asMate<T>(j: Job, m: Mate, c: Chore, f: () => T): T { const h = j.hours, w = j.wx, r = f(), k = mateHours(m, c); j.hours = h + (j.hours - h) * k; j.wx = w + (j.wx - w) * k; return r; }
 export const mateDig = (j: Job, m: Mate, i: number, dt: number) => asMate(j, m, 'dig', () => { const r = dig(j, i, dt * HELPER.dig / DIG.hand * mateSpeed(m, 'dig'), false), h = j.holes[i]; if (h.depth > DIG.frost + 1) { h.dirt -= (h.depth - DIG.frost - 1) / DIG.frost; h.depth = DIG.frost + 1; } return r; });
 export const mateBuild = (j: Job, m: Mate, i: number, dt: number) => asMate(j, m, 'nail', () => build(j, i, dt / HELPER.nail * mateSpeed(m, 'nail')));
+/** One length of rail or one roll of mesh, start to finish. A green hand cranks the odd roll too tight. */
+export const mateHang = (j: Job, m: Mate, what: 'rail' | 'mesh', luck: number) => asMate(j, m, 'nail', () => what === 'rail' ? layRail(j) : hangMesh(j, luck < [0, 0.3, 0.15, 0.06, 0.02, 0][skillAt(m, 'nail')] ? 1 : 0.77));
 /** They mix their own batch, for holes that are ready and that nobody else is carrying for. */
 export function mateMix(j: Job, m: Mate): number {
   const ready = targets(j, 'set').length - j.wet - crewWet(j), n = Math.min(3, ready, Math.floor(have(j, 'bags') / PER.bagsPerPost), j.stone, have(j, 'posts') - j.wet - crewWet(j)); if (n < 1) return 0;
@@ -347,7 +391,8 @@ export function todo(j: Job): { text: string; n: number; of: number }[] {
   add('holes to dig', j.laidOut ? j.holes.filter(h => !h.set && h.depth < DIG.minSet).length : posts, posts);
   add('posts to set', j.laidOut ? j.holes.filter(h => !h.set).length : posts, posts);
   add('dirt piles to haul', j.laidOut ? j.holes.filter(h => h.dirt > 0 || !h.set).length : posts, posts);
-  add('sections to build', j.laidOut ? j.sections.filter(s => s < 1).length : secs, secs);
+  if (isChain()) { const r = railsAlong(j.laidOut ? JOB.actualFt : j.planFt).length; add('lengths of top rail to put up', r - j.topRail, r); if (j.laidOut) { const m = rollsAlong().length; add('rolls of mesh to hang', m - j.mesh.length, m); } }
+  add(isChain() ? 'sections to tie' : 'sections to build', j.laidOut ? j.sections.filter(s => s < 1).length : secs, secs);
   add('gate to hang', j.gateGap === null ? 1 : 0, 1);
   add('walk-through with the customer', j.walked ? 0 : 1, 1);
   add('dump run and punch out', j.phase === 'done' ? 0 : 1, 1);
@@ -366,8 +411,8 @@ export function stageOf(j: Job): Stage {
   if (j.holes.some(h => !h.set)) return 'Set';
   if (j.sections.every(s => s === 0) && (dirtLeft(j) + j.barrow > DIRT.leave || j.oldWood === 'lawn')) return 'Haul';
   if (j.day === 1) return 'Dump';
-  if (!j.rigOut) return 'Hitch';
-  if (!j.comp && j.gateGap === null) return 'Setup';
+  if (!j.rigOut && !isChain()) return 'Hitch';
+  if (!j.comp && !isChain() && j.gateGap === null) return 'Setup';
   if (j.sections.some(s => s < 1)) return 'Build';
   if (j.gateGap === null) return 'Gate';
   return j.walked ? 'Dump' : 'Inspect';
@@ -409,6 +454,7 @@ export function inspect(j: Job): Report {
   else if (!emptied(j)) hit(6, 'Trailer came home full');
   else ok('Dump run done, all the gear came home');
   if (j.pool) { j.pool.fails ? hit(8 * j.pool.fails, 'Failed the pool inspection the first time') : ok('Passed the pool inspection first time'); if (j.pool.low) hit(j.pool.low * 2, `Fence sits ${j.pool.low} in lower than it had to`); }
+  if (j.mesh.length) { const over = j.mesh.filter(t => t > CHAIN.hi).length; over ? hit(Math.min(10, over * 4), `Mesh stretched too tight, it pulled ${over > 1 ? 'the posts' : 'a post'} over`) : ok('Mesh is tight and the top rail runs straight through'); }
   if (j.badCuts) hit(3 * j.badCuts, `Cut rails wrong, ${j.badCuts} time${j.badCuts > 1 ? 's' : ''}`);
   if (j.stoneRuns) hit(4 * j.stoneRuns, 'Ran out of sand and stone');
   if (j.stoneBought * PER.postsPerYard - j.holes.length >= PER.postsPerYard) hit(2, 'Hauled more stone than the job needed');

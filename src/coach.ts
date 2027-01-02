@@ -2,7 +2,7 @@
 import type { Stage } from './job';
 
 /** `k` is for a keyboard, `t` for a phone. */
-export const TIPS: Record<Stage, { say: string; k?: string; t?: string }> = {
+export const TIPS: Record<Stage | 'Chain', { say: string; k?: string; t?: string }> = {
   Brief: { say: 'Jobs start as leads. Open one, look it over and quote it. A short run with no old fence is a good first job.', k: 'Walk with WASD, drag to look, press E at the sea can.', t: 'Walk with the left stick, drag to look, tap the orange button at the sea can.' },
   Stone: { say: 'A yard does about five posts, so count your posts. Running out costs you a trip.', k: 'Hold Shift to run.', t: 'Push the stick all the way to run.' },
   Load: { say: 'Hold the button to load. Take what the count says and no more, because leftovers cost you points. On a bigger job, order the lumber to the site.' },
@@ -16,9 +16,10 @@ export const TIPS: Record<Stage, { say: string; k?: string; t?: string }> = {
   Haul: { say: 'Shovel the piles into the barrow and run it up into the dump trailer. With the Mammoth, switch to the bucket and it goes a lot quicker. An employee can take this off your hands.' },
   Setup: { say: 'The saw and the air come out of the side of the build trailer.' },
   Build: { say: 'Measure one bay, cut to that number, then cut the rest. Grab the nailer and hold at each bay.' },
+  Chain: { say: 'No trailer for chain link. Shoulder each length of top rail from the pile to the line. Then hook a roll of mesh on the post, walk it out, stretch it into the green and tie every bay.' },
   Gate: { say: 'Leave 3/4 inch. Tighter binds, wider will not latch.' },
   Inspect: { say: 'Scraps go in the trailer first. Then walk it with the customer.' },
   Dump: { say: "Load your gear, dump at Van Duzen's, park in the yard and punch out. Then send the invoice, or nobody pays you." },
 };
 /** The tip for this stage, or nothing once it has been learned or the tips are off. */
-export const tipFor = (s: Stage, seen: string[], off: boolean) => off || seen.includes(s) ? undefined : TIPS[s];
+export const tipFor = (s: Stage | 'Chain', seen: string[], off: boolean) => off || seen.includes(s) ? undefined : TIPS[s];

@@ -35,8 +35,8 @@ function career(w: Way, jobs = 30) {
     const j = s.spec; pickJob(j); if (j.sub) B.borrowGear(b); 
     const n = J.postsAt(j.actualFt).length, hard = 2 + (j.oldPosts.length ? 2.2 : 0), lease = (id: 'build' | 'mammoth') => { if (!own(id)) { B.post(b, 'Lease', -B.ASSETS.find(a => a.id === id)!.lease, j.id); b.lease.push(id); } };
     if (!j.sub && (j.oldPosts.length || j.actualFt > 50)) lease('mammoth'); const mm = own('mammoth');
-    const est = j.sub ? 0 : B.estimate(j); B.post(b, 'Material', -est, j.id); const dig = hard + n * ((mm ? HOURS.auger : HOURS.handDig) + 0.55) + 2.6, D = work(j, dig); for (let i = 0; i < D.extra; i++) night(true, j.id); night(); if (j.sub) B.borrowGear(b); lease('build');
-    const secs = J.sectionsFor(j.actualFt), E = work(j, 3.2 + secs * 0.62 + (j.pool ? 1 : 0)); for (let i = 0; i < E.extra; i++) night(true, j.id);
+    const est = j.sub ? 0 : B.estimate(j); B.post(b, 'Material', -est, j.id); const dig = hard + n * ((mm ? HOURS.auger : HOURS.handDig) + 0.55) + 2.6, D = work(j, dig); for (let i = 0; i < D.extra; i++) night(true, j.id); night(); if (j.sub) B.borrowGear(b); if (j.kind !== 'chain') lease('build');
+    const secs = J.sectionsFor(j.actualFt), E = work(j, (j.kind === 'chain' ? J.railsAlong(j.actualFt).length * HOURS.rail + J.rollsAlong().length * HOURS.roll + 1.9 + secs * 0.5 : 3.2 + secs * 0.62) + (j.pool ? 1 : 0)); for (let i = 0; i < E.extra; i++) night(true, j.id);
     b.jobs++; B.wearOut(b, 'dino', B.WEAR.truck); if (b.assets.includes('mammoth')) B.wearOut(b, 'mammoth', B.WEAR.mammoth); B.learn(b, 'dig', n); B.learn(b, 'build', secs); B.learn(b, 'sell', 4);
     const flop = !!w.flop && b.jobs % w.flop === 0, c = B.closeJob(b, j, { score: flop ? 60 : w.score ?? 97, callback: flop }, D.h + E.h); if (c.late) late++; net.push(c.net); if (c.inv) B.send(b, c.inv); B.afterJob(b, E.here); night();
     if (b.jobs % 5 === 0) rows.push({ jobs: b.jobs, day: b.day, cash: b.cash, debt: b.debt, assets: b.assets.join('+'), rep: b.rep });

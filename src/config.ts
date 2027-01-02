@@ -35,13 +35,15 @@ export const WX = { dig: 1, hours: 1 };
 export const MARKET = { wood: 1, steel: 1 };
 export const stuffOf = (kind: Kind = 'board'): keyof typeof MARKET => kind === 'chain' ? 'steel' : 'wood';
 /** What your gear and your own skill take off the hours each kind of work costs. Lower is quicker. */
-export const WORK = { dig: 1, build: 1, pull: 1 };
+export const WORK = { dig: 1, build: 1, pull: 1, tie: 1 };
 /** What each kind of fence is made of: rails and boards per bay, and what the material is called. Prices are placeholders. */
 export const KINDS: Record<Kind, { name: string; price: number; rails: number; boards: number; posts: [string, number]; rail: [string, number]; board: [string, number, number]; gate: [string, number]; nail: string; build: string }> = {
   board: { name: WOOD, price: 1, rails: 3, boards: 16, posts: ['Posts, 4x4', 20], rail: ['Rails, 2x4', 8], board: ['Fence boards, 1x6', 8, 4], gate: ['Gate kit, 4 ft', 150], nail: 'Nail it up', build: 'Rails and boards' },
   picket: { name: '4 ft wood picket', price: 0.9, rails: 2, boards: 12, posts: ['Posts, 4x4', 16], rail: ['Rails, 2x4', 8], board: ['Pickets, 1x4', 6, 3], gate: ['Picket gate kit, 4 ft', 110], nail: 'Nail the pickets', build: 'Rails and pickets' },
-  chain: { name: '5 ft chain link, galvanized', price: 0.92, rails: 1, boards: 2, posts: ['Steel posts, 2-3/8 in', 24], rail: ['Top rail, 10 ft', 14], board: ['Mesh, 4 ft piece', 2, 18], gate: ['Chain link gate, 4 ft', 130], nail: 'Stretch and tie the mesh', build: 'Top rail and mesh' },
+  chain: { name: '5 ft chain link, galvanized', price: 0.92, rails: 1, boards: 2, posts: ['Steel posts, 2-3/8 in', 24], rail: ['Top rail, 20 ft', 28], board: ['Mesh, 4 ft piece', 2, 18], gate: ['Chain link gate, 4 ft', 130], nail: 'Tie the mesh', build: 'Top rail and mesh' },
 };
+/** Chain link goes up by hand, out of the pickup. A length of top rail, how many bays a roll of mesh does, the good zone on the stretcher and how fast it cranks. */
+export const CHAIN = { rail: 20, roll: 4, lo: 0.68, hi: 0.86, max: 1.15, crank: 0.3, walk: 2.5 };
 /** Side streets off the main road. Every one has the same lot, shifted along x. */
 export const STREETS = [{ name: 'Canal St', dx: 0 }, { name: 'Mill St', dx: -120 }, { name: 'Oak St', dx: -240 }];
 /** The job the game was built around. Tests use it too. */
@@ -119,7 +121,7 @@ export const DIG = { frost: 48, minSet: 36, over: 56, max: 62, auger: 16, hand: 
 
 export const HOURS = {
   remeasure: 0.25, layout: 0.5, relayout: 0.5, auger: 0.15, handDig: 0.5, setPost: 0.3, straighten: 0.15,
-  section: 0.5, gate: 1, rock: 0.5, clean: 0.25, pull: 0.25, handPull: 1.5, unjack: 0.25, tear: 0.3, swap: 0.1, bucketRun: 0.1, stake: 0.1, respray: 0.05, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
+  section: 0.5, rail: 0.2, roll: 0.3, tie: 0.4, gate: 1, rock: 0.5, clean: 0.25, pull: 0.25, handPull: 1.5, unjack: 0.25, tear: 0.3, swap: 0.1, bucketRun: 0.1, stake: 0.1, respray: 0.05, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
   perSecond: 0.003, // the clock also runs while you walk and drive
 };
 
@@ -142,9 +144,9 @@ export const GEAR = [
 ];
 export function applyGear(owned: string[]) { DIRT.barrow = owned.includes('barrow') ? 5 : 3.5; DIG.auger = owned.includes('bit') ? 24 : 16; PER.batch = owned.includes('drum') ? 7 : 5; SPEED.build = owned.includes('nailer') ? 1.25 : 1; WORK.dig = owned.includes('bit') ? 0.8 : 1; WORK.build = owned.includes('nailer') ? 0.8 : 1; WORK.pull = owned.includes('puller') ? 0.5 : 1; SPEED.pull = owned.includes('puller') ? 2 : 1; }
 /** Multipliers that bought gear changes. */
-export const SPEED = { build: 1, pull: 1 };
+export const SPEED = { build: 1, pull: 1, tie: 1 };
 /** How fast an employee works at a middling skill. Skill moves it up or down. */
-export const HELPER = { carry: 1.5, shovel: 1, walk: 3, build: 1.6, dig: 3.2, nail: 5, mix: 4, set: 3 }; // nail, mix and set are seconds
+export const HELPER = { carry: 1.5, shovel: 1, walk: 3, build: 1.6, dig: 3.2, nail: 5, mix: 4, set: 3, hang: 2.5 }; // nail, mix, set and hang are seconds
 export const HOSE = 30; // metres of air line
 export const TOW = { tongue: 3.6, hitchBack: 3.35, jack: 1.2, accel: 0.72, maxRev: 2.8, reach: 1.7 };
 export const MACHINE = { speed: 2.6, turn: 1.7, tool: 1.6 };

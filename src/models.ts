@@ -53,7 +53,14 @@ export const M = {
 };
 
 const CEDAR = M.wood.clone(), CEDAR_DARK = M.woodDark.clone(), BLACK = std('#1d1f22', 0.55, 0.4); CEDAR.color.set('#d9895a'); CEDAR_DARK.color.set('#b5683f');
-const net = (c: string, opacity: number) => new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity, metalness: 0.5, roughness: 0.5, side: THREE.DoubleSide }), NET = net('#c3cace', 0.45), NET_BLACK = net('#26282b', 0.6);
+/** Diamonds of wire. White where there is wire, so the colour comes from the material and it fades out evenly far away. */
+const wire = (() => { const c = document.createElement('canvas'), n = 128; c.width = c.height = n; const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.strokeStyle = '#fff'; g.lineWidth = 12; for (const o of [-n, 0, n]) { g.beginPath(); g.moveTo(o - 9, -9); g.lineTo(o + n + 9, n + 9); g.moveTo(o + n + 9, -9); g.lineTo(o - 9, n + 9); g.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; })();
+const net = (c: string) => new THREE.MeshStandardMaterial({ color: c, alphaMap: wire, transparent: true, metalness: 0.3, roughness: 0.5, side: THREE.DoubleSide, depthWrite: false }), NET = net('#d3dadd'), NET_BLACK = net('#1b1d20');
+const DIAMOND = 0.12;
+/** A sheet of chain link standing on the line, running from z = 0 to -len. */
+export function netPanel(len: number, h: number, mat: THREE.Material, x = 0, y = 0) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, -h / 2, 0, 0, -h / 2, -len, 0, h / 2, -len, 0, h / 2, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, len / DIAMOND, 0, len / DIAMOND, h / DIAMOND, 0, h / DIAMOND], 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute([-1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const m = new THREE.Mesh(g, mat); m.position.set(x, y, 0); m.receiveShadow = true; return m; }
+/** Roll a sheet out to this length. */
+export function netLength(m: THREE.Mesh, len: number) { const p = m.geometry.attributes.position, u = m.geometry.attributes.uv; for (const i of [1, 2]) { p.setZ(i, -len); u.setX(i, len / DIAMOND); } p.needsUpdate = u.needsUpdate = true; m.frustumCulled = false; }
 /** What the material for the job on the go is made of: wood or steel, and which grade. The fence, the piles, the truck and the delivery all go by this. */
 export function look() {
   const chain = JOB.kind === 'chain', black = JOB.grade === 'black', cedar = JOB.grade === 'cedar', steel = black ? BLACK : M.galv;
@@ -263,4 +270,11 @@ export function makeHouse(wall: string, roof: string, w = 12, d = 9) {
   g.add(box(1.15, 2.2, 0.1, trim, 0, 1.45, d / 2), box(0.95, 2.05, 0.15, std('#7c2f22', 0.6), 0, 1.4, d / 2), box(2.4, 0.3, 1.4, M.concrete, 0, 0.15, d / 2 + 0.7));
   g.add(box(0.8, 1.6, 0.8, std('#8d5a48'), w * 0.3, 5.3, -d * 0.2));
   return g;
+}
+
+/** What somebody has up on their shoulder: a long length of top rail, or a roll of mesh. */
+export class Shoulder {
+  private rail = new THREE.Mesh(pipeGeo(0.024, 20 * 0.3048, 'z')); private roll = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.5, 16).rotateX(Math.PI / 2)); private core = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.51, 12).rotateX(Math.PI / 2), M.black);
+  constructor(private who: Person) { this.roll.add(this.core); this.rail.position.set(-0.24, 1.56, 0.35); this.rail.rotation.x = 0.03; this.roll.position.set(-0.27, 1.66, 0.1); for (const m of [this.rail, this.roll]) { m.castShadow = true; m.visible = false; who.root.add(m); } }
+  show(what: 'rail' | 'mesh' | null) { this.rail.visible = what === 'rail'; this.roll.visible = what === 'mesh'; if (!what) return; this.rail.material = this.roll.material = look().main; this.who.arms[1].rotation.x = -2.3; }
 }
