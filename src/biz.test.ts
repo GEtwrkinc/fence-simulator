@@ -153,4 +153,16 @@ describe('running the company', () => {
     const small = makeBoard(3)[0]; expect(small.yardLumber).toBe(true); pickJob(small); const t = J.takeoff(small.actualFt), j = J.newJob(); j.stock.posts -= t.posts; j.stock.rails -= t.rails; const first = J.yardBill(j); expect(first).toBe(Math.round(t.posts * MATS.posts.price + t.rails * MATS.rails.price)); expect(J.yardBill(j)).toBe(0); j.stock.posts -= 1; expect(J.yardBill(j)).toBe(MATS.posts.price);
     const k = J.newJob(), was = { ...k.stock }; J.prepaid(k, J.lumberFor(small.actualFt)); expect(k.stock).toEqual(was); k.stock.posts -= t.posts; k.stock.rails -= t.rails; expect(J.yardBill(k)).toBe(0); pickJob(CLASSIC);
   });
+  it('used gear is cheap, worn, wears quicker and never services back to new', () => {
+    const wk = (w: number) => ({ ...books(), day: w * B.USED.days }), ads = Array.from({ length: 60 }, (_, w) => B.usedAds(wk(w))); expect(ads.every(l => l.length >= 1 && l.length <= 2 && new Set(l.map(u => u.id)).size === l.length)).toBe(true); expect(new Set(ads.flat().map(u => u.id)).size).toBe(4);
+    for (const u of ads.flat()) { const a = B.ASSETS.find(x => x.id === u.id)!; expect(u.price).toBeLessThan(a.price * 0.62); expect(u.price).toBeGreaterThan(a.price * 0.35); }
+    const u = ads.flat().find(x => x.id === 'mammoth')!, b = books(); b.cash = 9000; B.buyUsed(b, u); expect(b.cash).toBe(9000 - u.price); expect(B.has(b, 'mammoth')).toBe(true); expect(B.condition(b, 'mammoth')).toBe(u.cond); B.wearOut(b, 'mammoth', 12); expect(B.condition(b, 'mammoth')).toBe(u.cond - 18); B.service(b, 'mammoth', 'it'); expect(B.condition(b, 'mammoth')).toBe(80);
+    const cash = b.cash; B.sell(b, 'mammoth'); expect(b.cash).toBe(cash + Math.round(u.price * 0.6)); expect(B.condition(b, 'mammoth')).toBe(100); expect(b.used).toEqual({}); b.used.build = 1500; b.assets.push('build'); expect(B.buildMult(b)).toBe(0.85);
+  });
+  it('a bigger outfit lends the gear and the lumber until you own your own, and pays less for it', () => {
+    const on = (day: number, more: Partial<B.Books> = {}) => B.subJob({ ...books(), day, ...more }, makeBoard), days = Array.from({ length: 80 }, (_, d) => d), got = days.map(d => on(d)).filter(Boolean) as ReturnType<typeof makeBoard>;
+    expect(got.length).toBeGreaterThan(20); expect(got.length).toBeLessThan(45); expect(days.every(d => !on(d, { assets: ['build', 'mammoth'] }) && !on(d, { mode: 'test' }) && !on(d, { rep: 10 }))).toBe(true);
+    const j = got[0], b = books(); pickJob(j); const mat = B.estimate(j), s = B.sign(b, j, j.payout); expect(b.cash).toBe(B.START.grind); expect(s.bought!.mats.posts).toBe(J.takeoff(j.actualFt).posts); expect(B.roomInYard(b)).toBe(true); expect(j.payout).toBeLessThan(j.payout / B.TERMS.subCut - mat); expect(J.newJob().spec.sub).toBe(true); pickJob(CLASSIC); expect(JOB.sub).toBeUndefined();
+    expect(B.has(b, 'mammoth')).toBe(false); B.borrowGear(b); expect(B.has(b, 'mammoth') && B.has(b, 'build')).toBe(true); B.wearOut(b, 'mammoth', 12); expect(b.wear.mammoth).toBeUndefined(); const cash = b.cash; B.morning(b, true); expect(b.cash).toBe(cash - B.TERMS.overhead); expect(B.has(b, 'build')).toBe(true); B.morning(b); expect(B.has(b, 'build')).toBe(false);
+  });
 });
