@@ -14,10 +14,10 @@ export interface Books {
   cash: number; day: number; jobs: number;
   mode: 'test' | 'grind'; rep: number; ledger: Entry[]; invoices: Invoice[]; debt: number;
   staff: Hand[]; gone: string[]; goals: Record<string, number>; passed: string[]; bailed: boolean; assets: string[]; lease: string[]; lost: string[]; signed: Signed[];
-  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[];
+  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[]; age: Record<string, number>;
 }
 export const START = { test: 25000, grind: 1200 };
-export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 50, ledger: [] as Entry[], invoices: [] as Invoice[], debt: 0, staff: [] as Hand[], gone: [] as string[], goals: {} as Record<string, number>, passed: [] as string[], bailed: false, assets: [] as string[], lease: [] as string[], lost: [] as string[], signed: [] as Signed[], skills: { dig: 0, build: 0, sell: 0 } as Record<Skill, number>, wear: (mode === 'grind' ? { dino: 55 } : {}) as Record<string, number>, reviews: [] as Review[], garage: -1, fixes: 0, used: {} as Record<string, number>, loan: [] as string[] });
+export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 50, ledger: [] as Entry[], invoices: [] as Invoice[], debt: 0, staff: [] as Hand[], gone: [] as string[], goals: {} as Record<string, number>, passed: [] as string[], bailed: false, assets: [] as string[], lease: [] as string[], lost: [] as string[], signed: [] as Signed[], skills: { dig: 0, build: 0, sell: 0 } as Record<Skill, number>, wear: (mode === 'grind' ? { dino: 55 } : {}) as Record<string, number>, reviews: [] as Review[], garage: -1, fixes: 0, used: {} as Record<string, number>, loan: [] as string[], age: {} as Record<string, number> });
 
 /** The big stuff. Buy it, lease it by the day, or sell it back for a bit over half. The beat-up '03 and the dump trailer are yours from the start. */
 export const ASSETS = [
@@ -158,10 +158,12 @@ export function read(b: Books, spec: JobSpec): [number, number] | null {
 }
 
 /** Trucks and the Mammoth wear out. Service them, or one morning the truck does not start. Leased gear is somebody else's problem. */
-export const WEAR = { truck: 9, mammoth: 12, low: 40, chance: 0.5, service: 150, teeth: 120, repair: 650, lostHours: 2 };
+export const WEAR = { truck: 9, mammoth: 12, build: 6, slow: 0.8, age: 300, low: 40, chance: 0.5, service: 150, teeth: 120, repair: 650, lostHours: 2 };
 export const condition = (b: Books, id: string) => b.lease.includes(id) || b.loan.includes(id) ? 100 : b.wear[id] ?? 100;
 export const conditionWord = (n: number) => n >= 70 ? 'Runs fine' : n >= WEAR.low ? 'Getting tired' : 'On borrowed time';
-export function wearOut(b: Books, id: string, n: number) { if (!b.lease.includes(id) && !b.loan.includes(id)) b.wear[id] = Math.max(0, condition(b, id) - Math.round(n * (b.used[id] ? USED.wear : 1))); }
+/** All the wear it has ever had. A service brings the condition back, never the age. */
+const aged = (b: Books, id: string) => b.age[id] ?? (b.used[id] ? 0 : 100 - condition(b, id));
+export function wearOut(b: Books, id: string, n: number) { if (b.lease.includes(id) || b.loan.includes(id)) return; const w = Math.round(n * (b.used[id] ? USED.wear : 1)); b.age[id] = aged(b, id) + w; b.wear[id] = Math.max(0, condition(b, id) - w); }
 /** As good as a service can make it. Somebody else's old gear never comes all the way back. */
 export const best = (b: Books, id: string) => b.used[id] ? USED.best : 100;
 export const serviceCost = (id: string) => id === 'mammoth' ? WEAR.teeth : WEAR.service;
@@ -179,11 +181,11 @@ export function usedAds(b: Books): UsedAd[] {
   return Array.from({ length: n }, (_, i): UsedAd => { const a = ASSETS[(at + i * 2 + (i ? Math.floor(hash('ad2' + wk) * 2) : 0)) % ASSETS.length], cond = 35 + Math.round(hash(a.id + 'cond' + wk) * 35); return { id: a.id, cond, price: round(a.price * (0.28 + cond / 250), 50), says: cond < 45 ? 'Runs when it wants to.' : cond < 58 ? 'Honest wear.' : 'Looked after, mostly.' }; }).filter(u => !b.assets.includes(u.id));
 }
 export function buyUsed(b: Books, u: UsedAd) { const a = ASSETS.find(x => x.id === u.id)!; post(b, `Bought ${a.the}, used`, -u.price); b.lease = b.lease.filter(x => x !== u.id); b.assets.push(u.id); b.used[u.id] = u.price; b.wear[u.id] = u.cond; }
-/** What you get back for it. Used gear goes by what you paid, not what it costs new. */
-export const sellPrice = (b: Books, id: string) => Math.round((b.used[id] ?? ASSETS.find(a => a.id === id)!.price) * TERMS.resale);
-export function sell(b: Books, id: string) { post(b, `Sold ${ASSETS.find(a => a.id === id)!.the}`, sellPrice(b, id)); b.assets = b.assets.filter(x => x !== id); delete b.used[id]; delete b.wear[id]; }
-/** An old compressor cannot keep up with the nailer. */
-export const buildMult = (b: Books) => b.used.build && !b.lease.includes('build') && !b.loan.includes('build') ? USED.slow : 1;
+/** What you get back for it. Used gear goes by what you paid, not what it costs new. Every job on it takes some off, down to half, and so does a service it needs. */
+export const sellPrice = (b: Books, id: string) => Math.round((b.used[id] ?? ASSETS.find(a => a.id === id)!.price) * TERMS.resale * Math.max(0.5, 1 - aged(b, id) / WEAR.age)) - (!b.used[id] && condition(b, id) < 70 ? serviceCost(id) : 0);
+export function sell(b: Books, id: string) { post(b, `Sold ${ASSETS.find(a => a.id === id)!.the}`, sellPrice(b, id)); b.assets = b.assets.filter(x => x !== id); delete b.used[id]; delete b.wear[id]; delete b.age[id]; }
+/** An old compressor cannot keep up with the nailer, and a worn-out one is worse. */
+export const buildMult = (b: Books) => b.lease.includes('build') || b.loan.includes('build') ? 1 : (b.used.build ? USED.slow : 1) * (condition(b, 'build') < WEAR.low ? WEAR.slow : 1);
 
 /** A bigger outfit short on hands. They lend the big gear and supply the lumber, so the price is for the work. Gone once you own your own. */
 export const OUTFIT = 'The big outfit';

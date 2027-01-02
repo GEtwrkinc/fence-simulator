@@ -24,4 +24,5 @@ describe('repair calls', () => {
     const s = go('section'); expect(s.j.sections[F.FIX.at]).toBeLessThan(1); F.clearIt(s.f, s.j, 9); expect(s.j.sections[F.FIX.at]).toBe(0); expect(s.j.scraps).toBe('lawn'); pickJob(CLASSIC);
   });
   it('pay for the day but not much more, so fences are still the living', () => { for (const k of ['gate', 'post', 'section'] as const) { const n = F.FIXES[k].fair - F.FIXES[k].cost - B.TERMS.overhead; expect(n).toBeGreaterThan(50); expect(n).toBeLessThan(300); } });
+  it('dropping a call still burns half the day', () => { const b = books(), f = F.quoteFix(b, all[0], all[0].fair)!; F.dropFix(b, f); expect(b.fixes).toBe(1); expect(b.lost).toContain(f.id); });
 });

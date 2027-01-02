@@ -55,4 +55,4 @@ export function closeFix(b: Books, f: Fix, j: J.Job) {
   b.reviews.push({ day: b.day, customer: f.customer, stars, text: SAID[stars] }); if (b.reviews.length > 8) b.reviews.shift(); const up = learn(b, f.kind === 'post' ? 'dig' : 'build', 2); return { ...s, stars, word, text: SAID[stars], up, net: f.price - FIXES[f.kind].cost };
 }
 /** Told them yes and never showed. */
-export function dropFix(b: Books, f: Fix) { b.lost.push(f.id); b.rep = Math.max(0, b.rep - FIX.drop); }
+export function dropFix(b: Books, f: Fix) { b.fixes++; b.lost.push(f.id); b.rep = Math.max(0, b.rep - FIX.drop); }

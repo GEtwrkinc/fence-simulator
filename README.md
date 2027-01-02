@@ -7,7 +7,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 
 - **How far along.** The goal line shows the job as a percentage, and the clipboard lists what is still left to do.
 - **You get better at it.** Digging, carpentry and selling each level up with the work. Sell enough and you start to read what a customer will pay.
-- **Gear wears out.** Trucks and the Mammoth lose condition with every job. Service them at the shop, or one morning the truck does not start.
+- **Gear wears out.** Trucks, the Mammoth and the build trailer lose condition with every job. Service them at the shop, or one morning the truck does not start. Every job also takes a bit off what you can sell them for.
 - **Customers and reviews.** Some are fussy, some are easy. Each one leaves stars, and late jobs cost a star.
 - **Rock.** Some holes hit rock partway down. You can ask the customer for a change order, once.
 - **Builder work.** With a good name, a builder sends fixed-price jobs: nothing down, paid slow.
