@@ -21,8 +21,8 @@ export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 5
 
 /** The big stuff. Buy it, lease it by the day, or sell it back for a bit over half. The beat-up '03 and the dump trailer are yours from the start. */
 export const ASSETS = [
-  { id: 'build', name: 'Build trailer', the: 'the build trailer', note: 'Compressor, nailer and chop saw. No building without one.', price: 3500, lease: 140 },
-  { id: 'mammoth', name: 'Mammoth', the: 'the Mammoth', note: 'Augers the holes and pulls old posts. Without it you do both by hand, and posts set in concrete are slow.', price: 9000, lease: 320 },
+  { id: 'build', name: 'Build trailer', the: 'the build trailer', note: 'Compressor, nailer and chop saw. No building without one.', price: 2600, lease: 95 },
+  { id: 'mammoth', name: 'Mammoth', the: 'the Mammoth', note: 'Augers the holes and pulls old posts. Without it you do both by hand, and posts set in concrete are slow.', price: 6200, lease: 200 },
   { id: 'yacht', name: 'The Yacht', the: 'the Yacht', note: 'Pulls a trailer like nothing is back there.', price: 6000, lease: 110 },
   { id: '19', name: 'The 19', the: 'the 19', note: 'Newest truck. Quick.', price: 10000, lease: 180 },
 ];
@@ -31,9 +31,9 @@ export const ROLES: Record<J.Mate['role'], { name: string; note: string; rate: n
   carpenter: { name: 'Carpenter', note: 'Best on setting posts and nailing. Will dig and haul too.', rate: 21 },
 };
 /** One person on the payroll. `sure` is the chance they turn up in the morning, and nobody tells you that number. */
-export interface Hand extends J.Mate { rate: number; want: number; sure: number; jobs: number; missed: number; sore: number; off?: boolean }
-export const BANK = { base: 3000, perJob: 500, max: 15000, rate: 0.01, overdraft: 0.03, chunk: 1000, floor: 1500, bail: 3000 };
-export const TERMS = { deposit: 0.3, holdback: 0.2, late: 0.05, lateRush: 0.1, lateMax: 0.3, patience: 3, resale: 0.6, stone: 40, overhead: 180, upsell: 0.65, dayHours: 11, early: 0.2, builderNet: 3, builderCut: 0.92, subCut: 0.4, rock: 80, rockHours: 0.75 };
+export interface Hand extends J.Mate { rate: number; want: number; sure: number; jobs: number; missed: number; missDay?: number; sore: number; off?: boolean }
+export const BANK = { base: 3000, perJob: 500, max: 15000, rate: 0.01, overdraft: 0.03, chunk: 1000, odMax: 40, floor: 1500, bail: 3000 };
+export const TERMS = { deposit: 0.3, holdback: 0.2, late: 0.05, lateRush: 0.1, lateMax: 0.3, patience: 3, resale: 0.6, stone: 40, overhead: 150, upsell: 0.65, dayHours: 12, early: 0.2, builderNet: 3, builderCut: 0.92, subCut: 0.4, rock: 80, rockHours: 0.75 };
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 10000) / 10000; };
 const round = (n: number, to = 10) => Math.round(n / to) * to;
@@ -124,7 +124,7 @@ export function morning(b: Books, runsOn = false, job?: string) {
   for (const i of b.invoices) if (!i.paid && i.sent >= 0 && b.day >= i.due) { i.paid = true; post(b, `Paid, ${i.customer}`, i.amt, i.id); paid.push(i); }
   b.invoices = b.invoices.filter(i => !i.paid);
   if (b.debt > 0) post(b, 'Interest, line of credit', -Math.ceil(b.debt * BANK.rate));
-  if (b.cash < 0) post(b, 'Overdraft charge', -Math.ceil(-b.cash * BANK.overdraft));
+  if (b.cash < 0) post(b, 'Overdraft charge', -Math.min(BANK.odMax, Math.ceil(-b.cash * BANK.overdraft)));
   if (!runsOn) { b.lease = []; b.loan = []; } b.lost = []; b.passed = []; b.fixes = 0; return paid;
 }
 /** Word gets around. A clean job lifts what people will pay you; a callback costs you the street. */
@@ -227,7 +227,7 @@ export function letGo(b: Books, id: string) { b.staff = b.staff.filter(s => s.id
 export function raise(b: Books, id: string) { const h = b.staff.find(s => s.id === id); if (h) { h.rate = h.want; h.sore = 0; } }
 /** Who turns up this morning. Same day, same answer. */
 export function rollCall(b: Books): { here: J.Mate[]; missing: Hand[] } {
-  const due = b.staff.filter(h => !h.off), missing = due.filter(h => hash(h.id + 'in' + b.day) >= h.sure); missing.forEach(h => h.missed++);
+  const due = b.staff.filter(h => !h.off), missing = due.filter(h => hash(h.id + 'in' + b.day) >= h.sure); missing.forEach(h => { if (h.missDay !== b.day) h.missed++; h.missDay = b.day; });
   return { here: due.filter(h => !missing.includes(h)).map(({ id, name, role, skill }) => ({ id, name, role, skill })), missing };
 }
 /** Crew hours are everybody's hours added up, so each person is paid for their share of them. */

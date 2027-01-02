@@ -112,7 +112,7 @@ export const PER = { rails: 3, boards: 16, bagsPerPost: 1, batch: 5, postsPerYar
 export const DIG = { frost: 48, minSet: 36, over: 56, max: 62, auger: 16, hand: 4, rockAt: 22, rock: 0.35 }; // inches, inches/sec
 
 export const HOURS = {
-  remeasure: 0.25, layout: 0.5, relayout: 0.5, auger: 0.35, handDig: 0.5, setPost: 0.3, straighten: 0.15,
+  remeasure: 0.25, layout: 0.5, relayout: 0.5, auger: 0.15, handDig: 0.5, setPost: 0.3, straighten: 0.15,
   section: 0.5, gate: 1, rock: 0.5, clean: 0.25, pull: 0.25, handPull: 1.5, unjack: 0.25, tear: 0.3, stake: 0.1, respray: 0.05, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
   perSecond: 0.003, // the clock also runs while you walk and drive
 };

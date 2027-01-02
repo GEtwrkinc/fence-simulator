@@ -40,12 +40,12 @@ describe('running the company', () => {
     const b = books(); expect(B.creditLimit(b)).toBe(3000); for (let i = 0; i < 3; i++) expect(B.borrow(b)).toBe(true); expect(B.borrow(b)).toBe(false); expect(b.debt).toBe(3000); expect(b.cash).toBe(4200);
     b.jobs = 4; expect(B.creditLimit(b)).toBe(5000); b.day++; B.morning(b); expect(b.cash).toBe(4170 - B.TERMS.overhead);
     expect(B.repay(b)).toBe(true); expect(b.debt).toBe(2000); b.cash = 0; expect(B.repay(b)).toBe(false);
-    B.post(b, 'Lumber', -500); expect(b.cash).toBe(-500); b.day++; B.morning(b); expect(b.cash).toBe(-500 - 180 - 20 - 21); // overhead, line interest, then the overdraft charge
+    B.post(b, 'Lumber', -500); expect(b.cash).toBe(-500); b.day++; B.morning(b); expect(b.cash).toBe(-500 - B.TERMS.overhead - 20 - 21); // overhead, line interest, then the overdraft charge
   });
   it('crew are paid by the hour, and the estimate covers material', () => {
     const b = books(); b.day = 8; expect(B.wages(b, 10, [])).toBe(0); const [l] = B.applicants(b), c = B.applicants(b).find(h => h.role === 'carpenter')!;
     expect(B.hire(b, l)).toBe(true); expect(B.hire(b, { ...l, id: 'x' })).toBe(false); expect(B.wages(b, 10, [l])).toBe(Math.round(l.rate * 5)); B.hire(b, c); expect(B.wages(b, 12, [l, c])).toBe((l.rate + c.rate) * 4); expect(B.wages(b, 12, [c])).toBe(c.rate * 6); // you split the hours, and a no-show is not paid
-    expect(B.extraDays(11, 1)).toBe(0); expect(B.extraDays(15, 1)).toBe(1); expect(B.extraDays(15, 2)).toBe(0); expect(B.extraDays(23, 1)).toBe(2);
+    expect(B.extraDays(11, 1)).toBe(0); expect(B.extraDays(15, 1)).toBe(1); expect(B.extraDays(15, 2)).toBe(0); expect(B.extraDays(25, 1)).toBe(2);
     pickJob(CLASSIC); const e = B.estimate(CLASSIC); expect(e).toBeGreaterThan(800); expect(e).toBeLessThan(CLASSIC.payout * 0.5);
   });
   it('it is always summer: mostly sun, some heat, some rain, and rain costs hours', () => {
@@ -167,5 +167,9 @@ describe('running the company', () => {
     expect(got.length).toBeGreaterThan(20); expect(got.length).toBeLessThan(45); expect(days.every(d => !on(d, { assets: ['build', 'mammoth'] }) && !on(d, { mode: 'test' }) && !on(d, { rep: 10 }))).toBe(true);
     const j = got[0], b = books(); pickJob(j); const mat = B.estimate(j), s = B.sign(b, j, j.payout); expect(b.cash).toBe(B.START.grind); expect(s.bought!.mats.posts).toBe(J.takeoff(j.actualFt).posts); expect(B.roomInYard(b)).toBe(true); expect(j.payout).toBeLessThan(j.payout / B.TERMS.subCut - mat); expect(J.newJob().spec.sub).toBe(true); pickJob(CLASSIC); expect(JOB.sub).toBeUndefined();
     expect(B.has(b, 'mammoth')).toBe(false); B.borrowGear(b); expect(B.has(b, 'mammoth') && B.has(b, 'build')).toBe(true); B.wearOut(b, 'mammoth', 12); expect(b.wear.mammoth).toBeUndefined(); const cash = b.cash; B.morning(b, true); expect(b.cash).toBe(cash - B.TERMS.overhead); expect(B.has(b, 'build')).toBe(true); B.morning(b); expect(B.has(b, 'build')).toBe(false);
+  });
+  it('an idle day deep in the hole costs a flat charge, and starting a job over does not count a missed day twice', () => {
+    const b = books(); b.cash = -3000; B.morning(b); expect(b.cash).toBe(-3000 - B.TERMS.overhead - B.BANK.odMax);
+    const c = books(); B.hire(c, { ...B.applicants(c)[0], sure: 0 }); B.rollCall(c); B.rollCall(c); expect(c.staff[0].missed).toBe(1); c.day++; B.rollCall(c); expect(c.staff[0].missed).toBe(2);
   });
 });

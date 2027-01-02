@@ -3,7 +3,7 @@
 const { execFileSync } = require('child_process'), fs = require('fs');
 const [url, jobs = 5, file = '/tmp/career.json'] = process.argv.slice(2);
 if (fs.existsSync(file)) fs.unlinkSync(file);
-const BUY = [['build', 3500], ['mammoth', 9000], ['yacht', 6000], ['19', 10000]], KEEP = 1200;
+const BUY = [['build', 2600], ['mammoth', 6200], ['yacht', 6000], ['19', 10000]], KEEP = 800;
 for (let n = 1; n <= +jobs; n++) {
   let out = ''; try { out = execFileSync('node', [__dirname + '/play.cjs', url, file + '-shots', 'ask', 'fail'], { env: { ...process.env, PROF: file }, encoding: 'utf8' }); } catch (e) { console.log(e.stdout); process.exit(1); }
   const g = re => (out.match(re) || [])[1], p = JSON.parse(fs.readFileSync(file)), owed = p.invoices.reduce((t, i) => t + i.amt, 0);
