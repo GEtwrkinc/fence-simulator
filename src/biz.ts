@@ -14,10 +14,10 @@ export interface Books {
   cash: number; day: number; jobs: number;
   mode: 'test' | 'grind'; rep: number; ledger: Entry[]; invoices: Invoice[]; debt: number;
   staff: Hand[]; gone: string[]; goals: Record<string, number>; passed: string[]; bailed: boolean; assets: string[]; lease: string[]; lost: string[]; signed: Signed[];
-  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number;
+  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number;
 }
 export const START = { test: 25000, grind: 1200 };
-export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 50, ledger: [] as Entry[], invoices: [] as Invoice[], debt: 0, staff: [] as Hand[], gone: [] as string[], goals: {} as Record<string, number>, passed: [] as string[], bailed: false, assets: [] as string[], lease: [] as string[], lost: [] as string[], signed: [] as Signed[], skills: { dig: 0, build: 0, sell: 0 } as Record<Skill, number>, wear: (mode === 'grind' ? { dino: 55 } : {}) as Record<string, number>, reviews: [] as Review[], garage: -1 });
+export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 50, ledger: [] as Entry[], invoices: [] as Invoice[], debt: 0, staff: [] as Hand[], gone: [] as string[], goals: {} as Record<string, number>, passed: [] as string[], bailed: false, assets: [] as string[], lease: [] as string[], lost: [] as string[], signed: [] as Signed[], skills: { dig: 0, build: 0, sell: 0 } as Record<Skill, number>, wear: (mode === 'grind' ? { dino: 55 } : {}) as Record<string, number>, reviews: [] as Review[], garage: -1, fixes: 0 });
 
 /** The big stuff. Buy it, lease it by the day, or sell it back for a bit over half. The beat-up '03 and the dump trailer are yours from the start. */
 export const ASSETS = [
@@ -111,7 +111,7 @@ export function morning(b: Books, runsOn = false, job?: string) {
   b.invoices = b.invoices.filter(i => !i.paid);
   if (b.debt > 0) post(b, 'Interest, line of credit', -Math.ceil(b.debt * BANK.rate));
   if (b.cash < 0) post(b, 'Overdraft charge', -Math.ceil(-b.cash * BANK.overdraft));
-  if (!runsOn) b.lease = []; b.lost = []; b.passed = []; return paid;
+  if (!runsOn) b.lease = []; b.lost = []; b.passed = []; b.fixes = 0; return paid;
 }
 /** Word gets around. A clean job lifts what people will pay you; a callback costs you the street. */
 /** `late` is days past the promise. */

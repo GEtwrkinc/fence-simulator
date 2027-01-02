@@ -43,7 +43,7 @@ export const STREETS = [{ name: 'Canal St', dx: 0 }, { name: 'Mill St', dx: -120
 export const CLASSIC: JobSpec = { id: 'corner-lot-wood', customer: 'The Harpers', address: '14 Canal St', fence: WOOD, blurb: 'Old fence to tear out, gas line on the lot.', saidFt: 56, actualFt: 64, gateFt: 4, payout: 3200, budgetHours: 24, oldPosts: [15, 45, 60.5], gasLinePost: 5, yardLumber: false, lot: 0, pins: [[177, -14], [177, -14 - 64 * FT]], runs: [64] };
 /** Tearing out an old fence is work, so it goes on the price. */
 export const TEAROUT = { base: 200, post: 40 };
-const NAMES = ['Bakers', 'Harpers', 'Morgans', 'Clarks', 'Youngs', 'Walkers', 'Reids', 'Fosters', 'Grants', 'Coles', 'Pratts', 'Dunns'];
+export const NAMES = ['Bakers', 'Harpers', 'Morgans', 'Clarks', 'Youngs', 'Walkers', 'Reids', 'Fosters', 'Grants', 'Coles', 'Pratts', 'Dunns'];
 /** Rock is where it is. About one hole in nine, and never the same place twice. */
 const rockAt = (seed: number, k: number, i: number) => { let h = Math.imul(seed + 1, 0x9e3779b1) ^ Math.imul(k + 1, 0x85ebca6b) ^ Math.imul(i + 1, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return ((h >>> 0) % 100) < 11; };
 /** The very first small job is always a bare lot, so a new company can start without a Mammoth. */
