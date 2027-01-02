@@ -176,7 +176,7 @@ export function morning(b: Books, runsOn = false, job?: string) {
   if (!runsOn) { b.lease = []; b.loan = []; } b.lost = []; b.passed = []; b.fixes = 0; tell(b, dayOne(b)); return paid;
 }
 /** Something the board should tell you in the morning. */
-export function tell(b: Books, text: string) { if (text) b.news = [...b.news, { day: b.day - 1, text }].slice(-6); }
+export function tell(b: Books, text: string) { if (text) b.news = [...b.news, { day: b.day - 1, text }].slice(-16); }
 /** Word gets around. A clean job lifts what people will pay you; a callback costs you the street. */
 /** `late` is days past the promise. Once people think well of you, the climb is half as quick. */
 export function rate(b: Books, score: number, callback: boolean, late = 0, fussy = 0) { const s = STARS[stars(score, callback, late, fussy)], d = s > 0 && b.rep >= 60 ? Math.ceil(s / 2) : s; b.rep = Math.max(0, Math.min(100, b.rep + d)); return d; }
