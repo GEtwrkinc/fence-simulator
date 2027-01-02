@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUCKET, HOURS, WORK, WX, applyGear, DIG, DIRT, PER, JOB, CLASSIC, makeBoard, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
+import { BUCKET, CHAIN, HOURS, WORK, WX, applyGear, DIG, DIRT, PER, JOB, CLASSIC, makeBoard, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
 import * as J from './job';
 
 const accept = (j: J.Job, re: boolean) => { J.accept(j, re); J.buyStone(j, 2); j.stone = 99; j.tear.forEach((_, i) => J.tearOut(j, i, 1)); J.loadOld(j); J.tossOld(j); j.stakes.forEach((_, k) => J.stake(j, k, [k, 0], 0.05)); };
@@ -167,7 +167,7 @@ describe('job', () => {
   it('each kind of fence has its own bill of materials, and the board shows all three', () => {
     const kinds = new Set(Array.from({ length: 30 }, (_, d) => makeBoard(d)).flat().map(s => s.kind ?? 'board')); expect([...kinds].sort()).toEqual(['board', 'chain', 'picket']);
     const chain = Array.from({ length: 30 }, (_, d) => makeBoard(d)).flat().find(s => s.kind === 'chain')!; pickJob(chain);
-    expect(PER.rails).toBe(1); expect(MATS.boards.name).toContain('Mesh'); expect(JOB.fence).toContain('chain link'); const s = J.sectionsFor(chain.actualFt), need = J.takeoff(chain.actualFt); expect(need.rails).toBe(s); expect(need.boards).toBe(s * 2);
+    expect(PER.rails).toBe(1); expect(MATS.boards.name).toContain('Mesh'); expect(JOB.fence).toContain('chain link'); const s = J.sectionsFor(chain.actualFt), need = J.takeoff(chain.actualFt); expect(need.rails).toBe(J.railsAlong(chain.actualFt).length); expect(need.boards).toBe(s * 2);
     pickJob(CLASSIC); expect(PER.rails).toBe(3); expect(PER.boards).toBe(16); expect(MATS.boards.name).toContain('1x6'); expect(JOB.kind).toBeUndefined();
   });
   it('bought gear changes the numbers and selling it back resets them', () => {
@@ -240,5 +240,33 @@ describe('the Mammoth bucket', () => {
   });
   it('dirt left in it overnight is back on the lawn, and the auger is on in the morning', () => {
     const j = dug(); j.holes[2].dirt = 1; expect(J.augerWork(j)).toBe(true); J.swapTool(j); J.scoop(j, 2, 9); J.nextDay(j); expect(j.scoop).toBe(0); expect(j.bucket).toBe(false); expect(J.dirtLeft(j)).toBeCloseTo(1);
+  });
+});
+
+describe('chain link', () => {
+  const all = Array.from({ length: 200 }, (_, d) => makeBoard(d)).flat().filter(s => s.kind === 'chain');
+  const posts = (spec: typeof all[0]) => { pickJob(spec); const j = J.newJob(); J.accept(j, true); j.stakes = spec.pins.map(() => [0, 0]); J.layout(j, J.sectionsFor(spec.actualFt)); j.marks.fill(0); j.tear.fill(1); j.old.forEach(o => (o.at = 'crate')); j.holes.forEach(h => { h.depth = 50; h.set = true; }); const t = J.takeoff(spec.actualFt); Object.assign(j.ground, { rails: t.rails, boards: t.boards, gate: 1 }); J.nextDay(j); return j; };
+  it('the top rail runs end to end, stops at corners, and only the last length of a run gets cut', () => {
+    expect(all.some(s => s.runs.length > 1)).toBe(true);
+    for (const s of all) { pickJob(s); const R = J.railsAlong(s.actualFt), ends = [4]; let c = 0; for (const r of s.runs) ends.push(c += r); expect(R[0].from).toBe(4); expect(R[R.length - 1].to).toBe(s.actualFt); R.forEach((r, i) => { expect(r.to - r.from).toBeLessThanOrEqual(CHAIN.rail); if (i) expect(r.from).toBe(R[i - 1].to); if (r.to - r.from < CHAIN.rail - 0.01) expect(ends).toContain(r.to); for (const e of ends) expect(r.from < e - 0.01 && r.to > e + 0.01).toBe(false); }); const M = J.rollsAlong(); expect(M[M.length - 1].b).toBe(J.sectionsFor(s.actualFt)); }
+    pickJob(CLASSIC);
+  });
+  it('goes rail, mesh, ties, with no trailer, no air and no dump run, and uses exactly what the takeoff says', () => {
+    for (const s of all.slice(0, 12)) {
+      const j = posts(s); expect(J.stageOf(j)).toBe('Build'); J.build(j, 0, 1); expect(j.sections[0]).toBe(0); expect(J.hangMesh(j, 0.77)).toBe(false); expect(J.nextCarry(j)).toBe('rail');
+      while (J.nextCarry(j) === 'rail') expect(J.layRail(j)).toBe(true); expect(J.layRail(j)).toBe(false); while (J.nextCarry(j) === 'mesh') expect(J.hangMesh(j, 0.77)).toBe(true);
+      j.sections.forEach((_, i) => J.build(j, i, 1)); expect(J.stageOf(j)).toBe('Gate'); expect([j.ground.rails, j.ground.boards]).toEqual([0, 0]); expect(J.remaining(j)).toMatchObject({ rails: 0, boards: 0 }); J.hangGate(j, 0.75); J.loadScraps(j); expect(J.dumped(j)).toBe(true); expect(J.emptied(j)).toBe(true); j.walked = true; expect(J.todo(j).filter(x => x.n).length).toBe(1);
+      const good = J.inspect(j).score; j.mesh[0] = CHAIN.max; expect(J.inspect(j).score).toBe(good - 4);
+    }
+    pickJob(CLASSIC);
+  });
+  it('an employee can do all of it, and somebody already carrying a rail is counted', () => {
+    const j = posts(all[0]), m: J.Mate = { id: 'a', name: 'A', role: 'carpenter', skill: 5 }, n = J.railsAlong(JOB.actualFt).length; expect(J.nextCarry(j, 1)).toBe('rail'); for (let i = 0; i < n - 1; i++) J.mateHang(j, m, 'rail', 0.5); expect(J.nextCarry(j, 1)).toBeNull(); expect(J.targets(j, 'nail')).toEqual([]); J.mateHang(j, m, 'rail', 0.5);
+    while (J.nextCarry(j)) J.mateHang(j, m, 'mesh', 0); expect(j.mesh.every(t => t < CHAIN.hi)).toBe(true); while (J.targets(j, 'nail').length) J.mateBuild(j, m, J.targets(j, 'nail')[0], 0.5); expect(j.sections.every(s => s >= 1)).toBe(true); pickJob(CLASSIC);
+  });
+  it('a pool fence waits for its height before the mesh', () => { const j = posts({ ...all[0], pool: true }); while (J.nextCarry(j)) J.layRail(j); expect(j.topRail).toBe(J.railsAlong(JOB.actualFt).length); expect(j.mesh.length).toBe(0); j.pool!.gap = 2; expect(J.nextCarry(j)).toBe('mesh'); pickJob(CLASSIC); });
+  it('a job saved before this existed can still be finished', () => {
+    const old = (secs: number) => { const j = posts(all[1]); j.sections.fill(secs); j.comp = true; j.ground.rails = 9; delete (j as Partial<J.Job>).topRail; delete (j as Partial<J.Job>).mesh; J.oldChain(j); return j; };
+    const half = old(0.5); while (J.nextCarry(half) === 'rail') expect(J.layRail(half)).toBe(true); while (J.nextCarry(half)) expect(J.hangMesh(half, 0.77)).toBe(true); expect(J.canBuild(half, 0)).toBe(true); expect(half.ground.rails).toBe(0); const done = old(1); expect(J.nextCarry(done)).toBeNull(); expect(J.stageOf(done)).toBe('Gate'); pickJob(CLASSIC);
   });
 });

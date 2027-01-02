@@ -3,7 +3,7 @@ import { postsAt } from './job';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Built, FT, JOB, Mat, STREETS } from './config';
-import { box, Look, look, M, makeHouse, makePlug, makePerson, noiseTex, rnd, textTex, pipe, pipeGeo } from './models';
+import { box, Look, look, M, makeHouse, makePlug, makePerson, noiseTex, rnd, textTex, pipe, pipeGeo, netPanel } from './models';
 
 const std2 = new THREE.MeshStandardMaterial({ color: '#7f8a45', roughness: 1 });
 export interface Box2 { x0: number; x1: number; z0: number; z1: number; truckOnly?: boolean }
@@ -329,7 +329,7 @@ export function gateFrame(L?: Look) {
   const g = new THREE.Group(), w = JOB.gateFt * FT - 0.16, wood = L?.main ?? M.wood, dark = L?.dark ?? M.woodDark;
   if (L?.chain) { // a pipe frame with mesh in it
     for (const y of [0.12, 1.55]) g.add(pipe(0.024, w, 'z', wood, 0, y, -w / 2)); for (const z of [-0.02, -w + 0.02]) g.add(pipe(0.024, 1.47, 'y', wood, 0, 0.84, z));
-    const m = box(0.012, 1.4, w - 0.06, L.net, 0, 0.84, -w / 2); g.add(m, box(0.05, 0.14, 0.05, M.black, -0.045, 1.05, -w + 0.05)); return g;
+    const m = netPanel(w - 0.06, 1.4, L.net, 0, 0.84); m.position.z = -0.03; g.add(m, box(0.05, 0.14, 0.05, M.black, -0.045, 1.05, -w + 0.05)); return g;
   }
   for (const y of [0.3, 1.0, 1.62]) g.add(box(0.05, 0.1, w, dark, 0.03, y, -w / 2));
   const br = box(0.045, 0.1, Math.hypot(w, 1.2), dark, 0.035, 0.96, -w / 2); br.rotation.x = Math.atan2(1.2, w); g.add(br);

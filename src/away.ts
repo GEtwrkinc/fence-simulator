@@ -38,7 +38,7 @@ export function material(s: B.Signed): number {
 }
 const leaseOf = (id: string) => B.ASSETS.find(a => a.id === id)!;
 /** They lease what they need by the day, so your own gear stays with you. A bigger outfit lends theirs. */
-export const gearToday = (s: B.Signed) => s.spec.sub ? undefined : s.job ? leaseOf('build') : s.spec.oldPosts.length ? leaseOf('mammoth') : undefined;
+export const gearToday = (s: B.Signed) => s.spec.sub ? undefined : s.job ? s.spec.kind === 'chain' ? undefined : leaseOf('build') : s.spec.oldPosts.length ? leaseOf('mammoth') : undefined;
 
 /** Off they go. The material is paid for now; wages and gear come out day by day. */
 export function sendOut(b: B.Books, s: B.Signed, ids: string[]): boolean {

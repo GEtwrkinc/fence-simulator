@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FT, JOB, PER } from './config';
-import { isBig, Job, postsAt } from './job';
-import { box, look, M, makePlug, pipe } from './models';
+import { isBig, Job, meshed, postsAt, railsAlong } from './job';
+import { box, look, M, makePlug, netLength, netPanel, pipe } from './models';
 import { along, Box2, gateFrame, LAY, PIN, yawAt } from './world';
 
 const V = THREE.Vector3;
@@ -10,6 +10,8 @@ export const PILE = -0.68;
 /** A group sitting on the line with its own -z running down it, so parts can be laid out in plain local numbers. */
 function onLine(ft: number, F = LAY) { const g = new THREE.Group(); g.position.copy(along(ft, 0, F)); g.rotation.y = yawAt(ft, F); return g; }
 
+/** Chain link: height of the top rail, the mesh under it, and ties per bay. */
+const TOP = 1.53, NET_H = 1.46, NET_Y = 0.8, TIES = 9;
 /** Draws the fence exactly as the job state says it stands. */
 export class FenceView {
   root = new THREE.Group();
@@ -17,7 +19,10 @@ export class FenceView {
   /** Where each post goes, on the ground. Empty until the job is laid out. */
   at: THREE.Vector3[] = [];
   private posts: THREE.Group[] = []; private holes: THREE.Group[] = []; private marks: THREE.Object3D[] = [];
-  private bays: { g: THREE.Group; rails: THREE.Mesh[]; boards: THREE.InstancedMesh }[] = [];
+  private bays: { g: THREE.Group; rails: THREE.Mesh[]; boards: THREE.InstancedMesh; net?: THREE.Mesh }[] = [];
+  private top: THREE.Group[] = []; private sheet: { g: THREE.Group; net: THREE.Mesh; roll: THREE.Mesh } | null = null;
+  /** A roll of mesh on its way out: where it is hooked, how far it has come and how tight it is. */
+  live: { from: number; to: number; pull: number } | null = null;
   private piles: THREE.Mesh[] = []; private old: THREE.Group[] = []; private panels: THREE.Group[][] = [];
   private gate: THREE.Group | null = null; private hinge = new THREE.Group(); private strings: THREE.Mesh[] = []; private stakes: THREE.Mesh[] = []; private sig = '';
   swing = 0;
@@ -42,8 +47,8 @@ export class FenceView {
     this.reset();
   }
   reset() {
-    for (const o of [...this.posts, ...this.holes, ...this.piles, ...this.marks, ...this.bays.map(b => b.g), this.hinge]) this.root.remove(o);
-    this.posts = []; this.holes = []; this.piles = []; this.marks = []; this.bays = []; this.gate = null; this.at = []; this.swing = 0;
+    for (const o of [...this.posts, ...this.holes, ...this.piles, ...this.marks, ...this.bays.map(b => b.g), ...this.top, ...(this.sheet ? [this.sheet.g] : []), this.hinge]) this.root.remove(o);
+    this.posts = []; this.holes = []; this.piles = []; this.marks = []; this.bays = []; this.top = []; this.sheet = null; this.live = null; this.gate = null; this.at = []; this.swing = 0;
   }
   /** Stakes go in where the crew drove them, and the string runs between the ones that are in. */
   private line(j: Job) {
@@ -58,20 +63,22 @@ export class FenceView {
   private build() {
     const ft = postsAt(JOB.actualFt); this.at = ft.map(f => along(f));
     const L = look(), wood = L.main, dark = L.dark, galv = L.main, chain = L.chain;
-    const paint = new THREE.MeshBasicMaterial({ color: '#ff7a1a' }), kind = JOB.kind ?? 'board', ph = chain ? 1.6 : kind === 'picket' ? 1.35 : 1.95;
+    let sum = 0; const ends = [0, JOB.gateFt, ...JOB.runs.map(r => (sum += r))], isEnd = (f: number) => ends.some(e => Math.abs(e - f) < 0.01); // gate, corner and end posts stand taller; the top rail runs over the rest
+    const paint = new THREE.MeshBasicMaterial({ color: '#ff7a1a' }), kind = JOB.kind ?? 'board', ph = kind === 'picket' ? 1.35 : 1.95;
     ft.forEach((f, i) => {
       const p0 = this.at[i], s = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14).rotateX(-Math.PI / 2), paint); s.position.set(p0.x, 0.045, p0.z); this.marks.push(s);
       const h = new THREE.Group(), disc = new THREE.Mesh(new THREE.CircleGeometry(0.19, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1c130c' })); disc.position.y = 0.05; h.add(disc); h.position.copy(p0); this.holes.push(h);
       const pile = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8, 0, 6.3, 0, 1.5), M.dirt); pile.position.copy(along(f, PILE)); pile.castShadow = true; this.piles.push(pile);
-      const p = onLine(f), c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 18), M.concrete); c.position.y = 0.04; if (chain) { const cap = new THREE.Mesh(new THREE.SphereGeometry(0.046, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), galv); cap.position.y = ph - 0.005; cap.castShadow = true; p.add(pipe(0.04, ph, 'y', galv, 0, ph / 2, 0), cap, c); } else p.add(box(0.1, ph, 0.1, wood, 0, ph / 2, 0), box(0.13, 0.03, 0.13, dark, 0, ph + 0.01, 0), c); this.posts.push(p);
+      const p = onLine(f), c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 18), M.concrete); c.position.y = 0.04; if (chain) { const end = isEnd(f), h = end ? 1.66 : 1.5, r = end ? 0.04 : 0.032, cap = new THREE.Mesh(new THREE.SphereGeometry(r + 0.006, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), galv); cap.position.y = h - 0.005; cap.castShadow = true; p.add(pipe(r, h, 'y', galv, 0, h / 2, 0), cap, c); if (end) for (const y of [0.25, 0.7, 1.15, TOP]) p.add(pipe(r + 0.006, 0.03, 'y', galv, 0, y, 0)); else p.add(pipe(0.033, 0.045, 'z', galv, 0, TOP, 0)); } else p.add(box(0.1, ph, 0.1, wood, 0, ph / 2, 0), box(0.13, 0.03, 0.13, dark, 0, ph + 0.01, 0), c); this.posts.push(p);
     });
     for (let i = 1; i < ft.length - 1; i++) { // one bay: a group at its first post, pointing at the next
       const a = this.at[i], b = this.at[i + 1], len = a.distanceTo(b), g = new THREE.Group(); g.position.copy(a); g.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z));
-      const rails = (chain ? [1.55] : kind === 'picket' ? [0.3, 0.95] : [0.3, 0.98, 1.66]).map(y => chain ? pipe(0.022, len, 'z', galv, 0, y, -len / 2) : box(0.045, 0.09, len, dark, 0.07, y, -len / 2));
-      const n = PER.boards, m = new THREE.Matrix4(), c = new THREE.Color(); let im: THREE.InstancedMesh;
-      if (chain) { // the mesh goes up in pieces, each one a see-through panel
-        im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 1.45, len / n), L.net, n);
-        for (let k = 0; k < n; k++) { im.setMatrixAt(k, m.makeTranslation(0.03, 0.8, -len * (k + 0.5) / n)); im.setColorAt(k, c.setScalar(1)); }
+      const rails = (chain ? [] : kind === 'picket' ? [0.3, 0.95] : [0.3, 0.98, 1.66]).map(y => box(0.045, 0.09, len, dark, 0.07, y, -len / 2));
+      const n = PER.boards, m = new THREE.Matrix4(), c = new THREE.Color(); let im: THREE.InstancedMesh, net: THREE.Mesh | undefined;
+      if (chain) { // the mesh hangs off the rail, and wire ties hold it: along the rail first, then down the post
+        net = netPanel(len, NET_H, L.net, 0.042, NET_Y); g.add(net);
+        im = new THREE.InstancedMesh(new THREE.TorusGeometry(0.034, 0.006, 6, 12), M.chrome, TIES); const post = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+        for (let k = 0; k < TIES; k++) { k < 6 ? im.setMatrixAt(k, m.makeTranslation(0.012, TOP, -len * (k + 0.5) / 6)) : im.setMatrixAt(k, m.makeTranslation(0.012, 1.25 - (k - 6) * 0.35, -len).multiply(post)); }
       } else if (kind === 'picket') { // one row, a gap between each
         im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, 1.15, 0.09), wood, n);
         for (let k = 0; k < n; k++) { im.setMatrixAt(k, m.makeTranslation(0.105, 0.62, -len * (k + 0.5) / n)); im.setColorAt(k, c.setScalar(0.86 + ((k * 37) % 10) / 55)); }
@@ -79,7 +86,11 @@ export class FenceView {
         im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, 1.8, 0.145), wood, n);
         for (let k = 0; k < n; k++) { const back = k < n / 2, t = (k % (n / 2) + (back ? 0.25 : 0.75)) / (n / 2); im.setMatrixAt(k, m.makeTranslation(back ? 0.105 : 0.128, 0.98, -len * t)); im.setColorAt(k, c.setScalar(0.86 + ((k * 37) % 10) / 55)); }
       }
-      im.castShadow = im.receiveShadow = true; im.frustumCulled = false; g.add(...rails, im); this.bays.push({ g, rails, boards: im });
+      im.castShadow = im.receiveShadow = true; im.frustumCulled = false; g.add(...rails, im); this.bays.push({ g, rails, boards: im, net });
+    }
+    if (chain) { // the top rail: long lengths, each one sleeved into the last, straight over the line posts
+      for (const r of railsAlong(JOB.actualFt)) { const a = along(r.from + 0.01), b = along(r.to - 0.01), len = a.distanceTo(b), g = new THREE.Group(); g.position.copy(a); g.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z)); g.add(pipe(0.024, len, 'z', galv, 0, TOP, -len / 2)); if (!isEnd(r.from)) g.add(pipe(0.029, 0.16, 'z', galv, 0, TOP, 0)); this.top.push(g); }
+      const g = new THREE.Group(), net = netPanel(1, NET_H, L.net, 0.055, NET_Y), roll = pipe(0.15, NET_H, 'y', galv, 0.18, NET_Y, 0); g.add(net, roll); this.sheet = { g, net, roll }; this.root.add(...this.top, g);
     }
     this.hinge = onLine(0); this.gate = gateFrame(L); this.gate.position.set(0.1, 0.02, -0.08); this.hinge.add(this.gate);
     this.root.add(...this.piles, ...this.marks, ...this.holes, ...this.posts, ...this.bays.map(b => b.g), this.hinge);
@@ -99,11 +110,16 @@ export class FenceView {
       this.posts[i].rotation.x = h.lean * 0.09;
       if (h.set) solid(this.at[i], 0.1);
     });
+    const hung = JOB.kind === 'chain' ? meshed(j) : 0; this.top.forEach((g, k) => (g.visible = k < j.topRail));
+    if (this.sheet) { const s = this.sheet, L = this.live; s.g.visible = !!L; if (L) { const a = along(L.from + 0.01), b = along(Math.max(L.from + 0.3, L.to) - 0.01), len = a.distanceTo(b), t = Math.min(1, L.pull); s.g.position.copy(a); s.g.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z)); netLength(s.net, len); s.roll.position.z = -len; s.net.position.y = NET_Y - 0.09 * (1 - t); s.net.rotation.z = 0.05 * (1 - t); } }
     j.sections.forEach((p, i) => {
-      const b = this.bays[i]; b.rails.forEach((r, k) => (r.visible = p > k * 0.1)); b.boards.count = Math.floor(Math.max(0, (p - 0.3) / 0.7) * PER.boards + 0.001); b.boards.visible = b.boards.count > 0;
-      if (p > 0) { const a = this.at[i + 1], e = this.at[i + 2], n = Math.ceil(a.distanceTo(e) / 0.3); for (let k = 0; k <= n; k++) solid(a.clone().lerp(e, k / n), 0.16); } // a wall of small blocks, so it works at any angle
+      const b = this.bays[i]; if (b.net) { const up = i < hung, k = Math.min(1, p * 1.6); b.net.visible = up; b.net.position.set(0.042 + 0.03 * (1 - k), NET_Y - 0.03 * (1 - k), 0); b.boards.count = Math.floor(p * TIES + 0.001); b.boards.visible = b.boards.count > 0; if (up) this.wall(i, solid); return; }
+      b.rails.forEach((r, k) => (r.visible = p > k * 0.1)); b.boards.count = Math.floor(Math.max(0, (p - 0.3) / 0.7) * PER.boards + 0.001); b.boards.visible = b.boards.count > 0;
+      if (p > 0) this.wall(i, solid);
     });
     this.gate!.visible = j.gateGap !== null; this.gate!.rotation.y = this.swing; this.gate!.rotation.x = j.gateGap === 0.25 ? 0.02 : 0;
   }
+  /** A bay you cannot walk through: a wall of small blocks, so it works at any angle. */
+  private wall(i: number, solid: (p: THREE.Vector3, r: number) => void) { const a = this.at[i + 1], e = this.at[i + 2], n = Math.ceil(a.distanceTo(e) / 0.3); for (let k = 0; k <= n; k++) solid(a.clone().lerp(e, k / n), 0.16); }
   sectionMid(i: number) { return this.at[i + 1].clone().lerp(this.at[i + 2], 0.5); }
 }

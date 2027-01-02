@@ -28,7 +28,7 @@ export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 5
 
 /** The big stuff. Buy it, lease it by the day, or sell it back for a bit over half. The beat-up '03 and the dump trailer are yours from the start. */
 export const ASSETS = [
-  { id: 'build', name: 'Build trailer', the: 'the build trailer', note: 'Compressor, nailer and chop saw. No building without one.', price: 2600, lease: 95 },
+  { id: 'build', name: 'Build trailer', the: 'the build trailer', note: 'Compressor, nailer and chop saw. No wood fence goes up without one. Chain link does not need it.', price: 2600, lease: 95 },
   { id: 'mammoth', name: 'Mammoth', the: 'the Mammoth', note: 'Augers the holes and pulls old posts. Without it you do both by hand, and posts set in concrete are slow.', price: 6200, lease: 200 },
   { id: 'yacht', name: 'The Yacht', the: 'the Yacht', note: 'Pulls a trailer like nothing is back there, and people will pay a bit more when you own it.', price: 6000, lease: 110 },
   { id: '19', name: 'The 19', the: 'the 19', note: 'Newest truck. Quick, and people will pay more when you own it.', price: 10000, lease: 180 },
