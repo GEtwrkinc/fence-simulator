@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DELIVERY } from './config';
 import { Bed } from './job';
-import { makeFlatbed, makeForklift, makePerson, swing } from './models';
+import { look, makeFlatbed, makeForklift, makePerson, swing } from './models';
 import { fillLoad } from './truck';
 import { Box2, DROP, GATE } from './world';
 
@@ -37,7 +37,7 @@ export class Delivery {
   get busy() { return this.state !== 'idle'; }
   get pos() { return this.root.position; }
   reset() { this.state = 'idle'; this.root.visible = this.extras.visible = false; this.solids = []; this.blocked = false; }
-  send(yard: boolean, mats: Bed) { this.yard = yard; this.curve = yard ? TO_YARD : toSite(); this.s = 0; this.v = 10; this.state = 'in'; fillLoad(this.load, mats); this.root.visible = true; this.landed = false; this.place(0); }
+  send(yard: boolean, mats: Bed) { this.yard = yard; this.curve = yard ? TO_YARD : toSite(); this.s = 0; this.v = 10; this.state = 'in'; fillLoad(this.load, mats); (this.fork.bundle.children[0] as THREE.Mesh).material = look().main; this.root.visible = true; this.landed = false; this.place(0); }
 
   private place(move: number) {
     const u = THREE.MathUtils.clamp(this.s / this.curve.getLength(), 0, 1), t = this.curve.getTangentAt(u);

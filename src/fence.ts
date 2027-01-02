@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FT, JOB, PER } from './config';
 import { isBig, Job, postsAt } from './job';
-import { box, M, makePlug } from './models';
+import { box, look, M, makePlug } from './models';
 import { along, Box2, gateFrame, LAY, PIN, yawAt } from './world';
 
 const V = THREE.Vector3;
@@ -9,7 +9,6 @@ const V = THREE.Vector3;
 function onLine(ft: number, F = LAY) { const g = new THREE.Group(); g.position.copy(along(ft, 0, F)); g.rotation.y = yawAt(ft, F); return g; }
 
 /** Draws the fence exactly as the job state says it stands. */
-const CEDAR = M.wood.clone(), CEDAR_DARK = M.woodDark.clone(), BLACK = new THREE.MeshStandardMaterial({ color: '#1d1f22', roughness: 0.55, metalness: 0.4 }); CEDAR.color.set('#d9895a'); CEDAR_DARK.color.set('#b5683f');
 export class FenceView {
   root = new THREE.Group();
   solids: Box2[] = [];
@@ -20,7 +19,6 @@ export class FenceView {
   private piles: THREE.Mesh[] = []; private old: THREE.Group[] = []; private panels: THREE.Group[][] = [];
   private gate: THREE.Group | null = null; private hinge = new THREE.Group(); private strings: THREE.Mesh[] = []; private stakes: THREE.Mesh[] = []; private sig = '';
   swing = 0;
-  private net = new THREE.MeshStandardMaterial({ color: '#c3cace', transparent: true, opacity: 0.45, metalness: 0.5, roughness: 0.5, side: THREE.DoubleSide });
 
   constructor() { this.setJob(); }
   /** The old fence and its posts, for the job that was just picked. They stand on the true property line. */
@@ -57,8 +55,8 @@ export class FenceView {
 
   private build() {
     const ft = postsAt(JOB.actualFt); this.at = ft.map(f => along(f));
-    const cedar = JOB.grade === 'cedar', black = JOB.grade === 'black', wood = cedar ? CEDAR : M.wood, dark = cedar ? CEDAR_DARK : M.woodDark, galv = black ? BLACK : M.galv; this.net.color.set(black ? '#26282b' : '#c3cace'); this.net.opacity = black ? 0.6 : 0.45;
-    const paint = new THREE.MeshBasicMaterial({ color: '#ff7a1a' }), kind = JOB.kind ?? 'board', chain = kind === 'chain', ph = chain ? 1.6 : kind === 'picket' ? 1.35 : 1.95, pm = chain ? galv : wood, pw = chain ? 0.07 : 0.1;
+    const L = look(), wood = L.main, dark = L.dark, galv = L.main, chain = L.chain;
+    const paint = new THREE.MeshBasicMaterial({ color: '#ff7a1a' }), kind = JOB.kind ?? 'board', ph = chain ? 1.6 : kind === 'picket' ? 1.35 : 1.95, pm = chain ? galv : wood, pw = chain ? 0.07 : 0.1;
     ft.forEach((f, i) => {
       const p0 = this.at[i], s = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14).rotateX(-Math.PI / 2), paint); s.position.set(p0.x, 0.045, p0.z); this.marks.push(s);
       const h = new THREE.Group(), disc = new THREE.Mesh(new THREE.CircleGeometry(0.19, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1c130c' })); disc.position.y = 0.05; h.add(disc); h.position.copy(p0); this.holes.push(h);
@@ -70,7 +68,7 @@ export class FenceView {
       const rails = (chain ? [1.55] : kind === 'picket' ? [0.3, 0.95] : [0.3, 0.98, 1.66]).map(y => box(chain ? 0.04 : 0.045, chain ? 0.04 : 0.09, len, chain ? galv : dark, chain ? 0 : 0.07, y, -len / 2));
       const n = PER.boards, m = new THREE.Matrix4(), c = new THREE.Color(); let im: THREE.InstancedMesh;
       if (chain) { // the mesh goes up in pieces, each one a see-through panel
-        im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 1.45, len / n), this.net, n);
+        im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 1.45, len / n), L.net, n);
         for (let k = 0; k < n; k++) { im.setMatrixAt(k, m.makeTranslation(0.03, 0.8, -len * (k + 0.5) / n)); im.setColorAt(k, c.setScalar(1)); }
       } else if (kind === 'picket') { // one row, a gap between each
         im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, 1.15, 0.09), wood, n);
@@ -81,7 +79,7 @@ export class FenceView {
       }
       im.castShadow = im.receiveShadow = true; im.frustumCulled = false; g.add(...rails, im); this.bays.push({ g, rails, boards: im });
     }
-    this.hinge = onLine(0); this.gate = gateFrame(); this.gate.position.set(0.1, 0.02, -0.08); this.hinge.add(this.gate);
+    this.hinge = onLine(0); this.gate = gateFrame(L); this.gate.position.set(0.1, 0.02, -0.08); this.hinge.add(this.gate);
     this.root.add(...this.piles, ...this.marks, ...this.holes, ...this.posts, ...this.bays.map(b => b.g), this.hinge);
   }
 

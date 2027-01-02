@@ -39,7 +39,7 @@ export const gearToday = (s: B.Signed) => s.spec.sub ? undefined : s.job ? lease
 /** Off they go. The material is paid for now; wages and gear come out day by day. */
 export function sendOut(b: B.Books, s: B.Signed, ids: string[]): boolean {
   const crew = free(b).filter(h => ids.includes(h.id)), cost = material(s); if (!crew.length || s.away || !B.canSpend(b, cost)) return false;
-  s.away = { crew: crew.map(h => h.id), hours: 0, mine: !!s.job, total: s.job?.hours ?? 0, skill: 0 };
+  s.away = { crew: crew.map(h => h.id), hours: 0, mine: !!s.job && !s.dug, total: s.job?.hours ?? 0, skill: s.dug?.skill ?? 0, ...(s.dug?.short ? { short: true } : {}) };
   B.post(b, `Material, for ${crew.map(h => h.name).join(' and ')}`, -cost, s.id); return true;
 }
 /** Call them off. Only once the posts are in, because nobody can pick up half a dig. */
@@ -53,10 +53,14 @@ function dugJob(s: B.Signed, skill: number): J.Job {
     Object.assign(j.ground, { rails: t.rails, boards: t.boards, gate: t.gate }); j.stoneBought = Math.ceil(t.posts / PER.postsPerYard); j.tipped = true; j.hours = s.away!.total; J.nextDay(j); return j;
   });
 }
+/** What is wrong with a dig you did yourself. A good crew can build on it, but they cannot fix it. */
+function digFaults(s: B.Signed): { off: number; callback: boolean } {
+  return withJob(s.spec, () => { const j = structuredClone(s.job!); j.ground = J.emptyBed(); j.bed = J.emptyBed(); j.sections.fill(1); j.gateGap = 0.75; j.scraps = 'crate'; const r = J.inspect(j); return { off: 100 - r.score, callback: r.callback }; });
+}
 export function scoreAway(s: B.Signed): { score: number; callback: boolean } {
   const a = s.away!, k = Math.min(5, Math.max(1, a.skill)), lo = Math.floor(k), at = (l: number[]) => l[lo] + (l[Math.min(5, lo + 1)] - l[lo]) * (k - lo);
-  let n = at(AWAY.score) + (hash(s.id + 'luck') * 2 - 1) * AWAY.luck + (a.crew.length > 1 ? AWAY.pair : 0) - (a.short ? AWAY.short : 0); if (a.mine) n += (100 - n) / 2; // your posts are already right
-  const callback = hash(s.id + 'call') < at(AWAY.callback) * (a.mine ? 0.5 : 1); return { score: Math.max(0, Math.min(100, Math.round(n - (callback ? 15 : 0)))), callback };
+  let n = at(AWAY.score) + (hash(s.id + 'luck') * 2 - 1) * AWAY.luck + (a.crew.length > 1 ? AWAY.pair : 0) - (a.short ? AWAY.short : 0); const yours = a.mine && s.job ? digFaults(s) : { off: 0, callback: false }; if (a.mine) n += (100 - n) / 2 - yours.off; // half of it was up to you
+  const callback = yours.callback || hash(s.id + 'call') < at(AWAY.callback) * (a.mine ? 0.5 : 1); return { score: Math.max(0, Math.min(100, Math.round(n - (callback ? 15 : 0)))), callback };
 }
 
 /** What everybody you sent out got done on the day that just ended. Call it with the day already moved on. Returns what there is to tell. */
@@ -71,7 +75,7 @@ export function dayOut(b: B.Books): string[] {
     if (digging && !a.taped) { a.taped = true; if (s.spec.saidFt !== s.spec.actualFt && lead(here, 'dig') < AWAY.tapes) { a.short = true; B.post(b, 'A second delivery', -DELIVERY.fee, s.id); say.push(`${names} went by the customer's number at ${s.spec.address} and came up short. That was a second delivery.`); } }
     if (a.hours < stageHours(s) - 1e-6) continue;
     if (digging) {
-      const rock = s.spec.rock?.length ?? 0, extra = rock && lead(here, 'dig') >= AWAY.asks ? B.changeOrder(b, s.spec, rock) : 0; s.job = dugJob(s, a.skill); a.hours = 0;
+      const rock = s.spec.rock?.length ?? 0, extra = rock && lead(here, 'dig') >= AWAY.asks ? B.changeOrder(b, s.spec, rock) : 0; s.job = dugJob(s, a.skill); s.dug = { skill: a.skill, ...(a.short ? { short: true } : {}) }; a.hours = 0;
       say.push(`${names} set the posts at ${s.spec.address}.${extra ? ` They hit rock and got $${extra} more for it.` : ''} They build next.`); continue;
     }
     const r = scoreAway(s), crew = gang.map(({ id, name, role, skill }) => ({ id, name, role, skill })), d = B.closeJob(b, s.spec, r, Infinity); b.jobs++; // closing it takes it off the schedule
