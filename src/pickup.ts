@@ -9,7 +9,7 @@ export type PickupKind = 'new' | 'heavy' | 'old' | 'fleet';
 export type Mount = 'roof' | 'rack' | 'toolbox' | 'front' | 'rear' | 'tail' | 'doorL' | 'doorR';
 /** The same spots as sizes, in the body group's own metres. */
 export interface Mounts { roof: { y: number; z: number; w: number; l: number }; rail: { y: number; x: number; z0: number; z1: number }; door: { x: number; y: number; z: number; w: number; h: number }; tail: { y: number; z: number; w: number; h: number }; front: { y: number; z: number }; rear: { y: number; z: number } }
-export interface TruckModel { root: THREE.Group; body: THREE.Group; front: THREE.Group[]; wheels: THREE.Object3D[]; bed: THREE.Group; brake: THREE.MeshStandardMaterial; lamp: THREE.MeshStandardMaterial; mount: Record<Mount, THREE.Group>; mounts: Mounts }
+export interface TruckModel { root: THREE.Group; body: THREE.Group; front: THREE.Group[]; wheels: THREE.Object3D[]; bed: THREE.Group; brake: THREE.MeshStandardMaterial; lamp: THREE.MeshStandardMaterial; /** Hinged at the bottom. setGate takes 0 for shut and 1 for down flat. */ gate: THREE.Object3D; setGate(open: number): void; mount: Record<Mount, THREE.Group>; mounts: Mounts }
 
 interface Style { belt: number; cowl: number; nose: number; top: number; roof: number; round: number; crease: number; flare: number; dual: boolean; doors: 1 | 2; rake: number }
 const NEW: Style = { belt: 1.46, cowl: 1.51, nose: 1.4, top: 2.14, roof: 0.77, round: 0.1, crease: 0.014, flare: 0.03, dual: false, doors: 2, rake: 0.1 };
@@ -18,7 +18,7 @@ const STYLE: Record<PickupKind, Style> = {
   heavy: { belt: 1.52, cowl: 1.61, nose: 1.57, top: 2.29, roof: 0.82, round: 0.07, crease: 0.02, flare: 0.045, dual: true, doors: 2, rake: 0 },
   old: { belt: 1.4, cowl: 1.44, nose: 1.28, top: 2.05, roof: 0.76, round: 0.2, crease: 0, flare: 0.025, dual: false, doors: 1, rake: 0.08 },
 };
-const AXLE = 1.95, HUB = 0.43, ARCH = 0.54, CAB = -0.93, NOSE = 3.02, TAIL = -3.08, RAIL = 1.5, FLOOR = 1.03;
+const AXLE = 1.95, HUB = 0.43, ARCH = 0.54, CAB = -0.93, NOSE = 3.02, TAIL = -3.08, RAIL = 1.5, FLOOR = 1.03, HINGE = new THREE.Vector3(0, 0.99, TAIL + 0.02);
 const std = (color: string, roughness: number, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const lit = (color: string, emissive: string, k: number) => new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: k, roughness: 0.25 });
 const P = {
@@ -89,7 +89,9 @@ function shell(kind: PickupKind, paint: THREE.Material, brake: THREE.Material) {
   for (const z of [-AXLE, AXLE]) for (const x of [-1, 1]) { const g = new THREE.CylinderGeometry(ARCH, ARCH, 0.36, 18, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI); g.computeBoundingBox(); if (g.boundingBox!.max.y < 0.1) g.rotateX(Math.PI); B.put(P.well, g, x * 0.78, HUB, z); }
   B.box(P.well, 1.24, 0.5, 5.9, 0, 0.74, 0); B.box(P.black, 1.7, 0.1, 2.5, 0, 0.5, 0); // frame, floor pan
   // tailgate end
-  B.box(paint, 1.74, 0.46, 0.07, 0, 1.27, TAIL + 0.02, 0.02); B.box(paint, 1.5, 0.08, 0.02, 0, 1.44, TAIL - 0.02, 0.008); B.box(P.black, 0.3, 0.05, 0.03, 0, 1.44, TAIL - 0.025, 0.01); B.box(paint, 1.88, 0.42, 0.06, 0, 0.84, TAIL + 0.04);
+  const T = new Parts(), C = new Parts(); T.box(paint, 1.74, 0.46, 0.07, 0, 1.27, TAIL + 0.02, 0.02); T.box(paint, 1.5, 0.08, 0.02, 0, 1.44, TAIL - 0.02, 0.008); T.box(P.black, 0.3, 0.05, 0.03, 0, 1.44, TAIL - 0.025, 0.01);
+  for (const x of [-1, 1]) C.bar(P.steel, new V(x * 0.865, 1.38, TAIL + 0.05), new V(x * 0.85, HINGE.y + 0.03, TAIL - 0.34), 0.012, 0.012); // cables that hold it level
+  B.box(paint, 1.88, 0.42, 0.06, 0, 0.84, TAIL + 0.04);
   for (const x of [-1, 1]) { B.box(paint, 0.1, 0.94, 0.05, x * 0.91, 1.02, TAIL + 0.02); B.box(brake, 0.13, old ? 0.34 : 0.44, 0.07, x * 0.918, old ? 1.2 : 1.23, TAIL - 0.005, 0.02); B.box(P.back, 0.1, 0.07, 0.075, x * 0.918, old ? 1.0 : 1.16, TAIL - 0.008, 0.01); }
   B.box(brake, 0.34, 0.03, 0.03, 0, S.top + 0.01, -0.77);
   const rb = heavy || old ? P.chrome : kind === 'new' ? paint : P.black;
@@ -146,7 +148,7 @@ B.rod(paint, pt(x * 0.985, 0, F(0) - 0.02), pt(x * 0.975, 1, F(1) - 0.02), 0.04)
     for (const x of [-1, 1]) { B.box(dark, 0.3, 0.26, 0.09, x * 0.755, 1.13, face - 0.022, 0.03, 0, x * 0.22); B.box(P.lamp, 0.26, 0.035, 0.05, x * 0.755, 1.23, face + 0.008, 0.012, 0, x * 0.22); for (const q of [0.69, 0.82]) B.box(P.lamp, 0.085, 0.085, 0.05, x * q, 1.13, face + 0.018 - (q - 0.69) * 0.22, 0.02, 0, x * 0.22); B.box(P.amber, 0.04, 0.2, 0.05, x * 0.892, 1.12, face - 0.03, 0.01, 0, x * 0.4); B.box(P.lamp, 0.16, 0.05, 0.03, x * 0.7, 0.62, 3.185, 0.015); }
     B.box(kind === 'new' ? paint : P.black, 1.94, 0.24, 0.22, 0, 0.64, 3.08, 0.07); B.box(dark, 1.1, 0.11, 0.03, 0, 0.62, 3.18, 0.012); B.box(dark, 1.6, 0.1, 0.16, 0, 0.49, 3.06, 0.04); for (const x of [-0.42, 0.42]) B.box(P.chrome, 0.07, 0.05, 0.06, x, 0.52, 3.16, 0.015);
   }
-  const g = new THREE.Group(); B.into(g, true); return g;
+  const g = new THREE.Group(), gate = new THREE.Group(), cables = new THREE.Group(); B.into(g, true); T.into(gate, true); C.into(cables); gate.name = 'gate'; cables.name = 'cables'; gate.position.copy(HINGE); gate.children.forEach(m => (m as THREE.Mesh).geometry.translate(0, -HINGE.y, -HINGE.z)); g.add(gate, cables); return g;
 }
 
 const tyre = new THREE.LatheGeometry([[0.26, -0.125], [0.33, -0.15], [0.395, -0.145], [0.422, -0.12], [0.43, -0.09], [0.43, 0.09], [0.422, 0.12], [0.395, 0.145], [0.33, 0.15], [0.26, 0.125]].map(([r, y]) => new THREE.Vector2(r, y)), 30).rotateZ(-Math.PI / 2);
@@ -175,6 +177,7 @@ export function makePickup(kind: PickupKind = 'new'): TruckModel {
   const dz = old ? 0.45 : 0.6, mounts: Mounts = { roof: { y: S.top + (old ? 0.07 : 0.045), z: -0.06, w: 1.35, l: 0.95 }, rail: { y: RAIL + 0.017, x: 0.925, z0: TAIL + 0.1, z1: -1.02 }, door: { x: sideOf(S)(0.9, dz) + 0.006, y: 0.9, z: dz, w: 0.9, h: 0.36 }, tail: { y: 1.24, z: TAIL - 0.035, w: 1.5, h: 0.3 }, front: { y: 0.63, z: 3.22 }, rear: { y: 0.62, z: -3.25 } };
   const spot = (x: number, y: number, z: number, yaw = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; body.add(g); return g; }, { roof, rail, door, tail, front: f, rear: b } = mounts;
   const mount = { roof: spot(0, roof.y, roof.z), rack: spot(0, rail.y, -2.02), toolbox: spot(0, rail.y, rail.z1 - 0.25), front: spot(0, f.y, f.z), rear: spot(0, b.y, b.z, Math.PI), tail: spot(0, tail.y, tail.z, Math.PI), doorL: spot(door.x, door.y, door.z, Math.PI / 2), doorR: spot(-door.x, door.y, door.z, -Math.PI / 2) };
-  return { root, body, front, wheels, bed, brake, lamp, mount, mounts };
+  const gate = s.getObjectByName('gate')!, cables = s.getObjectByName('cables')!, setGate = (open: number) => { gate.rotation.x = -open * Math.PI / 2; cables.visible = open > 0.95; }; gate.attach(mount.tail); setGate(0);
+  return { root, body, front, wheels, bed, brake, lamp, gate, setGate, mount, mounts };
 }
 const LAMP = new THREE.MeshStandardMaterial();

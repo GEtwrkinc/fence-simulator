@@ -882,7 +882,7 @@ function step(dt: number) {
   } else input.clear();
   input.tapped.a1 = input.tapped.a2 = false;
   a = busy ? a : actions();
-  world.update(dt); fence.swing += ((gateSwing ? 1.3 : 0) - fence.swing) * Math.min(1, dt * 4); fence.sync(job); trucks.forEach(t => t.showLoad(t === truck ? job.bed : EMPTY)); showMaterial(); me.root.visible = !driving;
+  world.update(dt); fence.swing += ((gateSwing ? 1.3 : 0) - fence.swing) * Math.min(1, dt * 4); fence.sync(job); trucks.forEach(t => t.showLoad(t === truck ? job.bed : EMPTY, dt)); showMaterial(); me.root.visible = !driving;
   rig.rampsUp = driving || !rig.tr.hitched;
   rig.update(dt, job, riding && digI >= 0 ? job.holes[digI].depth : 0, riding && digI >= 0);
   if (riding) { const m = rig.mm; me.root.position.set(m.pos.x - Math.sin(m.yaw) * 0.86, 0.3, m.pos.z - Math.cos(m.yaw) * 0.86); me.root.rotation.y = m.yaw; swing(me, 0, 0); me.arms[0].rotation.x = me.arms[1].rotation.x = -1; }

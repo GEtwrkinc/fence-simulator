@@ -7,7 +7,7 @@ import { box, look, M, makeTruck, pipeGeo } from './models';
 import { Box2, gateFrame } from './world';
 
 export class Truck {
-  m: ReturnType<typeof makeTruck>; pos = new THREE.Vector3(); yaw = 0; v = 0; steer = 0; private load = new THREE.Group(); private sig = ''; private pitch = 0;
+  m: ReturnType<typeof makeTruck>; pos = new THREE.Vector3(); yaw = 0; v = 0; steer = 0; private load = new THREE.Group(); private sig = ''; private gate = 0; private pitch = 0;
   constructor(public spec: TruckSpec = TRUCKS[0]) { this.m = makeTruck(spec.body); this.m.bed.add(this.load); this.home(); }
   home() { this.pos.set(this.spec.at[0], 0, this.spec.at[1]); this.yaw = this.spec.at[2]; this.v = this.steer = 0; this.place(); }
   place() { this.m.root.position.copy(this.pos); this.m.root.rotation.y = this.yaw; }
@@ -39,7 +39,10 @@ export class Truck {
     return hit;
   }
   /** What you loaded is what you see in the box. */
-  showLoad(b: Bed) { const sig = Object.values(b).join() + look().sig; if (sig === this.sig) return; this.sig = sig; fillLoad(this.load, b); }
+  showLoad(b: Bed, dt: number) {
+    const down = b.posts + b.rails > 0 ? 1 : 0; if (this.gate !== down) { this.gate = down ? Math.min(1, this.gate + dt * 2.5) : Math.max(0, this.gate - dt * 2.5); this.m.setGate(this.gate); } // posts and rails are longer than the box
+    const sig = Object.values(b).join() + look().sig; if (sig === this.sig) return; this.sig = sig; fillLoad(this.load, b);
+  }
 }
 
 const MESH_ROLL = 8; // 4 ft pieces that go in one roll

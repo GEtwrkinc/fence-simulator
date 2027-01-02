@@ -26,7 +26,8 @@ function hookUp(m: Truck['m']) {
   const x = m as Truck['m'] & { lamp?: THREE.MeshStandardMaterial; mounts?: Mounts }, q = x.mounts ?? PLAIN;
   if (!x.lamp) { const l = (x.lamp = M.lamp.clone()); m.body.traverse(o => { const q = o as THREE.Mesh; if (q.material === M.lamp) q.material = l; }); }
   const at = (px: number, y: number, z: number, ry = 0) => { const g = new THREE.Group(); g.position.set(px, y, z); g.rotation.y = ry; m.body.add(g); return g; };
-  return { lamp: x.lamp, q, mount: { roof: at(0, q.roof.y, q.roof.z), rack: at(0, q.rail.y, (q.rail.z0 + q.rail.z1) / 2), toolbox: at(0, q.rail.y, q.rail.z1 - 0.27), front: at(0, q.front.y, q.front.z), rear: at(0, q.rear.y, q.rear.z, Math.PI), doorL: at(q.door.x, q.door.y, q.door.z, Math.PI / 2), doorR: at(-q.door.x, q.door.y, q.door.z, -Math.PI / 2), tail: at(0, q.tail.y, q.tail.z, Math.PI) } as Record<Spot, THREE.Group> };
+  const tail = at(0, q.tail.y, q.tail.z, Math.PI); m.gate.attach(tail); // swings with the tailgate
+  return { lamp: x.lamp, q, mount: { roof: at(0, q.roof.y, q.roof.z), rack: at(0, q.rail.y, (q.rail.z0 + q.rail.z1) / 2), toolbox: at(0, q.rail.y, q.rail.z1 - 0.27), front: at(0, q.front.y, q.front.z), rear: at(0, q.rear.y, q.rear.z, Math.PI), doorL: at(q.door.x, q.door.y, q.door.z, Math.PI / 2), doorR: at(-q.door.x, q.door.y, q.door.z, -Math.PI / 2), tail } as Record<Spot, THREE.Group> };
 }
 /** Everything bolted to one truck, and its lights. Hangs off the truck's mounts, so it fits whatever body is under it. */
 export class FitView {
