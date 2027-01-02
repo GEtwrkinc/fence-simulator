@@ -55,6 +55,9 @@ describe('the long grind', () => {
     const at = career(w, 12).b, home = career({ ...w, quit: 12 }, 40), busy = career({ big: true, crew: true }, 40).b, worth = (b: B.Books) => b.cash - b.debt + (b.shop ? B.SHOP.price : 0) + b.assets.reduce((t, id) => t + B.ASSETS.find(a => a.id === id)!.price, 0);
     expect(home.sent).toBeGreaterThan(20); const idle = (worth(home.b) - worth(at)) / (home.b.day - at.day); expect(idle).toBeGreaterThan(0); expect(idle).toBeLessThan(worth(busy) / busy.day * 0.5);
   });
+  it('reading every customer right and selling up gets you there sooner, but not in a dozen jobs', () => {
+    for (const crew of [false, true]) { const r = career({ big: true, upsell: true, quote: 1, used: true, crew }, 30); expect(before(r, 'shop')).toBeGreaterThan(14); expect(before(r, 'shop')).toBeLessThan(before(career({ big: true, crew }, 35), 'shop')); }
+  });
   it('a mixed diary with used gear gets there too, and a slower, rougher hand still moves ahead', () => {
     expect(before(career({ ...MIX, crew: true }, 45), 'shop')).toBeLessThan(45); const h = career({ ...MIX, crew: true, slow: 1.25, score: 88 }, 30); expect(h.end).toBe(''); expect(before(h, 'mammoth')).toBeLessThan(15); expect(before(h, 'own')).toBeLessThan(30);
   });

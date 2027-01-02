@@ -3,7 +3,7 @@
 import { JobSpec, KINDS, fenceName } from './config';
 import type { Job, Pool } from './job';
 
-export const POOL = { rep: 70, chance: 0.4, price: 1.2, flat: 250, hours: 3, kit: 70, under: 4, latch: 54, fee: 75, wait: 0.5, turn: 0.05 };
+export const POOL = { rep: 70, chance: 0.4, price: 1.1, flat: 200, hours: 3, kit: 70, under: 4, latch: 54, fee: 75, wait: 0.5, turn: 0.05 };
 export const LATCHES = [42, 50, 56], HEIGHTS = [1, 2, 3, 4];
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return ((h >>> 0) % 10000) / 10000; };
 export const RULES = [`No more than ${POOL.under} in under the fence, and that means at the low spot`, `Latch release ${POOL.latch} in up or higher, where a kid cannot reach`, 'The gate shuts and latches by itself, every time', '3/4 in gap at the gate, so the latch catches'];

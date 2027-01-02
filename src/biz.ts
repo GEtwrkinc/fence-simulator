@@ -81,8 +81,8 @@ export const jobNet = (b: Books, job: string) => b.ledger.filter(e => e.job === 
 
 /** Who is calling. Nobody tells you their budget, but how they found you is a hint. */
 export function lead(spec: JobSpec, rep: number) {
-  const h = hash(spec.id + 'who'), k = hash(spec.id + 'max'), lift = (rep - 50) / 250;
-  const who = h < 0.3 ? { tip: 'Getting three quotes. Price matters.', lo: 0.86, hi: 1.02, slow: 1 } : h < 0.75 ? { tip: 'Wants it done right.', lo: 1, hi: 1.2, slow: 0 } : { tip: 'A neighbour gave them your name.', lo: 1.12, hi: 1.38, slow: 0 };
+  const h = hash(spec.id + 'who'), k = hash(spec.id + 'max'), lift = (rep - 50) / 400;
+  const who = h < 0.3 ? { tip: 'Getting three quotes. Price matters.', lo: 0.86, hi: 1.02, slow: 1 } : h < 0.75 ? { tip: 'Wants it done right.', lo: 1, hi: 1.2, slow: 0 } : { tip: 'A neighbour gave them your name.', lo: 1.1, hi: 1.35, slow: 0 };
   return { fair: spec.payout, shopper: h < 0.3, tip: who.tip, max: round(spec.payout * (who.lo + (who.hi - who.lo) * k + lift)), slow: who.slow };
 }
 export const QUOTES: [string, number][] = [['Sharpen the pencil', 0.9], ['Fair price', 1], ['Good money', 1.15], ['Swing for it', 1.3]];
