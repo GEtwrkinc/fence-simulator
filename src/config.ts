@@ -48,6 +48,9 @@ export const CHAIN = { rail: 20, roll: 4, lo: 0.68, hi: 0.86, max: 1.15, crank: 
 export const TRIM = { walk: 5, lo: 0.34, hi: 0.66, push: 0.9, top: 0.5, slip: 0.35, side: -0.95 };
 /** Nailing pickets: how wide one is, how much of a bay the two rails are, how many go up on a tap, how fast the spacer rocks, how flat it has to sit, and the seconds to set the next one. */
 export const PICKET = { wide: 3.5, rails: 0.2, tap: 3, rock: 3, flat: 0.35, next: 0.4 };
+/** What to nail cedar with. Plain steel turns the wood black. Costs are placeholders. */
+export const NAILS = { plain: { name: 'Plain steel', cost: 20 }, dipped: { name: 'Hot-dipped', cost: 45 }, stainless: { name: 'Stainless', cost: 110 } };
+export type Nails = keyof typeof NAILS;
 /** Side streets off the main road. Every one has the same lot, shifted along x. */
 export const STREETS = [{ name: 'Canal St', dx: 0 }, { name: 'Mill St', dx: -120 }, { name: 'Oak St', dx: -240 }];
 /** The job the game was built around. Tests use it too. */
@@ -125,7 +128,7 @@ export const DIG = { frost: 48, minSet: 36, over: 56, max: 62, auger: 16, hand: 
 
 export const HOURS = {
   remeasure: 0.25, layout: 0.5, relayout: 0.5, auger: 0.15, handDig: 0.5, setPost: 0.3, straighten: 0.15,
-  section: 0.5, rail: 0.2, roll: 0.3, tie: 0.4, trim: 0.3, gate: 1, rock: 0.5, clean: 0.25, pull: 0.25, handPull: 1.5, unjack: 0.25, tear: 0.3, swap: 0.1, bucketRun: 0.1, stake: 0.1, respray: 0.05, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
+  section: 0.5, rail: 0.2, roll: 0.3, tie: 0.4, trim: 0.3, dab: 0.05, gate: 1, rock: 0.5, clean: 0.25, pull: 0.25, handPull: 1.5, unjack: 0.25, tear: 0.3, swap: 0.1, bucketRun: 0.1, stake: 0.1, respray: 0.05, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
   perSecond: 0.003, // the clock also runs while you walk and drive
 };
 
