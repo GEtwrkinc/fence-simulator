@@ -11,7 +11,7 @@ function play(j: J.Job, o: { depth?: number; lean?: number; gap?: number } = {})
   j.holes.forEach((_, i) => { if (!j.wet) J.mix(j); J.setPost(j, i, o.lean ?? 0); });
   j.holes.forEach((h, i) => { h.dirt = 1; while (h.dirt > 0) { J.shovel(j, i, 1); J.dumpBarrow(j); } });
   J.nextDay(j); j.rigOut = true; J.setUp(j); J.cutFirst(j, J.bayIn(j)); J.cutRest(j);
-  j.sections.forEach((_, i) => J.build(j, i, 1));
+  for (let row = 0; row < 2; row++) j.sections.forEach((_, i) => J.build(j, i, 1)); J.trimTops(j, []);
   J.hangGate(j, o.gap ?? 0.75);
   J.loadScraps(j); j.walked = true; J.tossScraps(j); while (J.tossPlug(j)); J.tip(j);
 }
@@ -111,7 +111,15 @@ describe('job', () => {
     expect(J.canBuild(j, 0)).toBe(false);
     const rails = J.have(j, 'rails'); expect(J.cutFirst(j, 96)).toBe(false); expect(J.have(j, 'rails')).toBe(rails - 3); expect(j.badCuts).toBe(1);
     expect(J.cutFirst(j, 90)).toBe(true); expect(J.canBuild(j, 0)).toBe(true); J.build(j, 0, 0.5);
-    expect(J.canBuild(j, 1)).toBe(false); expect(J.canBuild(j, 0)).toBe(true); J.cutRest(j); expect(J.canBuild(j, 1)).toBe(true);
+    expect(J.canBuild(j, 1)).toBe(false); expect(J.canBuild(j, 0)).toBe(false); J.cutRest(j); expect(J.canBuild(j, 1)).toBe(true);
+  });
+  it('board on board goes up in two rows, and the tops get cut before the gate', () => {
+    const j = J.newJob(); accept(j, true); fill(j, 64); J.layout(j, 8); j.old.forEach(o => (o.at = 'crate')); j.holes.forEach(h => { h.set = true; h.depth = 50; h.dirt = 0; }); j.marks.fill(0); J.nextDay(j); j.rigOut = true; J.setUp(j); J.cutFirst(j, 90); J.cutRest(j);
+    J.build(j, 0, 1); expect(j.sections[0]).toBe(0.5); J.build(j, 0, 1); expect(j.sections[0]).toBe(0.5); // the front row waits
+    j.sections.forEach((_, i) => J.build(j, i, 1)); expect(j.sections.every(s => s === 0.5)).toBe(true); expect(J.trimTops(j, [])).toBe(false);
+    j.sections.forEach((_, i) => J.build(j, i, 1)); expect(J.stageOf(j)).toBe('Trim'); expect(J.trimTops(j, [12.04, 40])).toBe(true); expect(j.tops).toEqual([12, 40]); expect(J.stageOf(j)).toBe('Gate'); expect(J.trimTops(j, [])).toBe(false);
+    J.hangGate(j, 0.75); const wavy = J.inspect(j).score; j.tops = []; const flat = J.inspect(j).score; expect(flat - wavy).toBe(4); j.brace = 'down'; expect(flat - J.inspect(j).score).toBe(6); j.brace = 'up'; expect(J.inspect(j).score).toBe(flat);
+    const s = { h: 0.5, v: 0 }; let on = true; for (let i = 0; i < 300; i++) on = J.steerSaw(s, s.h + s.v * 0.4 < 0.5, 1 / 30) && on; expect(on).toBe(true); for (let i = 0; i < 90; i++) on = J.steerSaw(s, false, 1 / 30); expect(on).toBe(false);
   });
   it('every board has three jobs that lay out, cut and clear their old posts and gas line', () => {
     for (let seed = 0; seed < 60; seed++) {
