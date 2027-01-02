@@ -6,7 +6,10 @@ export interface Hole { depth: number; set: boolean; lean: number; dirt: number 
 /** An old post and its concrete plug, on its way from the ground to the crate. */
 export interface Old { pulled: number; at: 'ground' | 'machine' | 'trailer' | 'crate'; hits: number }
 export interface Order { to: 'yard' | 'site'; mats: Bed; wait: number }
+/** A pool fence has more to get right: height off the ground at the high spot, latch height, quarter turns on the gate spring. `low` is inches lower than it had to be. */
+export interface Pool { gap: number | null; low: number; latch: number | null; turns: number; passed: boolean; fails: number }
 export interface Job {
+  pool?: Pool;
   phase: 'offer' | 'active' | 'done';
   planFt: number;
   remeasured: boolean;
@@ -64,7 +67,7 @@ export const newJob = (): Job => ({
   gateGap: null, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
   carHits: 0, stakes: JOB.pins.map(() => null), stakeErr: [], marks: [], jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, crew: [], tasks: {}, crewWet: {}, dayStart: 0, wx: 0, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
   old: JOB.oldPosts.map(() => ({ pulled: 0, at: 'ground' as const, hits: 0 })), barrow: 0, wet: 0, stone: 0, stoneBought: 0, stoneRuns: 0, trailerDirt: 0, tipped: false, scraps: 'none', tear: JOB.oldPosts.length ? [0, 0, 0, 0] : [], oldWood: 'none', walked: false, rigOut: false, leftBehind: [],
-  ground: emptyBed(), stock: yardStock(), yardPaid: emptyBed(), order: null, orders: 0, rockHit: [], co: false,
+  ground: emptyBed(), stock: yardStock(), yardPaid: emptyBed(), order: null, orders: 0, rockHit: [], co: false, ...(JOB.pool ? { pool: { gap: null, low: 0, latch: null, turns: 0, passed: false, fails: 0 } } : {}),
 });
 
 /** The straight runs a fence of this length is made of. Only the taped length has corners; a guess is one straight line. */
@@ -183,7 +186,7 @@ export function setPost(j: Job, i: number, lean: number): boolean {
 /** Push a leaning post back while the concrete is still wet. Tomorrow is too late. */
 export function straighten(j: Job, i: number): boolean { const h = j.holes[i]; if (j.day !== 1 || !h?.set || isPlumb(h.lean)) return false; h.lean = 0; j.hours += HOURS.straighten; return true; }
 export const canBuild = (j: Job, i: number) =>
-  j.old.every(o => o.at !== 'ground') && j.sections.filter((s, k) => k !== i && s > 0).length < j.cut && (j.sections[i] > 0 || (have(j, 'rails') >= PER.rails && have(j, 'boards') >= PER.boards));
+  j.pool?.gap !== null && j.old.every(o => o.at !== 'ground') && j.sections.filter((s, k) => k !== i && s > 0).length < j.cut && (j.sections[i] > 0 || (have(j, 'rails') >= PER.rails && have(j, 'boards') >= PER.boards));
 export function build(j: Job, i: number, amount: number) {
   if (!canBuild(j, i)) return;
   if (j.sections[i] === 0) { take(j, 'rails', PER.rails); take(j, 'boards', PER.boards); work(j, HOURS.section * WORK.build); }
@@ -393,6 +396,7 @@ export function inspect(j: Job): Report {
   if (j.leftBehind.length) hit(10 * j.leftBehind.length, `Did not make it home: ${j.leftBehind.join(', ')}`);
   else if (!emptied(j)) hit(6, 'Trailer came home full');
   else ok('Dump run done, all the gear came home');
+  if (j.pool) { j.pool.fails ? hit(8 * j.pool.fails, 'Failed the pool inspection the first time') : ok('Passed the pool inspection first time'); if (j.pool.low) hit(j.pool.low * 2, `Fence sits ${j.pool.low} in lower than it had to`); }
   if (j.badCuts) hit(3 * j.badCuts, `Cut rails wrong, ${j.badCuts} time${j.badCuts > 1 ? 's' : ''}`);
   if (j.stoneRuns) hit(4 * j.stoneRuns, 'Ran out of sand and stone');
   if (j.stoneBought * PER.postsPerYard - j.holes.length >= PER.postsPerYard) hit(2, 'Hauled more stone than the job needed');

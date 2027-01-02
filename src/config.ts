@@ -15,6 +15,7 @@ export interface JobSpec {
   own?: boolean; // your own build: no customer, you pick the spot
   acct?: boolean; // a builder on account: fixed price, nothing down, pays slow
   sub?: boolean; // sub work for a bigger outfit: they lend the gear and supply the lumber
+  pool?: boolean; // around a pool: tighter rules and an inspector
   rock?: number[]; // posts that hit rock partway down. Nobody knows until the auger finds it
   pins: [number, number][]; // property pins in lot space, one per end and corner
   runs: number[]; // feet in each straight run; they add up to actualFt
@@ -90,7 +91,7 @@ export const TOWN: Built[] = [[-99, 1], [3, 1], [71, 1], [173, 1]].map(([x]) => 
 export interface Built { pins: [number, number][]; runs: number[]; town?: boolean }
 /** Swaps the bill of materials over to the kind of fence the job calls for. */
 export function applyKind(kind: Kind, grade: Grade = 'std') { const k = KINDS[kind], g = GRADES[grade], nm = (n: string) => g.name ? `${g.name} ${n[0].toLowerCase()}${n.slice(1)}` : n, pr = (n: number) => Math.round(n * g.cost * MARKET[stuffOf(kind)] * 100) / 100; PER.rails = k.rails; PER.boards = k.boards; Object.assign(MATS.posts, { name: nm(k.posts[0]), price: pr(k.posts[1]) }); Object.assign(MATS.rails, { name: nm(k.rail[0]), price: pr(k.rail[1]), step: k.rails }); Object.assign(MATS.boards, { name: nm(k.board[0]), step: k.board[1], price: pr(k.board[2]) }); Object.assign(MATS.gate, { name: nm(k.gate[0]), price: pr(k.gate[1]) }); }
-export function pickJob(spec: JobSpec) { delete JOB.own; delete JOB.rush; delete JOB.acct; delete JOB.sub; delete JOB.rock; delete JOB.kind; delete JOB.grade; applyKind(spec.kind ?? 'board', spec.grade); Object.assign(JOB, { pins: CLASSIC.pins, runs: [spec.actualFt] }, spec, { oldPosts: [...spec.oldPosts] }); }
+export function pickJob(spec: JobSpec) { delete JOB.own; delete JOB.rush; delete JOB.acct; delete JOB.sub; delete JOB.pool; delete JOB.rock; delete JOB.kind; delete JOB.grade; applyKind(spec.kind ?? 'board', spec.grade); Object.assign(JOB, { pins: CLASSIC.pins, runs: [spec.actualFt] }, spec, { oldPosts: [...spec.oldPosts] }); }
 
 /** Trucks you can take. The fourth truck in the yard is the one your crew drives with the stone trailer. */
 export const TRUCKS = [

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as B from './biz';
 import * as A from './away';
 import * as F from './fix';
+import { poolJob } from './pool';
 import { fencePrice, HOURS, JobSpec, makeBoard, pickJob, upgrade, CLASSIC } from './config';
 import * as J from './job';
 
@@ -21,7 +22,7 @@ function career(w: Way, jobs = 30) {
     if (w.crew && b.jobs >= 3) { B.applicants(b).sort((p, q) => q.skill - p.skill).forEach(h => B.hire(b, h)); b.staff.forEach(h => h.want > h.rate && B.raise(b, h.id)); }
     const room = w.stack || w.greedy ? 3 : 1, load = () => b.signed.filter(x => !x.away).reduce((t, x) => t + B.workDays(x.spec), 0);
     if (b.signed.length < room) {
-      const bj = B.builderJob(b.day, b.rep, makeBoard), sj = w.sub ? B.subJob(b, makeBoard) : null, L = [...(sj && b.cash < 2600 ? [sj] : []), ...(bj ? [bj] : []), ...makeBoard(b.day).slice(0, B.leadCount(b.rep))]; if (w.big) L.sort((p, q) => q.payout - p.payout);
+      const bj = B.builderJob(b.day, b.rep, makeBoard), sj = w.sub ? B.subJob(b, makeBoard) : null, pj = poolJob(b.day, b.rep, makeBoard), L = [...(pj ? [pj] : []), ...(sj && b.cash < 2600 ? [sj] : []), ...(bj ? [bj] : []), ...makeBoard(b.day).slice(0, B.leadCount(b.rep))]; if (w.big) L.sort((p, q) => q.payout - p.payout);
       for (const j0 of L) { if (b.signed.length >= room) break; if (b.lost.includes(j0.id) || !B.streetFree(b, j0)) continue; const need = load() + B.workDays(j0), date = B.promises(j0).find(x => x.days >= need) ?? (w.greedy ? B.promises(j0)[0] : undefined); if (!date) continue; if (j0.acct) { B.sign(b, j0, j0.payout); if (j0.sub) subs++; continue; } const j = w.upsell && B.pitch(b, j0) ? upgrade(j0) : j0, rd = B.read(b, j), p = rd && w.quote ? Math.max(B.quotePrice(j, 0.9), Math.min(rd[0], B.quotePrice(j, 1.3))) : B.quotePrice(j, 1); B.quote(b, j, Math.floor(p * date.price / 10) * 10, date); }
     }
     const mine = b.signed.filter(x => !x.away).sort((p, q) => p.due - q.due), s = mine.find(x => x.job) ?? mine[0];
@@ -32,7 +33,7 @@ function career(w: Way, jobs = 30) {
     const n = J.postsAt(j.actualFt).length, hard = 2 + (j.oldPosts.length ? 2.2 : 0), lease = (id: 'build' | 'mammoth') => { if (!own(id)) { B.post(b, 'Lease', -B.ASSETS.find(a => a.id === id)!.lease, j.id); b.lease.push(id); } };
     if (!j.sub && (j.oldPosts.length || j.actualFt > 50)) lease('mammoth'); const mm = own('mammoth');
     const est = j.sub ? 0 : B.estimate(j); B.post(b, 'Material', -est, j.id); const dig = hard + n * ((mm ? HOURS.auger : HOURS.handDig) + 0.55) + 2.6, D = work(j, dig); for (let i = 0; i < D.extra; i++) night(true, j.id); night(); if (j.sub) B.borrowGear(b); lease('build');
-    const secs = J.sectionsFor(j.actualFt), E = work(j, 3.2 + secs * 0.62); for (let i = 0; i < E.extra; i++) night(true, j.id);
+    const secs = J.sectionsFor(j.actualFt), E = work(j, 3.2 + secs * 0.62 + (j.pool ? 1 : 0)); for (let i = 0; i < E.extra; i++) night(true, j.id);
     b.jobs++; B.wearOut(b, 'dino', B.WEAR.truck); if (b.assets.includes('mammoth')) B.wearOut(b, 'mammoth', B.WEAR.mammoth); B.learn(b, 'dig', n); B.learn(b, 'build', secs); B.learn(b, 'sell', 4);
     const flop = !!w.flop && b.jobs % w.flop === 0, c = B.closeJob(b, j, { score: flop ? 60 : w.score ?? 97, callback: flop }, D.h + E.h); if (c.late) late++; net.push(c.net); if (c.inv) B.send(b, c.inv); B.afterJob(b, E.here); night();
     if (b.jobs % 5 === 0) rows.push({ jobs: b.jobs, day: b.day, cash: b.cash, debt: b.debt, assets: b.assets.join('+'), rep: b.rep });
