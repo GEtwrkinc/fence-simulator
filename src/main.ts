@@ -722,7 +722,9 @@ function step(dt: number) {
   if (started) { hud(a, g); minimap(g.at); } world.followSun(pos);
 }
 
-let ratio = Math.min(devicePixelRatio, 2), slow = 0;
+// A phone gets a softer picture from the start, and shadows redrawn every other frame: they are most of the drawing.
+const phone = matchMedia('(pointer:coarse)').matches; let ratio = Math.min(devicePixelRatio, phone ? 1.5 : 2), slow = 0, shadowEvery = phone ? 2 : 1, tick = 0;
+renderer.shadowMap.autoUpdate = false; if (phone) world.sun.shadow.mapSize.set(1024, 1024);
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 let last = performance.now(), avg = 16, crashes = 0;
@@ -730,9 +732,9 @@ function frame(t: number) {
   const ms = t - last; last = t;
   try { step(Math.min(0.05, ms / 1000)); crashes = 0; } catch (e) { console.error(e); if (++crashes > 3) { crashes = 0; wipe(); toast('Something broke, so the day was reset.', 'bad', 6000); } } // never leave the game frozen
   if (rain.visible) { const g = rain.geometry.attributes.position as THREE.BufferAttribute, a = g.array as Float32Array, d = 0.016 * 19; for (let i = 0; i < a.length; i += 6) { a[i + 1] -= d; a[i + 4] -= d; if (a[i + 4] < 0) { const y = 20 + Math.random() * 2; a[i + 1] = y; a[i + 4] = y - 1.1; } } g.needsUpdate = true; rain.position.set(camera.position.x, 0, camera.position.z); }
-  renderer.render(world.scene, camera);
+  renderer.shadowMap.needsUpdate = tick++ % shadowEvery === 0; renderer.render(world.scene, camera);
   // drop resolution if the phone is struggling
-  if (ms < 200) avg += (ms - avg) * 0.05; if (avg > 27) { if (++slow > 90 && ratio > 0.8) { ratio = Math.max(0.8, ratio - 0.3); slow = 0; resize(); } } else slow = 0;
+  if (ms < 200) avg += (ms - avg) * 0.05; if (avg > 27) { if (++slow > 40) { slow = 0; if (ratio > 0.8) { ratio = Math.max(0.8, ratio - 0.3); resize(); } else shadowEvery = 5; } } else slow = 0;
 }
 
 restore(); syncWorld(); resize();
@@ -745,4 +747,4 @@ $('bClip').onclick = clipboard; $('bMute').onclick = () => { sound.mute(!sound.m
 input.onKey = k => { if (!started) return; if (k === 'KeyC') clipboard(); if (k === 'KeyQ') { if (driving) { if (Math.abs(truck.v) < 1) exit(); } else { const e = actions().find(x => x?.label === 'Drive the truck'); e?.tap?.(); } } };
 addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
 renderer.setAnimationLoop(frame);
-if (DEBUG) Object.assign(window, { sim: { B, pickJob, booksSheet, boardSheet, newDay, report, JOB, lot, makeBoard, setLink, syncWorld, spots: { SITE, DROP, SCRAP, CUSTOMER }, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, clipboard, staffSheet, hands, assign, J, F, A, sendSheet, callSheet, get fix() { return fix; }, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => renderer.render(world.scene, camera), stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
+if (DEBUG) Object.assign(window, { sim: { B, pickJob, booksSheet, boardSheet, newDay, report, JOB, lot, makeBoard, setLink, syncWorld, spots: { SITE, DROP, SCRAP, CUSTOMER }, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, clipboard, staffSheet, hands, assign, J, F, A, sendSheet, callSheet, get fix() { return fix; }, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => { renderer.shadowMap.needsUpdate = true; renderer.render(world.scene, camera); }, frame, stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
