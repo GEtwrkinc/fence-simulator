@@ -48,6 +48,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Employees.** One labourer and one carpenter at most, each with a skill level, a wage and a habit of turning up or not. On site, walk up to one or use the clipboard to hand them a task: digging, setting posts, dirt, feeding boards or nailing. They keep at it while you do something else. They get better, ask for raises, and quit without them.
 - **Real days.** A fence takes at least two days on the calendar, and a long day for a small crew spills into another. Overhead, interest, payments and weather all follow.
 - **Goals.** The grind has eleven, from getting your first job paid to owning it all, and last of all buying a shop so you stop renting a yard. Gear you own adds to the insurance, so sell what you do not use.
+- **Starting over.** Reach every goal and you can close up and do it again on harder terms: jobs that pay less, a dearer town, or people who pay slow. Pick one or two. The goals screen keeps a list of the companies you built.
 - **Adding to the shop.** Once you own it you can have jobs loaded the night before, buy a second set of tools for people working without you, or make room for a second labourer and a second carpenter. Each costs a bit more a day to keep.
 - **First-job tips.** One short tip a stage. Turn them off or back on from the clipboard.
 
