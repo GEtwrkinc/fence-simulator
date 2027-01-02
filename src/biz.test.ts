@@ -127,7 +127,7 @@ describe('running the company', () => {
   it('goals tick off once in the grind and stay done; testing has none', () => {
     const b = books(); expect(B.checkGoals(b)).toEqual([]); expect(B.nextGoal(b)!.id).toBe('paid'); b.assets.push('build'); b.day = 4; expect(B.checkGoals(b).map(g => g.id)).toEqual(['trailer']); b.assets = []; expect(B.checkGoals(b)).toEqual([]); expect(b.goals.trailer).toBe(4);
     const t = books('test'); t.cash = 1e6; expect(B.checkGoals(t)).toEqual([]); expect(B.nextGoal(t)).toBeUndefined();
-    b.assets = B.ASSETS.map(a => a.id); b.cash = 20000; b.rep = 90; b.reviews = Array.from({ length: 8 }, () => ({ day: 0, customer: '', stars: 5, text: '' })); B.post(b, 'Paid, x', 1); B.hire(b, { ...B.applicants(b)[0], jobs: 5 }); B.checkGoals(b); expect(B.allDone(b)).toBe(false); b.shop = true; B.checkGoals(b); expect(B.allDone(b)).toBe(true);
+    b.assets = B.ASSETS.map(a => a.id); b.cash = 20000; b.rep = 90; b.reviews = Array.from({ length: 8 }, () => ({ day: 0, customer: '', stars: 5, text: '' })); B.post(b, 'Paid, x', 1); B.hire(b, { ...B.applicants(b)[0], jobs: 5 }); B.checkGoals(b); expect(B.allDone(b)).toBe(false); b.shop = true; b.pools = 1; B.checkGoals(b); expect(B.allDone(b)).toBe(true);
   });
   it('you can hold a job on every street, and each has the day you promised', () => {
     const b = books(), [x, y, z] = makeBoard(3); for (const j of [x, y, z]) { expect(B.streetFree(b, j)).toBe(true); B.sign(b, j, 1000); expect(B.streetFree(b, j)).toBe(false); } expect(b.signed.length).toBe(3);

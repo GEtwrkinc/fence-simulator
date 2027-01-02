@@ -2,6 +2,8 @@
 // PLACEHOLDERS: every price, wage and rate here is made up. This repo is public, so no real ones go in.
 import { DELIVERY, fencePrice, KINDS, JobSpec, MAT_KEYS, MATS, MARKET, PER } from './config';
 import * as J from './job';
+import { POOL } from './pool';
+import type { Topic } from './phone';
 
 
 export interface Entry { day: number; what: string; amt: number; job?: string }
@@ -9,14 +11,17 @@ export interface Invoice { id: string; customer: string; amt: number; sent: numb
 export interface Review { day: number; customer: string; stars: number; text: string }
 export type Skill = 'dig' | 'build' | 'sell';
 /** A job you have sold and still have to do. `job` is how it stood when you punched out on dig day; until then nothing is in the ground. */
-export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number }; away?: Away }
+export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number }; away?: Away; asked?: Topic[] }
 /** Employees running a job without you: who went, hours into the part they are on, and how good the work is so far. `mine` means you dug it. */
-export interface Away { crew: string[]; hours: number; total: number; skill: number; mine: boolean; half?: boolean; taped?: boolean; short?: boolean }
+export interface Away { crew: string[]; hours: number; total: number; skill: number; mine: boolean; half?: boolean; taped?: boolean; short?: boolean;
+  call?: Topic; asked?: Topic[]; // on the phone now, and what they have already asked
+  adj?: number; add?: number; flop?: boolean; late?: boolean; // what your answers did: points, hours on this part, a sure callback, staying late tonight
+  shallow?: boolean; off?: boolean; gas?: boolean; pool?: 'ok' | 'low' }
 export interface Books {
   cash: number; day: number; jobs: number;
   mode: 'test' | 'grind'; rep: number; ledger: Entry[]; invoices: Invoice[]; debt: number;
   staff: Hand[]; gone: string[]; goals: Record<string, number>; passed: string[]; bailed: boolean; assets: string[]; lease: string[]; lost: string[]; signed: Signed[];
-  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[]; age: Record<string, number>; shop?: boolean; news: { day: number; text: string }[];
+  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[]; age: Record<string, number>; shop?: boolean; news: { day: number; text: string }[]; pools?: number;
 }
 export const START = { test: 25000, grind: 1200 };
 export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 50, ledger: [] as Entry[], invoices: [] as Invoice[], debt: 0, staff: [] as Hand[], gone: [] as string[], goals: {} as Record<string, number>, passed: [] as string[], bailed: false, assets: [] as string[], lease: [] as string[], lost: [] as string[], signed: [] as Signed[], skills: { dig: 0, build: 0, sell: 0 } as Record<Skill, number>, wear: (mode === 'grind' ? { dino: 55 } : {}) as Record<string, number>, reviews: [] as Review[], garage: -1, fixes: 0, used: {} as Record<string, number>, loan: [] as string[], age: {} as Record<string, number>, news: [] as Books['news'] });
@@ -83,7 +88,7 @@ export function lead(spec: JobSpec, rep: number) {
 export const QUOTES: [string, number][] = [['Sharpen the pencil', 0.9], ['Fair price', 1], ['Good money', 1.15], ['Swing for it', 1.3]];
 export const quotePrice = (spec: JobSpec, mult: number) => round(spec.payout * mult);
 /** What the job costs you in material, stone and delivery, before wages and leases. Call it after the job is picked. */
-export function estimate(spec: JobSpec) { const t = J.takeoff(spec.actualFt); return round(MAT_KEYS.reduce((s, m) => s + t[m] * MATS[m].price, 0) + Math.ceil(J.postsAt(spec.actualFt).length / PER.postsPerYard) * TERMS.stone + (spec.yardLumber ? 0 : DELIVERY.fee)); }
+export function estimate(spec: JobSpec) { const t = J.takeoff(spec.actualFt); return round(MAT_KEYS.reduce((s, m) => s + t[m] * MATS[m].price, 0) + Math.ceil(J.postsAt(spec.actualFt).length / PER.postsPerYard) * TERMS.stone + (spec.yardLumber ? 0 : DELIVERY.fee) + (spec.pool ? POOL.kit : 0)); }
 
 // ---------- the schedule ----------
 /** Days of work in a job for one person, and never less than a dig day and a build day. */
@@ -238,8 +243,10 @@ export function letGo(b: Books, id: string) { b.staff = b.staff.filter(s => s.id
 export function raise(b: Books, id: string) { const h = b.staff.find(s => s.id === id); if (h) { h.rate = h.want; h.sore = 0; } }
 /** The job they are out running without you, if there is one. */
 export const outOn = (b: Books, id: string) => b.signed.find(s => s.away?.crew.includes(id));
+/** Are they in today? Just looking, nothing goes on their record. */
+export const isIn = (b: Books, h: Hand) => hash(h.id + 'in' + b.day) < h.sure;
 /** Did they show up today? A miss goes on their record, once a day. */
-export function turnsUp(b: Books, h: Hand): boolean { if (hash(h.id + 'in' + b.day) < h.sure) return true; if (h.missDay !== b.day) h.missed++; h.missDay = b.day; return false; }
+export function turnsUp(b: Books, h: Hand): boolean { if (isIn(b, h)) return true; if (h.missDay !== b.day) h.missed++; h.missDay = b.day; return false; }
 /** Who turns up this morning. Same day, same answer. */
 export function rollCall(b: Books): { here: J.Mate[]; missing: Hand[] } {
   const due = b.staff.filter(h => !h.off && !outOn(b, h.id)), missing = due.filter(h => !turnsUp(b, h));
@@ -284,6 +291,7 @@ export const GOALS: { id: string; name: string; note: string; of: number; at: (b
   { id: 'hand', name: 'Somebody who stays', note: 'Keep one employee for five jobs.', of: 5, at: b => Math.max(0, ...b.staff.map(h => h.jobs)) },
   { id: 'stars', name: 'Good word', note: 'Eight reviews that average 4.5 stars or better.', of: 8, at: b => b.reviews.length < 8 ? b.reviews.length : starAvg(b) >= 4.5 ? 8 : 7 },
   { id: 'mammoth', name: 'Your own Mammoth', note: 'Buy it. No more digging by hand.', of: 1, at: b => b.assets.includes('mammoth') ? 1 : 0 },
+  { id: 'pool', name: 'Pool work', note: 'Keep your name climbing and people with pools start to call. Pass the inspection on one.', of: 1, at: b => b.pools ?? 0 },
   { id: 'name', name: 'The name people ask for', note: 'Get your name in town to the top.', of: 80, at: b => b.rep },
   { id: 'own', name: 'Own it all, owe nothing', note: 'Every truck and trailer is yours and the line of credit is at zero.', of: ASSETS.length + 1, at: b => b.assets.length + (b.debt === 0 && b.cash >= 0 && b.assets.length === ASSETS.length ? 1 : 0) },
   { id: 'cushion', name: 'Sleep at night', note: 'Put $15,000 in the bank with nothing owed.', of: 15000, at: b => Math.max(0, b.cash - b.debt) },
