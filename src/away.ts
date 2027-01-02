@@ -92,7 +92,7 @@ export function dayOut(b: B.Books): string[] {
     }
     if (s.spec.pool) { b.pools = (b.pools ?? 0) + 1; if (a.pool === 'low' || (!a.pool && crewFails(s.id, a.skill))) { a.adj = (a.adj ?? 0) - 8; B.post(b, 'Pool inspector, second visit', -POOL.fee, s.id); say.push(`The pool at ${s.spec.address} failed inspection the first time. They fixed it, and the second visit cost you $${POOL.fee}.`); } }
     const r = scoreAway(s), crew = gang.map(({ id, name, role, skill }) => ({ id, name, role, skill })), d = B.closeJob(b, s.spec, r, Infinity); b.jobs++; // closing it takes it off the schedule
-    say.push(`${names} finished ${s.spec.customer} at ${s.spec.address}${d.late ? `, ${d.late} day${d.late > 1 ? 's' : ''} late` : ''}. ${r.score} out of 100, ${d.rev.stars} of 5 stars: "${d.rev.text}" You keep $${d.net.toLocaleString('en-CA')} once they pay. Send the invoice.`, ...B.afterJob(b, crew, false));
+    say.push(`${names} finished ${s.spec.customer} at ${s.spec.address}${d.late ? `, ${d.late} day${d.late > 1 ? 's' : ''} late` : ''}. ${r.score} out of 100, ${d.rev.stars} of 5 stars: "${d.rev.text}" You keep $${d.net.toLocaleString('en-CA')} once they pay. Send the invoice.`, ...(d.says ? [d.says] : []), ...B.afterJob(b, crew, false));
   }
   b.day++; b.signed.forEach(s => ringUp(b, s)); b.news = [...b.news.filter(n => n.day > b.day - 3), ...say.map(text => ({ day: b.day - 1, text }))].slice(-6); return say;
 }

@@ -10,7 +10,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Gear wears out.** Trucks, the Mammoth and the build trailer lose condition with every job. Service them at the shop, or one morning the truck does not start. Every job also takes a bit off what you can sell them for.
 - **Customers and reviews.** Some are fussy, some are easy. Each one leaves stars, and late jobs cost a star.
 - **Rock.** Some holes hit rock partway down. You can ask the customer for a change order, once.
-- **Builder work.** With a good name, a builder sends fixed-price jobs: nothing down, paid slow.
+- **Builder work.** With a good name, a builder sends fixed-price jobs: nothing down, paid slow. Do three clean ones and they offer a deal: so many clean fences in 20 days for a bonus, then more for a bigger one. Two strikes, or two or more short, and they are gone.
 - **Wait out the weather** on a signed job, or have your guy move the stone truck if it parks in your way.
 - **Fences have corners.** The big job on the board is often a backyard: down the side, across the back, and sometimes back up to the house. A stake goes on every pin, every corner gets a post, and every bay is 8 ft.
 - **You run the company.** Jobs come in as leads. You quote a price and they sign or go elsewhere. A signed job pays a deposit; the rest comes in only after you send the invoice from the books.

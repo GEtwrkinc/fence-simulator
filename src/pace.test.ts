@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import * as B from './biz';
 import * as A from './away';
 import * as F from './fix';
+import * as C from './account';
 import { poolJob } from './pool';
 import { fencePrice, HOURS, JobSpec, makeBoard, pickJob, upgrade, CLASSIC } from './config';
 import * as J from './job';
 
 // Plays whole companies through the money rules, no graphics, to keep the long grind honest. Hours come from what the bot needs to do the same work.
-interface Way { big?: boolean; crew?: boolean; used?: boolean; fixes?: boolean; sub?: boolean; stack?: boolean; greedy?: boolean; send?: boolean; quit?: number; upsell?: boolean; quote?: number; score?: number; slow?: number; flop?: number }
+interface Way { big?: boolean; crew?: boolean; used?: boolean; fixes?: boolean; sub?: boolean; stack?: boolean; greedy?: boolean; send?: boolean; quit?: number; upsell?: boolean; quote?: number; acct?: boolean; score?: number; slow?: number; flop?: number }
 interface Row { jobs: number; day: number; cash: number; debt: number; assets: string; rep: number }
 function career(w: Way, jobs = 30) {
   const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 0 }, rows: Row[] = [], got: Record<string, number> = {}, net: number[] = []; let low = 0, fixes = 0, subs = 0, end = '', idle = 0, turns = 0, late = 0, sent = 0;
@@ -21,8 +22,9 @@ function career(w: Way, jobs = 30) {
     for (const x of ['dino', ...(b.assets.includes('mammoth') ? ['mammoth'] : [])]) if (B.condition(b, x) < 46 && b.cash > 400) B.service(b, x, x);
     if (w.crew && (b.jobs >= 3 || w.quit === 0)) { B.applicants(b).sort((p, q) => q.skill - p.skill).forEach(h => B.hire(b, h)); b.staff.forEach(h => h.want > h.rate && B.raise(b, h.id)); }
     const room = w.stack || w.greedy ? 3 : 1, load = () => b.signed.filter(x => !x.away).reduce((t, x) => t + B.workDays(x.spec), 0);
+    if (w.acct && C.offer(b)) C.takeDeal(b);
     if (b.signed.length < room) {
-      const bj = B.builderJob(b.day, b.rep, makeBoard), sj = w.sub ? B.subJob(b, makeBoard) : null, pj = poolJob(b.day, b.rep, makeBoard), L = [...(pj ? [pj] : []), ...(sj && b.cash < 2600 ? [sj] : []), ...(bj ? [bj] : []), ...makeBoard(b.day).slice(0, B.leadCount(b.rep))]; if (w.big) L.sort((p, q) => q.payout - p.payout);
+      const bj = C.builderWork(b, makeBoard), sj = w.sub ? B.subJob(b, makeBoard) : null, pj = poolJob(b.day, b.rep, makeBoard), L = [...(pj ? [pj] : []), ...(sj && b.cash < 2600 ? [sj] : []), ...(bj ? [bj] : []), ...makeBoard(b.day).slice(0, B.leadCount(b.rep))]; if (w.big) L.sort((p, q) => q.payout - p.payout); if (w.acct && bj && (C.live(b) || C.acct(b).proven < 3)) { L.splice(L.indexOf(bj), 1); L.unshift(bj); }
       for (const j0 of L) { if (b.signed.length >= room) break; if (b.lost.includes(j0.id) || !B.streetFree(b, j0)) continue; const need = load() + B.workDays(j0), date = (!w.stack && !w.greedy ? B.promises(j0, B.handsFree(b)).find(x => x.name === 'Crew') : undefined) ?? B.promises(j0).find(x => x.days >= need) ?? (w.greedy ? B.promises(j0)[0] : undefined); if (!date) continue; if (j0.acct) { B.sign(b, j0, j0.payout); if (j0.sub) subs++; continue; } const j = w.upsell && B.pitch(b, j0) ? upgrade(j0) : j0, rd = B.read(b, j), p = rd && w.quote ? Math.max(B.quotePrice(j, 0.9), Math.min(rd[0], B.quotePrice(j, 1.3))) : B.quotePrice(j, 1); B.quote(b, j, Math.floor(p * date.price / 10) * 10, date); }
     }
     const mine = b.signed.filter(x => !x.away).sort((p, q) => p.due - q.due), s = mine.find(x => x.job) ?? mine[0];
@@ -61,6 +63,12 @@ describe('the long grind', () => {
   it('small jobs only is slow but never stuck', () => { const r = career({}, 30); expect(r.end).toBe(''); expect(before(r, 'mammoth')).toBeLessThan(15); expect(before(r, 'buy yacht')).toBeLessThan(25); });
   it('overbooking and bad work hold you back without killing you', () => {
     const g = career({ greedy: true, big: true }, 30), s = career({ slow: 1.35, score: 74, flop: 4 }, 30); expect(g.late).toBeGreaterThan(4); for (const r of [g, s]) { expect(r.end).toBe(''); expect(before(r, 'own')).toBe(99); expect(before(r, 'trailer')).toBeLessThan(10); }
+  });
+});
+describe('the builder account over a whole company', () => {
+  it('steady work beats small jobs, never beats picking the best job every time, and the shop still has to be earned', () => {
+    const per = (w: Way) => { const r = career(w, 45), b = r.b; return { r, day: (b.cash - b.debt + (b.shop ? B.SHOP.price : 0) + b.assets.reduce((t, id) => t + B.ASSETS.find(a => a.id === id)!.price, 0)) / b.day }; };
+    const small = per({}), held = per({ acct: true }), big = per({ big: true }), both = per({ big: true, acct: true }); expect(held.r.end).toBe(''); expect(before(held.r, 'account')).toBeLessThan(15); expect(held.day).toBeGreaterThan(small.day * 1.1); expect(both.day).toBeGreaterThan(big.day * 0.8); expect(both.day).toBeLessThan(big.day * 1.2); expect(before(held.r, 'shop')).toBeGreaterThan(19);
   });
 });
 describe('a shop of your own', () => {
