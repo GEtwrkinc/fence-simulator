@@ -32,7 +32,7 @@ export function quoteFix(b: Books, c: Call, price: number): Fix | null { if (pri
 export const fixSpec = (f: Call): JobSpec => ({ ...CLASSIC, id: f.id, customer: f.customer, address: f.address, lot: f.lot, blurb: '', saidFt: 36, actualFt: 36, payout: f.fair, budgetHours: 5, oldPosts: [], gasLinePost: -1, yardLumber: true, pins: [[177, -14], [177, -14 - 36 * FT]], runs: [36] });
 /** Call after the spec is picked. */
 export function brokenFence(kind: FixKind): J.Job {
-  const j = J.newJob(); J.layout(j, J.sectionsFor(36)); j.hours = 0; j.holes.forEach(h => { h.depth = 50; h.set = true; }); j.sections.fill(1); j.gateGap = 0.75;
+  const j = J.newJob(); J.layout(j, J.sectionsFor(36)); j.hours = 0; j.holes.forEach(h => { h.depth = 50; h.set = true; }); j.sections.fill(1); j.tops = []; j.gateGap = 0.75;
   if (kind === 'gate') j.holes[0].lean = 2.5; if (kind === 'post') j.holes[FIX.at].lean = 3; if (kind === 'section') j.sections[FIX.at] = 0.4; return j;
 }
 /** Hold to clear what is broken. True when it is out of the way. */

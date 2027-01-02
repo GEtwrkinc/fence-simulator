@@ -333,12 +333,12 @@ export function gateFrame(L?: Look) {
   }
   if (L?.picket) { // same height and spacing as the fence beside it
     for (const y of [0.28, 0.93]) g.add(box(0.05, 0.09, w, dark, 0.03, y, -w / 2));
-    const br = box(0.045, 0.08, Math.hypot(w, 0.6), dark, 0.035, 0.6, -w / 2); br.rotation.x = Math.atan2(0.6, w); g.add(br);
+    const br = box(0.045, 0.08, Math.hypot(w, 0.6), dark, 0.035, 0.6, -w / 2); br.name = 'brace'; br.rotation.x = Math.atan2(0.6, w); g.add(br);
     for (let i = 0; i < 6; i++) g.add(box(0.022, 1.15, 0.09, wood, -0.012, 0.6, -0.05 - (w - 0.1) * i / 5));
     for (const y of [0.3, 0.92]) g.add(box(0.02, 0.06, 0.3, M.black, -0.03, y, -0.14)); g.add(box(0.05, 0.12, 0.05, M.black, -0.045, 0.85, -w + 0.05)); return g;
   }
   for (const y of [0.3, 1.0, 1.62]) g.add(box(0.05, 0.1, w, dark, 0.03, y, -w / 2));
-  const br = box(0.045, 0.1, Math.hypot(w, 1.2), dark, 0.035, 0.96, -w / 2); br.rotation.x = Math.atan2(1.2, w); g.add(br);
+  const br = box(0.045, 0.1, Math.hypot(w, 1.2), dark, 0.035, 0.96, -w / 2); br.name = 'brace'; br.rotation.x = Math.atan2(1.2, w); g.add(br);
   for (let i = 0; i < 8; i++) g.add(box(0.022, 1.78, w / 8 - 0.006, wood, -0.012, 0.97, -w * (i + 0.5) / 8));
   for (const y of [0.35, 1.58]) g.add(box(0.02, 0.06, 0.35, M.black, -0.03, y, -0.14));
   g.add(box(0.05, 0.14, 0.05, M.black, -0.045, 1.05, -w + 0.05));
