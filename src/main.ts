@@ -24,7 +24,7 @@ interface Act { label: string; tap?: () => void; hold?: (dt: number) => void; ga
 const KEY = 'fence-sim-v7', OLD = 'fence-sim-v6', DEBUG = new URLSearchParams(location.search).has('debug');
 
 const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.55; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 0.62; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 5000);
 const trucks = TRUCKS.map(t => new Truck(t)); let truck = trucks[0];
 const hands = [new Helper('labourer', '#d8c23a', 0), new Helper('carpenter', '#4f9a6a', 1.6)], traffic = new Traffic();

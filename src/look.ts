@@ -19,6 +19,16 @@ THREE.ShaderChunk.aomap_fragment += `
 #endif
 `;
 
+// The colour grade: green pulled toward dry summer grass, cool lifted shadows, warm highlights. Paint marks, flags and scuffs keep their own colours.
+patch('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
+	vec3 c = sqrt( ACESFilmicToneMapping( color ) ); float leaf = max( 0.0, c.g - max( c.r, c.b ) );
+	c += leaf * vec3( 0.32, -0.06, 0.1 );
+	vec3 d = ( 1.0 - c ) * ( 1.0 - c ); c += d * d * vec3( 0.05, 0.055, 0.06 );
+	float l = dot( c, vec3( 0.3, 0.59, 0.11 ) );
+	c = mix( vec3( l ), c, 1.06 ) * mix( vec3( 0.98, 1.0, 1.03 ), vec3( 1.04, 1.01, 0.95 ), smoothstep( 0.1, 0.8, l ) );
+	return c * c;
+}`);
+
 const soft = (() => { const n = 64, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d')!, im = g.createImageData(n, n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const e = (v: number) => { const t = Math.min(1, Math.min(v, n - 1 - v) / (n * 0.3)); return t * t * (3 - 2 * t); }, v = 255 * e(x) * e(y); im.data.set([v, v, v, 255], (y * n + x) * 4); }
   g.putImageData(im, 0, 0); return new THREE.CanvasTexture(c); })();
