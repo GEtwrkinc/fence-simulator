@@ -5,6 +5,7 @@ import * as J from './job';
 import { POOL } from './pool';
 import type { Topic } from './phone';
 import { Account, acct, dayOne, fenceDone, fenceDropped } from './account';
+import { fitWorth, seen } from './fitout';
 
 
 export interface Entry { day: number; what: string; amt: number; job?: string }
@@ -22,7 +23,7 @@ export interface Books {
   cash: number; day: number; jobs: number;
   mode: 'test' | 'grind'; rep: number; ledger: Entry[]; invoices: Invoice[]; debt: number;
   staff: Hand[]; gone: string[]; goals: Record<string, number>; passed: string[]; bailed: boolean; assets: string[]; lease: string[]; lost: string[]; signed: Signed[];
-  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[]; age: Record<string, number>; shop?: boolean; news: { day: number; text: string }[]; pools?: number; acct?: Account; ups?: string[]; terms?: Term[]; finish?: { day: number; jobs: number }; past?: Past[];
+  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[]; age: Record<string, number>; shop?: boolean; news: { day: number; text: string }[]; pools?: number; acct?: Account; ups?: string[]; terms?: Term[]; finish?: { day: number; jobs: number }; past?: Past[]; fit?: Record<string, string[]>; brand?: { name: string; color: number };
 }
 /** A company that reached every goal: how many days and jobs it took, and on what terms. */
 export interface Past { days: number; jobs: number; terms: Term[] }
@@ -39,8 +40,8 @@ export const on = (b: Books, t: Term) => b.mode === 'grind' && !!b.terms?.includ
 export const termsLine = (t: Term[] = []) => t.length ? HARDER.filter(x => t.includes(x.id)).map(x => x.name).join(' and ') : 'Normal terms';
 /** What jobs pay in this town. Call it before the board is dealt. */
 export function setTown(b: Books) { PAY.mult = on(b, 'cheap') ? HARD.pay : 1; }
-/** A whole new company. Only the record of the ones you finished carries over. */
-export function startOver(b: Books, mode: Books['mode'], terms: Term[] = []) { delete b.shop; delete b.ups; delete b.acct; delete b.pools; delete b.finish; delete b.terms; Object.assign(b, fresh(mode), { day: 0, jobs: 0 }); if (terms.length) b.terms = terms.slice(0, HARD.most); setTown(b); }
+/** A whole new company. Only the record of the ones you finished and the name on the door carry over. */
+export function startOver(b: Books, mode: Books['mode'], terms: Term[] = []) { delete b.shop; delete b.ups; delete b.acct; delete b.pools; delete b.finish; delete b.terms; delete b.fit; Object.assign(b, fresh(mode), { day: 0, jobs: 0 }); if (terms.length) b.terms = terms.slice(0, HARD.most); setTown(b); }
 /** Every goal is done: write it down and go again with the odds against you. */
 export function retire(b: Books, terms: Term[]): boolean { if (!allDone(b) || !terms.length || terms.length > HARD.most) return false; const f = b.finish ?? { day: b.day, jobs: b.jobs }; b.past = [...(b.past ?? []), { days: f.day + 1, jobs: f.jobs, terms: b.terms ?? [] }].slice(-8); startOver(b, 'grind', terms); return true; }
 export const START = { test: 25000, grind: 1200 };
@@ -234,8 +235,8 @@ export function usedAds(b: Books): UsedAd[] {
 }
 export function buyUsed(b: Books, u: UsedAd) { const a = ASSETS.find(x => x.id === u.id)!; post(b, `Bought ${a.the}, used`, -u.price); b.lease = b.lease.filter(x => x !== u.id); b.assets.push(u.id); b.used[u.id] = u.price; b.wear[u.id] = u.cond; }
 /** What you get back for it. Used gear goes by what you paid, not what it costs new. Every job on it takes some off, down to half, and so does a service it needs. */
-export const sellPrice = (b: Books, id: string) => Math.round((b.used[id] ?? ASSETS.find(a => a.id === id)!.price) * TERMS.resale * Math.max(0.5, 1 - aged(b, id) / WEAR.age)) - (!b.used[id] && condition(b, id) < 70 ? serviceCost(id) : 0);
-export function sell(b: Books, id: string) { post(b, `Sold ${ASSETS.find(a => a.id === id)!.the}`, sellPrice(b, id)); b.assets = b.assets.filter(x => x !== id); delete b.used[id]; delete b.wear[id]; delete b.age[id]; }
+export const sellPrice = (b: Books, id: string) => Math.round((b.used[id] ?? ASSETS.find(a => a.id === id)!.price) * TERMS.resale * Math.max(0.5, 1 - aged(b, id) / WEAR.age)) - (!b.used[id] && condition(b, id) < 70 ? serviceCost(id) : 0) + fitWorth(b, id);
+export function sell(b: Books, id: string) { post(b, `Sold ${ASSETS.find(a => a.id === id)!.the}`, sellPrice(b, id)); b.assets = b.assets.filter(x => x !== id); delete b.used[id]; delete b.wear[id]; delete b.age[id]; if (b.fit) delete b.fit[id]; }
 /** An old compressor cannot keep up with the nailer, and a worn-out one is worse. */
 export const buildMult = (b: Books) => b.lease.includes('build') || b.loan.includes('build') ? 1 : (b.used.build ? USED.slow : 1) * (condition(b, 'build') < WEAR.low ? WEAR.slow : 1);
 
@@ -331,7 +332,7 @@ export function walkAway(b: Books, id: string) { const s = deal(b, id); if (!s) 
 /** Ask for the better material. Price shoppers never go for it, and some others do not either. You get one ask, and a no cools them off a bit. */
 export function pitch(b: Books, spec: JobSpec): boolean { if (!lead(spec, b.rep).shopper && hash(spec.id + 'up') < TERMS.upsell) return true; if (!b.passed.includes(spec.id)) b.passed.push(spec.id); return false; }
 /** People judge you by the truck in the driveway. The best one you own is the one that counts, and they can tell a lease. */
-export const looks = (b: Books) => b.mode === 'test' ? 1 : b.assets.includes('19') ? 1.07 : b.assets.includes('yacht') ? 1.04 : 1;
+export const looks = (b: Books) => b.mode === 'test' ? 1 : (b.assets.includes('19') ? 1.07 : b.assets.includes('yacht') ? 1.04 : 1) * seen(b);
 /** The most this customer will pay you today. */
 export const ceiling = (b: Books, spec: JobSpec) => round(lead(spec, b.rep).max * looks(b) * (b.passed.includes(spec.id) ? 0.95 : 1));
 
