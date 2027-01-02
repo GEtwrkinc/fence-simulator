@@ -4,7 +4,8 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Built, FT, JOB, Mat, STREETS } from './config';
 import { grounded, groundedAll } from './look';
-import { box, Look, look, M, makeHouse, makePlug, makePerson, noiseTex, rnd, textTex, pipe, pipeGeo, netPanel } from './models';
+import { alongRun, cutFrom, made } from './surface';
+import { box, Look, look, M, makeHouse, makePlug, makePerson, reseed, rnd, textTex, pipe, pipeGeo, netPanel } from './models';
 
 const std2 = new THREE.MeshStandardMaterial({ color: '#7f8a45', roughness: 1 });
 export interface Box2 { x0: number; x1: number; z0: number; z1: number; truckOnly?: boolean }
@@ -102,16 +103,16 @@ export class World {
   private get sunAxes() { const d = this.sun.userData.dir as THREE.Vector3, x = new THREE.Vector3(0, 1, 0).cross(d).normalize(); return [x, d.clone().cross(x)]; }
 
   private flat(x: number, z: number, w: number, d: number, y: number, mat: THREE.Material) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), mat); m.position.set(x, y, z); m.receiveShadow = true; this.add(m); return m;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), mat); m.position.set(x, y, z); m.receiveShadow = true; this.add(m); return this.lay(m);
   }
+  /** Ground is laid out from one corner of the town, so where two pieces meet the picture carries on. */
+  private lay(m: THREE.Mesh) { const p = m.geometry.attributes.position, u = m.geometry.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) + m.position.x, -p.getZ(i) - m.position.z); return m; }
   private ground() {
-    const grass = new THREE.MeshStandardMaterial({ map: noiseTex('#5f8040', ['#4c6c31', '#7c9a50', '#8aa35a', '#3f5d2a'], 5000, 3, [170, 170]), roughness: 1 });
+    const grass = made('grass', { roughness: 1 }), tar = made('tar', { roughness: 0.95 }), gravel = made('gravel', { roughness: 1 });
     this.flat(0, 0, 900, 900, 0, grass);
-    const tar = (r: [number, number]) => new THREE.MeshStandardMaterial({ map: noiseTex('#4a4b4d', ['#3a3b3d', '#5f6062', '#6a6a6a'], 5000, 2, r), roughness: 0.95 });
-    this.flat(0, 0, 560, 10, 0.03, tar([90, 2]));
-    for (const { dx } of STREETS) { this.flat(162 + dx, -42.5, 8, 75, 0.028, tar([2, 12])); const bulb = new THREE.Mesh(new THREE.CircleGeometry(13, 44).rotateX(-Math.PI / 2), tar([4, 4])); bulb.position.set(162 + dx, 0.027, -85); bulb.receiveShadow = true; this.add(bulb); } // room to swing a trailer around
-    const gravel = (r: [number, number]) => new THREE.MeshStandardMaterial({ map: noiseTex('#9a938a', ['#7d776e', '#b8b1a5', '#6b665e', '#c9c3b8'], 7000, 4, r), roughness: 1 });
-    this.flat(-130, -42.5, 59, 64, 0.02, gravel([12, 13])); this.flat(-130, -7.5, 9, 6, 0.025, gravel([2, 1]));
+    this.flat(0, 0, 560, 10, 0.03, tar);
+    for (const { dx } of STREETS) { this.flat(162 + dx, -42.5, 8, 75, 0.028, tar); const bulb = new THREE.Mesh(new THREE.CircleGeometry(13, 44).rotateX(-Math.PI / 2), tar); bulb.position.set(162 + dx, 0.027, -85); bulb.receiveShadow = true; this.add(this.lay(bulb)); } // room to swing a trailer around
+    this.flat(-130, -42.5, 59, 64, 0.02, gravel); this.flat(-130, -7.5, 9, 6, 0.025, gravel);
     const line = new THREE.MeshStandardMaterial({ color: '#e8c33f', roughness: 0.8 }), n = 70;
     const dash = new THREE.InstancedMesh(new THREE.BoxGeometry(3, 0.01, 0.14), line, n), m = new THREE.Matrix4();
     for (let i = 0; i < n; i++) dash.setMatrixAt(i, m.makeTranslation(-276 + i * 8, 0.04, 0)); this.add(dash);
@@ -167,14 +168,14 @@ export class World {
       const wood = f.town ? this.grey : M.wood, dark = f.town ? this.grey : M.woodDark, at = post.map(ft => along(Math.min(ft, total), 0, F));
       at.forEach(p => { g.add(box(0.1, 1.95, 0.1, wood, p.x, 0.97, p.z)); solids.push({ x0: p.x - 0.1, x1: p.x + 0.1, z0: p.z - 0.1, z1: p.z + 0.1 }); });
       for (let i = 1; i < at.length - 1; i++) { const a = at[i], b = at[i + 1], len = a.distanceTo(b), bay = new THREE.Group(), n = Math.ceil(len / 0.3); bay.position.copy(a); bay.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z));
-        bay.add(...[0.3, 0.98, 1.66].map(y => box(0.045, 0.09, len, dark, 0.07, y, -len / 2)), box(0.04, 1.8, len - 0.02, wood, 0.115, 0.98, -len / 2)); g.add(bay);
+        bay.add(...[0.3, 0.98, 1.66].map(y => box(0.045, 0.09, len, dark, 0.07, y, -len / 2)), box(0.04, 1.8, len - 0.02, f.town ? M.greySlab : M.slab, 0.115, 0.98, -len / 2)); g.add(bay);
         for (let k = 0; k <= n; k++) { const q = a.clone().lerp(b, k / n); solids.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); } }
       const gate = gateFrame({ ...look(), chain: false, picket: false, main: wood, dark }), hinge = new THREE.Group(); gate.position.set(0.1, 0.02, -0.08); hinge.add(gate); hinge.position.copy(at[0]); const yaw = yawAt(1, F); hinge.rotation.y = yaw + 1.2; g.add(hinge); // left standing open
       const gs: Box2[] = []; for (let k = 1; k < 4; k++) { const q = at[0].clone().lerp(at[1], k / 4); gs.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); }
       g.traverse(o => { o.castShadow = true; }); for (let i = 1; i < at.length; i++) { const s = grounded(0.9, at[i - 1].distanceTo(at[i]) + 0.3); s.position.lerpVectors(at[i - 1], at[i], 0.5).setY(0.056); s.rotation.y = Math.atan2(at[i].x - at[i - 1].x, at[i].z - at[i - 1].z); if (i > 1) g.add(s); } this.scene.add(g); this.solids.push(...solids); return { g, solids, hinge, yaw, gate: gs, open: true, at: at[0].clone().lerp(at[1], 0.5) };
     });
   }
-  private grey = new THREE.MeshStandardMaterial({ color: '#9b9588', roughness: 1 });
+  private grey = M.grey;
   /** The gate of a standing fence within reach, or -1. */
   gateNear(p: THREE.Vector3, r: number) { return this.built.findIndex(b => Math.hypot(p.x - b.at.x, p.z - b.at.z) < r); }
   gateOpenAt(i: number) { return this.built[i].open; }
@@ -209,7 +210,7 @@ export class World {
     jb.position.set(-150.68, 1.6, -50); jb.rotation.y = Math.PI / 2; this.add(jb, box(0.06, 1.42, 2.32, M.wood, -150.73, 1.6, -50));
     // material piles
     const P = PILES, stack = (c: THREE.Vector3, nx: number, ny: number, w2: number, h2: number, len: number, mat: THREE.Material) => {
-      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(len, h2 * 0.94, w2 * 0.94), mat, nx * ny);
+      const im = new THREE.InstancedMesh(cutFrom(new THREE.BoxGeometry(len, h2 * 0.94, w2 * 0.94), [len, h2, w2]), mat, nx * ny);
       for (let i = 0; i < nx * ny; i++) im.setMatrixAt(i, m.makeTranslation(c.x + (rnd() - 0.5) * 0.06, 0.2 + h2 * (((i / nx) | 0) + 0.5), c.z + (i % nx - (nx - 1) / 2) * w2));
       im.castShadow = im.receiveShadow = true; im.userData.wood = im.geometry; this.add(im); this.stacks.push(im);
       for (const x of [-len / 3, len / 3]) this.add(box(0.12, 0.2, nx * w2, M.woodDark, c.x + x, 0.1, c.z));
@@ -227,13 +228,13 @@ export class World {
   }
 
   private vanDuzen() {
-    const gravel = new THREE.MeshStandardMaterial({ map: noiseTex('#a39a8b', ['#857d70', '#c2b8a6', '#6f685d'], 6000, 4, [3, 22]), roughness: 1 }), pad = gravel.clone(); pad.map = gravel.map!.clone(); pad.map.repeat.set(10, 8);
+    const gravel = made('gravel', { color: '#fff3e2', roughness: 1 }), pad = gravel;
     this.flat(VD.lane, -45, 7, 80, 0.022, gravel); this.flat(-184, -97, 40, 30, 0.024, pad); this.flat(-189, -48, 24, 46, 0.02, pad);
     this.sign(-181.5, -9, ['VAN DUZEN', 'LAWN CARE'], '#1f5a34', '#ffffff', 2.6, 1.1, 0, 1.9);
     // barn
-    const barn = new THREE.Group(), red = new THREE.MeshStandardMaterial({ color: '#8b2a20', roughness: 0.85 }), white = new THREE.MeshStandardMaterial({ color: '#eee9dd', roughness: 0.8 }), tin = new THREE.MeshStandardMaterial({ color: '#8f979b', roughness: 0.4, metalness: 0.6 });
+    const barn = new THREE.Group(), red = made('boards', { color: '#a8352a', roughness: 0.85 }), white = new THREE.MeshStandardMaterial({ color: '#eee9dd', roughness: 0.8 }), tin = new THREE.MeshStandardMaterial({ color: '#8f979b', roughness: 0.4, metalness: 0.6 });
     const sh = new THREE.Shape(); [[-6, 0], [6, 0], [6, 4.6], [4.1, 7.4], [0, 9.2], [-4.1, 7.4], [-6, 4.6]].forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y)));
-    const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 17, bevelEnabled: false }), red); shell.position.z = -8.5; shell.castShadow = shell.receiveShadow = true; barn.add(shell);
+    const shell = new THREE.Mesh(alongRun(new THREE.ExtrudeGeometry(sh, { depth: 17, bevelEnabled: false })), red); shell.position.z = -8.5; shell.castShadow = shell.receiveShadow = true; barn.add(shell);
     for (const s of [-1, 1]) for (const [x0, y0, x1, y1] of [[6.4, 4.2, 4.1, 7.5], [4.1, 7.5, 0, 9.35]]) { const L = Math.hypot(x1 - x0, y1 - y0), r = box(L + 0.1, 0.12, 18, tin, s * (x0 + x1) / 2, (y0 + y1) / 2, 0); r.rotation.z = -s * Math.atan2(y1 - y0, x0 - x1); barn.add(r); }
     barn.add(box(4.2, 4, 0.12, white, 0, 2, 8.52), box(3.9, 3.7, 0.16, red, 0, 1.95, 8.52)); for (const a of [-0.76, 0.76]) { const c = box(0.2, 5.1, 0.2, white, 0, 1.95, 8.55); c.rotation.z = a; barn.add(c); } barn.add(box(1.4, 1.4, 0.15, white, 0, 6.4, 8.52));
     barn.position.set(-204, 0, -30); barn.rotation.y = Math.PI / 2; this.add(barn); this.solid(-204, -30, 17.6, 12.6); this.shade.push([-204, -30, 21, 16], [-202, -60, 21, 21], [CRATES.wood.x, CRATES.wood.z, 6.4, 11], [CRATES.stone.x, CRATES.stone.z, 6.4, 11], [-191.5, -40, 3.6, 5]);
@@ -268,6 +269,7 @@ export class World {
   }
 
   private street() {
+    reseed(1852237053);
     const walls = ['#c9b79c', '#a3b1b5', '#b58a70', '#d8d2c2', '#8d9c86', '#9a8f9c'], roofs = ['#4b4745', '#5d4a40', '#3d454d'];
     const houses: [number, number, number][] = [];
     for (let i = 0; i < 11; i++) houses.push([-150 + i * 34, 24, Math.PI]);
@@ -289,8 +291,8 @@ export class World {
     for (const { dx } of STREETS) spots.push([205 + dx, -42, 1.2], [194 + dx, -46, 1], [211 + dx, -12, 0.8]);
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.22, 2.6, 7), M.dirt, spots.length);
     const leafG = mergeVertices(new THREE.IcosahedronGeometry(1, 3).deleteAttribute('normal').deleteAttribute('uv')), p = leafG.attributes.position; // lumpy crowns
-    for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), k = 1 + 0.16 * Math.sin(v.x * 7 + v.y * 5) * Math.cos(v.z * 6); p.setXYZ(i, v.x * k, v.y * k, v.z * k); } leafG.computeVertexNormals();
-    const leaf = new THREE.InstancedMesh(leafG, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), spots.length * 3);
+    for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), k = 1 + 0.16 * Math.sin(v.x * 7 + v.y * 5) * Math.cos(v.z * 6); p.setXYZ(i, v.x * k, v.y * k, v.z * k); } leafG.computeVertexNormals(); leafG.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => [p.getX(i) * 0.8 + p.getZ(i) * 0.5, p.getY(i) * 0.9 - p.getZ(i) * 0.6]).flat(), 2));
+    const leaf = new THREE.InstancedMesh(leafG, made('leaf', { roughness: 1 }), spots.length * 3);
     const o = new THREE.Object3D(), c = new THREE.Color();
     spots.forEach(([x, z, s], i) => { this.shade.push([x, z, 4.6 * s, 4.6 * s]);
       o.rotation.set(0, rnd() * 6, 0); o.position.set(x, 1.3 * s, z); o.scale.setScalar(s); o.updateMatrix(); trunk.setMatrixAt(i, o.matrix);

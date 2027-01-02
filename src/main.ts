@@ -17,6 +17,7 @@ import { tipFor } from './coach';
 import { Traffic } from './traffic';
 import { fillLoad, Truck } from './truck';
 import { $, Input, sheet, sheetOpen, Sound, toast } from './ui';
+import { flatten } from './surface';
 import { along, local, PIN, setPins, setStakes, BOARD, BUTTON, CRATES, CUSTOMER, DROP, DUMP, GATE, inYard, lot, PILES, SCRAP, setLot, SITE, World, YARD, YARDGUY } from './world';
 
 interface Profile extends B.Books { xp: number; clean: number; best: number; bestBy: Record<string, number>; owned: string[]; day: number; links: Record<number, 'down' | 'gate'>; built: Built[]; town: number[]; seen: string[]; noTips: boolean }
@@ -868,14 +869,14 @@ const phone = matchMedia('(pointer:coarse)').matches; let ratio = Math.min(devic
 renderer.shadowMap.autoUpdate = false; if (phone) world.sun.shadow.mapSize.set(1024, 1024);
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
-let last = performance.now(), avg = 16, crashes = 0;
+let last = performance.now(), avg = 16, drops = 0, crashes = 0;
 function frame(t: number) {
   const ms = t - last; last = t;
   try { step(Math.min(0.05, ms / 1000)); crashes = 0; } catch (e) { console.error(e); if (++crashes > 3) { crashes = 0; wipe(); toast('Something broke, so the day was reset.', 'bad', 6000); } } // never leave the game frozen
   if (rain.visible) { const g = rain.geometry.attributes.position as THREE.BufferAttribute, a = g.array as Float32Array, d = 0.016 * 19; for (let i = 0; i < a.length; i += 6) { a[i + 1] -= d; a[i + 4] -= d; if (a[i + 4] < 0) { const y = 20 + Math.random() * 2; a[i + 1] = y; a[i + 4] = y - 1.1; } } g.needsUpdate = true; rain.position.set(camera.position.x, 0, camera.position.z); }
   renderer.shadowMap.needsUpdate = tick++ % shadowEvery === 0; renderer.render(world.scene, camera);
-  // drop resolution if the phone is struggling
-  if (ms < 200) avg += (ms - avg) * 0.05; if (avg > 27) { if (++slow > 40) { slow = 0; if (ratio > 0.8) { ratio = Math.max(0.8, ratio - 0.3); resize(); } else shadowEvery = 5; } } else slow = 0;
+  // if the phone is struggling: a softer picture first, then no bumps, then softer again
+  if (ms < 200) avg += (ms - avg) * 0.05; if (avg > 27) { if (++slow > 40) { slow = 0; if (drops++ === 1) flatten(); else if (ratio > 0.8) { ratio = Math.max(0.8, ratio - 0.3); resize(); } else shadowEvery = 5; } } else slow = 0;
 }
 
 restore(); syncWorld(); resize();
@@ -888,4 +889,4 @@ $('bClip').onclick = clipboard; $('bCall').onclick = () => { const s = A.calling
 input.onKey = k => { if (!started) return; if (k === 'KeyC') clipboard(); if (k === 'KeyQ') { if (driving) { if (Math.abs(truck.v) < 1) exit(); } else { const e = actions().find(x => x?.label === 'Drive the truck'); e?.tap?.(); } } };
 addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
 renderer.setAnimationLoop(frame);
-if (DEBUG) Object.assign(window, { sim: { B, pickJob, booksSheet, boardSheet, newDay, report, JOB, lot, makeBoard, setLink, syncWorld, spots: { SITE, DROP, SCRAP, CUSTOMER }, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, clipboard, staffSheet, hands, assign, J, F, A, O, BUCKET, sendSheet, callSheet, get fix() { return fix; }, get riding() { return riding; }, get carry() { return carry; }, get tug() { return tug; }, get saw() { return saw; }, get pushing() { return pushing; }, get gun() { return gun; }, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => { renderer.shadowMap.needsUpdate = true; renderer.render(world.scene, camera); }, frame, stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
+if (DEBUG) Object.assign(window, { sim: { flatten, B, pickJob, booksSheet, boardSheet, newDay, report, JOB, lot, makeBoard, setLink, syncWorld, spots: { SITE, DROP, SCRAP, CUSTOMER }, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, clipboard, staffSheet, hands, assign, J, F, A, O, BUCKET, sendSheet, callSheet, get fix() { return fix; }, get riding() { return riding; }, get carry() { return carry; }, get tug() { return tug; }, get saw() { return saw; }, get pushing() { return pushing; }, get gun() { return gun; }, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => { renderer.shadowMap.needsUpdate = true; renderer.render(world.scene, camera); }, frame, stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });

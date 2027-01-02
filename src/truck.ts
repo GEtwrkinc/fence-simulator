@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cutFrom } from './surface';
 import { DRIVE, TOW, TRUCKS, TruckSpec } from './config';
 import { Bed } from './job';
 import type { Look } from './models';
@@ -47,7 +48,7 @@ function meshRolls(n: number, L: Look) { return Array.from({ length: n }, (_, i)
 /** Stacks material into a group. Used by the truck, the delivery flatbed and the pile on site. */
 export function fillLoad(g0: THREE.Group, b: Bed, pipeLen = 3.6) {
   g0.clear(); const L = look(), steel = L.chain;
-  const row = (n: number, per: number, w: number, h: number, len: number, mat: THREE.Material, x: number, y: number, z = 0.0) => { if (!n) return; const im = new THREE.InstancedMesh(steel ? pipeGeo(h * 0.47, len, 'z') : new THREE.BoxGeometry(w * 0.94, h * 0.92, len), mat, n), m = new THREE.Matrix4(); for (let i = 0; i < n; i++) im.setMatrixAt(i, m.makeTranslation(x + (i % per) * w, y + h * (((i / per) | 0) + 0.5), z)); im.castShadow = true; g0.add(im); };
+  const row = (n: number, per: number, w: number, h: number, len: number, mat: THREE.Material, x: number, y: number, z = 0.0) => { if (!n) return; const im = new THREE.InstancedMesh(steel ? pipeGeo(h * 0.47, len, 'z') : cutFrom(new THREE.BoxGeometry(w * 0.94, h * 0.92, len), [w, h, len]), mat, n), m = new THREE.Matrix4(); for (let i = 0; i < n; i++) im.setMatrixAt(i, m.makeTranslation(x + (i % per) * w, y + h * (((i / per) | 0) + 0.5), z)); im.castShadow = true; g0.add(im); };
   row(b.posts, 4, steel ? 0.085 : 0.11, steel ? 0.08 : 0.11, 2.7, L.main, -0.72, 0, -0.35); row(b.rails, 4, steel ? 0.06 : 0.1, 0.05, steel ? pipeLen : 2.4, L.dark, -0.2, 0, steel ? 1 - pipeLen / 2 : -0.2); if (steel && b.boards > 0) g0.add(...meshRolls(Math.ceil(b.boards / MESH_ROLL), L)); else if (!steel) row(Math.ceil(b.boards / 2), 5, 0.15, 0.03, L.picket ? 1.2 : 1.85, L.main, 0.2, 0);
   // bags sit on whatever is really under them, or on the ground
   const pile = { posts: Math.ceil(b.posts / 4) * (steel ? 0.08 : 0.11), rails: Math.ceil(b.rails / 4) * 0.05, boards: steel ? Math.ceil(b.boards / MESH_ROLL / 2) * 0.32 : Math.ceil(Math.ceil(b.boards / 2) / 5) * 0.03 };

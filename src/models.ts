@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { JOB } from './config';
 import { grounded } from './look';
+import { alongRun, cutFrom, made } from './surface';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-export const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+let dice = 7; export const rnd = () => (dice = (dice * 16807) % 2147483647) / 2147483647;
+/** Start the dice from a set spot, so the trees stand where they always have whatever gets drawn before them. */
+export const reseed = (s: number) => { dice = s; };
 
 /** Small procedural textures, so there are no image files to load. */
 export function noiseTex(base: string, specks: string[], n: number, size: number, repeat: [number, number]) {
@@ -18,16 +21,6 @@ export function noiseTex(base: string, specks: string[], n: number, size: number
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
-}
-function woodTex() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 256;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#c49a66'; g.fillRect(0, 0, 64, 256);
-  for (let i = 0; i < 70; i++) {
-    g.strokeStyle = rnd() > 0.5 ? '#8f6537' : '#dcb888'; g.globalAlpha = 0.12 + rnd() * 0.25; g.lineWidth = 0.5 + rnd() * 1.5;
-    const x = rnd() * 64; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 5, 80, x - 5, 170, x + 2, 256); g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 export function textTex(lines: string[], bg: string, fg: string, w = 512, h = 256) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -45,15 +38,15 @@ export function textTex(lines: string[], bg: string, fg: string, w = 512, h = 25
 
 const std = (color: string | number, rough = 0.8, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
 export const M = {
-  wood: new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.85 }),
-  woodDark: new THREE.MeshStandardMaterial({ map: woodTex(), color: '#cfae86', roughness: 0.9 }),
+  wood: made('wood', { roughness: 0.85 }), woodDark: made('wood', { color: '#cfae86' }), cedar: made('wood', { color: '#d9895a', roughness: 0.85 }), cedarDark: made('wood', { color: '#b5683f' }),
+  grey: made('wood', { color: '#a8a8ae', roughness: 1 }), slab: made('boards'), greySlab: made('boards', { color: '#a8a8ae', roughness: 1 }), cedarSlab: made('boards', { color: '#d9895a' }),
   paint: new THREE.MeshPhysicalMaterial({ color: '#16385f', roughness: 0.35, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12 }),
   glass: std('#10161c', 0.08, 0.6), black: std('#17181a', 0.7), rubber: std('#1b1b1c', 0.95),
   chrome: std('#c9ced3', 0.22, 0.95), galv: std('#9aa3a8', 0.45, 0.7), orange: std('#ef6c1a', 0.6),
-  concrete: std('#a9a69e', 0.95), bag: std('#d8cfb8', 0.95), dirt: std('#5d4430', 1), red: std('#a31515', 0.4), lamp: new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff3d0', emissiveIntensity: 0.6 }),
+  concrete: made('concrete', { roughness: 0.95 }), bag: std('#d8cfb8', 0.95), dirt: std('#5d4430', 1), red: std('#a31515', 0.4), lamp: new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff3d0', emissiveIntensity: 0.6 }),
 };
 
-const CEDAR = M.wood.clone(), CEDAR_DARK = M.woodDark.clone(), BLACK = std('#1d1f22', 0.55, 0.4); CEDAR.color.set('#d9895a'); CEDAR_DARK.color.set('#b5683f');
+const BLACK = std('#1d1f22', 0.55, 0.4);
 /** Diamonds of wire. White where there is wire, so the colour comes from the material and it fades out evenly far away. */
 const wire = (() => { const c = document.createElement('canvas'), n = 128; c.width = c.height = n; const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.strokeStyle = '#fff'; g.lineWidth = 12; for (const o of [-n, 0, n]) { g.beginPath(); g.moveTo(o - 9, -9); g.lineTo(o + n + 9, n + 9); g.moveTo(o + n + 9, -9); g.lineTo(o - 9, n + 9); g.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; })();
 const net = (c: string) => new THREE.MeshStandardMaterial({ color: c, alphaMap: wire, transparent: true, metalness: 0.3, roughness: 0.5, side: THREE.DoubleSide, depthWrite: false }), NET = net('#d3dadd'), NET_BLACK = net('#1b1d20');
@@ -65,11 +58,11 @@ export function netLength(m: THREE.Mesh, len: number) { const p = m.geometry.att
 /** What the material for the job on the go is made of: wood or steel, and which grade. The fence, the piles, the truck and the delivery all go by this. */
 export function look() {
   const chain = JOB.kind === 'chain', black = JOB.grade === 'black', cedar = JOB.grade === 'cedar', steel = black ? BLACK : M.galv;
-  return { chain, picket: JOB.kind === 'picket', main: chain ? steel : cedar ? CEDAR : M.wood, dark: chain ? steel : cedar ? CEDAR_DARK : M.woodDark, net: black ? NET_BLACK : NET, sig: `${JOB.kind}${JOB.grade}` };
+  return { chain, picket: JOB.kind === 'picket', main: chain ? steel : cedar ? M.cedar : M.wood, dark: chain ? steel : cedar ? M.cedarDark : M.woodDark, net: black ? NET_BLACK : NET, sig: `${JOB.kind}${JOB.grade}` };
 }
 export type Look = ReturnType<typeof look>;
 export function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0, r = 0) {
-  const m = new THREE.Mesh(r ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), mat);
+  const m = new THREE.Mesh(cutFrom(r ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), [w, h, d], x * 3.1 + y * 5.7 + z * 2.3 + 99), mat);
   m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m;
 }
 /** Round pipe lying along x, y or z. Chain link is all pipe. */
@@ -262,10 +255,10 @@ export function swing(p: Person, phase: number, amt: number) {
 }
 
 export function makeHouse(wall: string, roof: string, w = 12, d = 9) {
-  const g = new THREE.Group(), wm = std(wall, 0.9), rm = std(roof, 0.95), trim = std('#f2efe8', 0.7);
+  const g = new THREE.Group(), wm = made('siding', { color: wall }), rm = made('shingle', { color: new THREE.Color(roof).multiplyScalar(1.5), roughness: 0.95 }), trim = std('#f2efe8', 0.7);
   g.add(box(w, 3.1, d, wm, 0, 1.75, 0), box(w + 0.2, 0.4, d + 0.2, M.concrete, 0, 0.2, 0));
   const s = new THREE.Shape(); s.moveTo(-d / 2 - 0.5, 0); s.lineTo(d / 2 + 0.5, 0); s.lineTo(0, 2.5);
-  const rg = new THREE.ExtrudeGeometry(s, { depth: w + 0.9, bevelEnabled: false }); rg.translate(0, 0, -(w + 0.9) / 2); rg.rotateY(Math.PI / 2);
+  const rg = alongRun(new THREE.ExtrudeGeometry(s, { depth: w + 0.9, bevelEnabled: false })); rg.translate(0, 0, -(w + 0.9) / 2); rg.rotateY(Math.PI / 2);
   const r = new THREE.Mesh(rg, rm); r.position.y = 3.3; r.castShadow = r.receiveShadow = true; g.add(r);
   for (const side of [1, -1]) for (const x of [-w * 0.32, w * 0.32]) g.add(box(1.8, 1.3, 0.1, trim, x, 1.95, side * d / 2), box(1.6, 1.1, 0.14, M.glass, x, 1.95, side * d / 2), box(0.05, 1.1, 0.17, trim, x, 1.95, side * d / 2));
   g.add(box(1.15, 2.2, 0.1, trim, 0, 1.45, d / 2), box(0.95, 2.05, 0.15, std('#7c2f22', 0.6), 0, 1.4, d / 2), box(2.4, 0.3, 1.4, M.concrete, 0, 0.15, d / 2 + 0.7));

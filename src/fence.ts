@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FT, JOB, PER, PICKET } from './config';
 import { isBig, Job, meshed, postsAt, railsAlong, spacerFor } from './job';
 import { grounded } from './look';
+import { cutFrom } from './surface';
 import { box, look, M, makePlug, netLength, netPanel, pipe } from './models';
 import { along, Box2, gateFrame, LAY, PIN, yawAt } from './world';
 
@@ -35,13 +36,13 @@ export class FenceView {
   setJob() {
     if (this.old.length) this.root.remove(...this.old, ...this.panels.flat()); this.old = []; this.panels = []; this.sig = '';
     JOB.oldPosts.forEach((ft, i) => { // leaning old posts, footing still in the ground
-      const g = onLine(ft, PIN), plug = makePlug(isBig(i)), grey = new THREE.MeshStandardMaterial({ color: '#8b857a', roughness: 1 }); plug.position.y = -0.36; g.add(plug, box(0.1, 1.25, 0.1, grey, 0, 0.62, 0)); g.rotation.x = 0.1 * (i - 1); g.rotation.z = 0.13; this.old.push(g);
+      const g = onLine(ft, PIN), plug = makePlug(isBig(i)), grey = M.grey; plug.position.y = -0.36; g.add(plug, box(0.1, 1.25, 0.1, grey, 0, 0.62, 0)); g.rotation.x = 0.1 * (i - 1); g.rotation.z = 0.13; this.old.push(g);
     });
     if (JOB.oldPosts.length) for (let i = 0; i < 4; i++) { // the old fence, grey and leaning, in four stretches
-      const q = JOB.actualFt / 4, grey = new THREE.MeshStandardMaterial({ color: i % 2 ? '#a9a396' : '#9b9588', roughness: 1 }), cuts = [i * q, (i + 1) * q], pieces: THREE.Group[] = []; let c = 0;
+      const q = JOB.actualFt / 4, grey = M.grey, cuts = [i * q, (i + 1) * q], pieces: THREE.Group[] = []; let c = 0;
       for (const r of JOB.runs.slice(0, -1)) { c += r; if (c > cuts[0] + 0.5 && c < cuts[cuts.length - 1] - 0.5) cuts.splice(cuts.length - 1, 0, c); } // a stretch that turns a corner is drawn in two pieces
       for (let k = 0; k + 1 < cuts.length; k++) { const len = (cuts[k + 1] - cuts[k]) * FT, g = onLine((cuts[k] + cuts[k + 1]) / 2, PIN);
-        g.add(box(0.03, 1.55, len - 0.06, grey, 0, 0.85, 0), box(0.06, 0.09, len, grey, 0.04, 0.45, 0), box(0.06, 0.09, len, grey, 0.04, 1.3, 0));
+        g.add(box(0.03, 1.55, len - 0.06, M.greySlab, 0, 0.85, 0), box(0.06, 0.09, len, grey, 0.04, 0.45, 0), box(0.06, 0.09, len, grey, 0.04, 1.3, 0));
         for (let n = 0; n < 2; n++) g.add(box(0.1, 1.7, 0.1, grey, 0.05, 0.85, (n - 0.5) * len * 0.5));
         g.add(grounded(0.9, len)); g.userData.lean = 0.05 - 0.03 * i; pieces.push(g); }
       this.panels.push(pieces);
@@ -83,10 +84,10 @@ export class FenceView {
         im = new THREE.InstancedMesh(new THREE.TorusGeometry(0.034, 0.006, 6, 12), M.chrome, TIES); const post = new THREE.Matrix4().makeRotationX(Math.PI / 2);
         for (let k = 0; k < TIES; k++) { k < 6 ? im.setMatrixAt(k, m.makeTranslation(0.012, TOP, -len * (k + 0.5) / 6)) : im.setMatrixAt(k, m.makeTranslation(0.012, 1.25 - (k - 6) * 0.35, -len).multiply(post)); }
       } else if (kind === 'picket') { // one row, a gap between each
-        im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, 1.15, 0.09), wood, n);
+        im = new THREE.InstancedMesh(cutFrom(new THREE.BoxGeometry(0.02, 1.15, 0.09), [0.02, 1.15, 0.09]), wood, n);
         for (let k = 0; k < n; k++) { im.setMatrixAt(k, m.makeTranslation(0.105, 0.62, -len * (k + 0.5) / n)); im.setColorAt(k, c.setScalar(0.86 + ((k * 37) % 10) / 55)); }
       } else { // board on board: back row first, then the front row over the gaps
-        im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, 1.8, 0.145), wood, n);
+        im = new THREE.InstancedMesh(cutFrom(new THREE.BoxGeometry(0.02, 1.8, 0.145), [0.02, 1.8, 0.145]), wood, n);
         for (let k = 0; k < n; k++) { const back = k < n / 2, t = (k % (n / 2) + (back ? 0.25 : 0.75)) / (n / 2); im.setMatrixAt(k, m.makeTranslation(back ? 0.105 : 0.128, 0.98, -len * t)); im.setColorAt(k, c.setScalar(0.86 + ((k * 37) % 10) / 55)); }
       }
       im.castShadow = im.receiveShadow = true; im.frustumCulled = false; g.add(...rails, im); if (!chain) { const s = grounded(kind === 'picket' ? 0.5 : 0.8, len + 0.3, 0.115, -len / 2); im.userData.shade = s; g.add(s); } this.bays.push({ g, rails, boards: im, net });
