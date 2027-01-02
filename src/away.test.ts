@@ -42,6 +42,7 @@ describe('sending somebody to run a job', () => {
     const end = (j: J.Job) => { const b = books(hand('carpenter', 5)), s = B.sign(b, big, 3000); s.job = j; expect(A.sendOut(b, s, ['carpenter'])).toBe(true); s.away!.skill = 5; return A.scoreAway(s); };
     const good = end(dug(50, 0)), bad = end(dug(30, 3)); expect(good.score).toBeGreaterThan(95); expect(good.callback).toBe(false); expect(bad.score).toBeLessThan(50); expect(bad.callback).toBe(true); expect(JOB.id).toBe(CLASSIC.id);
     const b = books(hand('carpenter', 1)), s = B.sign(b, big, 3000); A.sendOut(b, s, ['carpenter']); while (!s.job) { b.day++; A.dayOut(b); } const was = A.scoreAway(s); A.callBack(s); A.sendOut(b, s, ['carpenter']); expect(A.scoreAway(s)).toEqual(was); expect(s.away!.mine).toBe(false);
+    s.away!.call = 'boards'; A.pickUp(b, s, 1); const told = A.scoreAway(s); expect(told.score).toBeLessThan(was.score); A.callBack(s); A.sendOut(b, s, ['carpenter']); expect(A.scoreAway(s)).toEqual(told);
   });
   it('you are not out of money while somebody is out earning, and they take the lumber out of your yard', () => {
     const b = books(hand('carpenter', 3)), s = B.sign(b, big, 3000); pickJob(big); B.buyAhead(b, s, J.lumberFor(big.actualFt)); pickJob(CLASSIC); expect(B.roomInYard(b)).toBe(false); A.sendOut(b, s, ['carpenter']); expect(B.roomInYard(b)).toBe(true);

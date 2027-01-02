@@ -278,7 +278,7 @@ function gateSheet() {
 }
 // ---------- pool fences ----------
 function heightSheet() {
-  sheet('How high off the ground?', `<p>The ground drops ${O.dip(JOB.id)} in from the high spot to the low spot. The fence runs level. How far off the ground is it at the high spot?</p><p>Stay as high as the rules let you, or the boards rot and the mower chews them.</p>`, [...O.HEIGHTS.map((n): Btn => [`${n} in`, () => { O.setHeight(job, n); sound.tone([392, 523]); toast(`Set at ${n} in. Grab the nailer and build it.`, 'good'); save(); }]), ['Look at the pool rules', () => sheet('Pool rules', poolRules(), [['Back', heightSheet]], true)]], true);
+  sheet('How high off the ground?', `<p>The ground drops ${O.dip(JOB.id)} in from the high spot to the low spot. The fence runs level. How far off the ground is it at the high spot?</p><p>Stay as high as the rules let you, or the bottom sits wet and the mower chews it.</p>`, [...O.HEIGHTS.map((n): Btn => [`${n} in`, () => { O.setHeight(job, n); sound.tone([392, 523]); toast(`Set at ${n} in. Grab the nailer and build it.`, 'good'); save(); }]), ['Look at the pool rules', () => sheet('Pool rules', poolRules(), [['Back', heightSheet]], true)]], true);
 }
 function latchSheet() {
   sheet('Where does the latch go?', '<p>Measure to the release, the part your hand works.</p>', [...O.LATCHES.map((n): Btn => [`${n} in off the ground`, () => { job.pool!.latch = n; B.post(prof, 'Self-closing hinges and a pool latch', -O.POOL.kit, JOB.id); sound.tone([330, 440]); save(); springSheet(); }]), ['Look at the pool rules', () => sheet('Pool rules', poolRules(), [['Back', latchSheet]], true)]], true);

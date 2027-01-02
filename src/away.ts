@@ -43,7 +43,7 @@ export const gearToday = (s: B.Signed) => s.spec.sub ? undefined : s.job ? lease
 /** Off they go. The material is paid for now; wages and gear come out day by day. */
 export function sendOut(b: B.Books, s: B.Signed, ids: string[]): boolean {
   const crew = free(b).filter(h => ids.includes(h.id)), cost = material(s); if (!crew.some(ready) || s.away || !B.canSpend(b, cost)) return false;
-  s.away = { crew: crew.map(h => h.id), hours: 0, mine: !!s.job && !s.dug, total: s.job?.hours ?? 0, skill: 0, ...s.dug, ...(s.asked ? { asked: s.asked } : {}), ...(s.job && !s.dug ? P.flaws(s.job) : {}) };
+  s.away = { crew: crew.map(h => h.id), hours: 0, mine: !!s.job, total: s.job?.hours ?? 0, skill: 0, ...s.dug, ...(s.asked ? { asked: s.asked } : {}), ...(s.job && !s.dug ? P.flaws(s.job) : {}) };
   B.post(b, `Material, for ${crew.map(h => h.name).join(' and ')}`, -cost, s.id); ringUp(b, s); return true;
 }
 /** Everything a call needs to know about the crew at work today. Nothing if nobody showed up. */
@@ -57,7 +57,7 @@ export const calling = (b: B.Books) => b.signed.find(s => s.away?.call);
 export function onPhone(b: B.Books, s: B.Signed) { const x = spot(b, s), c = s.away?.call; if (!x || !c) return; return { name: [...x.here].sort((p, q) => q.skill - p.skill)[0].name, says: P.CALLS[c].says(x), picks: P.CALLS[c].picks.map(p => p.label) }; }
 export function pickUp(b: B.Books, s: B.Signed, i: number): string { const x = spot(b, s); return x ? P.answer(x, i) : ''; }
 /** Call them off. Only once the posts are in, because nobody can pick up half a dig. */
-export function callBack(s: B.Signed): boolean { if (!s.away || !s.job || s.away.hours > 0) return false; s.asked = s.away.asked?.filter(k => k !== 'latch'); delete s.away; return true; }
+export function callBack(s: B.Signed): boolean { if (!s.away || !s.job || s.away.hours > 0) return false; s.asked = s.away.asked?.filter(k => k !== 'latch'); const { mine, skill, short, adj, flop, add } = s.away; s.dug = { mine, skill, short, adj, flop, add }; delete s.away; return true; } // what you told them on the phone still counts
 
 /** How it stands once somebody else has set the posts, so you could walk on and build it yourself. */
 function dugJob(s: B.Signed, skill: number): J.Job {
@@ -87,7 +87,7 @@ export function dayOut(b: B.Books): string[] {
     if (digging && !a.taped) { a.taped = true; if (s.spec.saidFt !== s.spec.actualFt && lead(here, 'dig') < AWAY.tapes) { a.short = true; B.post(b, 'A second delivery', -DELIVERY.fee, s.id); say.push(`${names} went by the customer's number at ${s.spec.address} and came up short. That was a second delivery.`); } }
     if (a.hours < stageHours(s) - 1e-6) continue;
     if (digging) {
-      const rock = s.spec.rock?.length ?? 0, more = rock && !a.asked?.includes('rock') && lead(here, 'dig') >= AWAY.asks ? B.changeOrder(b, s.spec, rock) : 0; s.job = dugJob(s, a.skill); s.dug = { skill: a.skill, short: a.short, adj: a.adj, flop: a.flop }; a.hours = 0; delete a.add;
+      const rock = s.spec.rock?.length ?? 0, more = rock && !a.asked?.includes('rock') && lead(here, 'dig') >= AWAY.asks ? B.changeOrder(b, s.spec, rock) : 0; s.job = dugJob(s, a.skill); s.dug = { mine: false, skill: a.skill, short: a.short, adj: a.adj, flop: a.flop }; a.hours = 0; delete a.add;
       say.push(`${names} set the posts at ${s.spec.address}.${more ? ` They hit rock and got $${more} more for it.` : ''} They build next.`); continue;
     }
     if (s.spec.pool) { b.pools = (b.pools ?? 0) + 1; if (a.pool === 'low' || (!a.pool && crewFails(s.id, a.skill))) { a.adj = (a.adj ?? 0) - 8; B.post(b, 'Pool inspector, second visit', -POOL.fee, s.id); say.push(`The pool at ${s.spec.address} failed inspection the first time. They fixed it, and the second visit cost you $${POOL.fee}.`); } }
