@@ -26,6 +26,7 @@ Plain, short, trade language. The in-game ledger is "the books". No brand names 
 - `src/config.ts`: every number worth tuning, job specs and the daily job board.
 - `src/job.ts`: job rules and scoring. No graphics. Tested in `src/job.test.ts`.
 - `src/biz.ts`: the company: leads, quotes, invoices, bank, equipment, wear, skills, reviews, weather. No graphics. Tested in `src/biz.test.ts`.
+- `src/coach.ts`: the first-job tips, one per stage.
 - `src/main.ts`, `src/ui.ts`: game loop, controls, screens, sound.
 - `src/world.ts`, `src/models.ts`, `src/fence.ts`, `src/truck.ts`, `src/rig.ts`, `src/traffic.ts`, `src/delivery.ts`, `src/helper.ts`: the 3D side.
 - Put new rules in `job.ts` or `biz.ts` with a test, then wire them into `main.ts`.
@@ -46,7 +47,9 @@ node e2e/play.cjs http://localhost:4173/ /tmp/shots ask report
 ```
 
 It should end with a score out of 100 and `page errors: []`. Environment switches pick the case:
-`JOB=0|1|2` (small, medium, long), `DAY=n` (which board and weather), `GRIND=1` (grind start, add `MM=1` to lease a Mammoth; without it the bot digs by hand), `HELPER=1`, `UP=1` (pitch the better material), `SHAPE=L|U`, `OWN=1|L` (a fence of your own), `AFTEROWN=1` (start a fence of your own and drop it first), `SLOPPY=1`.
+`JOB=0|1|2` (small, medium, long), `DAY=n` (which board and weather), `GRIND=1` (grind start, add `MM=1` to lease a Mammoth; without it the bot digs by hand), `HELPER=1` (hire both employees and hand them the work), `UP=1` (pitch the better material), `SHAPE=L|U`, `OWN=1|L` (a fence of your own), `AFTEROWN=1` (start a fence of your own and drop it first), `SLOPPY=1`.
+
+`node e2e/career.cjs http://localhost:4173/ 5` plays five grind jobs in a row and prints the money. Add `HELPER=1` for a crew.
 
 Add `?debug` to the game's address to get `window.sim` for poking at state.
 

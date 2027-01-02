@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyGear, DIG, DIRT, PER, JOB, CLASSIC, makeBoard, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
+import { WORK, WX, applyGear, DIG, DIRT, PER, JOB, CLASSIC, makeBoard, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
 import * as J from './job';
 
 const accept = (j: J.Job, re: boolean) => { J.accept(j, re); J.buyStone(j, 2); j.stone = 99; j.tear.forEach((_, i) => J.tearOut(j, i, 1)); J.loadOld(j); J.tossOld(j); j.stakes.forEach((_, k) => J.stake(j, k, [k, 0], 0.05)); };
@@ -208,5 +208,19 @@ describe('job', () => {
   it('wrong cuts never take more rails than there are', () => {
     pickJob(CLASSIC); const j = J.newJob(); accept(j, true); J.layout(j, 8); j.bed.rails = 4; j.ground.rails = 0;
     J.cutFirst(j, 1); J.cutFirst(j, 1); J.cutFirst(j, 1); expect(j.bed.rails).toBe(0); expect(j.badCuts).toBe(3);
+  });
+  it('an employee can be handed a chore and finishes what is half done', () => {
+    pickJob(CLASSIC); const mk = () => { const j = J.newJob(); J.accept(j, true); J.layout(j, J.sectionsFor(64)); j.marks = j.marks.map(() => 0); j.tear = [1, 1, 1, 1]; j.old = []; for (const m of ['posts', 'rails', 'boards', 'bags', 'gate'] as const) j.ground[m] = J.takeoff(64)[m]; j.stone = 10; return j; };
+    const ace: J.Mate = { id: 'a', name: 'A', role: 'carpenter', skill: 5 }, green: J.Mate = { id: 'g', name: 'G', role: 'labourer', skill: 1 }, j = mk(); j.crew = [ace]; expect(J.choresNow(j)).toEqual(['dig', 'set', 'dirt']); expect(J.choresNow(J.newJob())).toEqual([]);
+    J.dig(j, 2, 5, false); const half = j.holes[2].depth; expect(J.targets(j, 'dig')).toContain(2); while (J.targets(j, 'dig').length) J.mateDig(j, ace, J.targets(j, 'dig')[0], 0.5);
+    expect(half).toBeLessThan(48); expect(j.holes.every(h => h.depth >= 48 && h.depth <= 56)).toBe(true); expect(j.gasHit).toBe(false); expect(J.choresNow(j)).not.toContain('dig');
+    for (let k = 0; k < 50 && J.targets(j, 'set').length; k++) { if (!j.crewWet.a) J.mateMix(j, ace); J.mateSet(j, ace, J.targets(j, 'set')[0], 0); } expect(j.holes.every(h => h.set && J.isPlumb(h.lean))).toBe(true); expect(j.ground.bags).toBe(0); expect(j.stone).toBe(0); expect(j.wet).toBe(0);
+    const hours = (m: J.Mate) => { const x = mk(), h = x.hours; J.mateDig(x, m, 1, 1); return x.hours - h; }; expect(hours(green)).toBeGreaterThan(hours(ace) * 1.5);
+    const k = mk(); k.crew = [green]; k.holes.forEach(h => (h.depth = 50)); J.mateMix(k, green); expect(J.batchSize(k)).toBe(5); J.mateSet(k, green, 0, 0.1); expect(J.isPlumb(k.holes[0].lean)).toBe(false); expect(J.straighten(k, 0)).toBe(true); expect(J.isPlumb(k.holes[0].lean)).toBe(true); expect(J.straighten(k, 0)).toBe(false); k.holes[0].lean = 0.5; k.day = 2; expect(J.straighten(k, 0)).toBe(false); // the odd one leans, and it can be fixed the same day
+    j.day = 2; j.comp = true; j.cut = j.sections.length; J.build(j, 0, 0.5); while (J.targets(j, 'nail').length) J.mateBuild(j, ace, J.targets(j, 'nail')[0], 0.5); expect(j.sections.every(x => x >= 1)).toBe(true); expect(J.choresNow(j)).toEqual([]); expect(j.ground.boards).toBe(0);
+  });
+  it('hours lost to the weather are kept apart, and better gear takes hours off', () => {
+    pickJob(CLASSIC); const cost = () => { const j = J.newJob(); J.accept(j, true); J.layout(j, 8); const h = j.hours; J.dig(j, 0, 1, true); return [j.hours - h, j.wx]; };
+    const [dry, none] = cost(); WX.hours = 1.35; const [wet, lost] = cost(); WX.hours = 1; WORK.dig = 0.8; const [sharp] = cost(); WORK.dig = 1; expect(none).toBe(0); expect(wet - lost).toBeCloseTo(dry); expect(sharp).toBeCloseTo(dry * 0.8);
   });
 });

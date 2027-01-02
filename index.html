@@ -12,7 +12,10 @@
 <canvas id="view"></canvas>
 <div id="hud" hidden>
   <div id="arrow" hidden><svg viewBox="0 0 48 48" width="52" height="52"><path d="M24 4 L41 30 H30 V44 H18 V30 H7 Z" fill="#f26a1b" stroke="#1b2329" stroke-width="3" stroke-linejoin="round"/></svg><span id="arrowDist"></span></div>
+  <div id="left">
   <div id="goal"><b id="goalStage"></b><span id="goalText"></span><i id="goalDist"></i></div>
+  <div id="tip" hidden><span id="tipText"></span><div><button id="bTip">Got it</button><button id="bTipsOff">No more tips</button></div></div>
+  </div>
   <canvas id="map" width="240" height="240"></canvas>
   <div id="top"><button id="bClip">Clipboard</button><button id="bMute" aria-label="Sound">Sound on</button></div>
   <div id="speed" hidden><b id="kmh">0</b> km/h</div>
@@ -24,7 +27,7 @@
   <div id="acts"><button id="a2" hidden></button><button id="a1" hidden></button></div>
 </div>
 <div id="sheet" hidden><div class="paper" role="dialog" aria-modal="true"><div class="clip"></div><h2></h2><div class="body"></div><div class="btns"></div></div></div>
-<div id="start"><div><h1>Fence Simulator</h1><p>Load the truck, drive to site, build it right.</p><button id="go">Start the day</button><small id="keys">WASD to move or drive. Drag to look. E to use, F for the other choice, Q in and out of the truck, C for the clipboard.</small></div></div>
+<div id="start"><div><h1>Fence Simulator</h1><p>Load the truck, drive to site, build it right.</p><p id="goNote" hidden>You have a beat-up truck, a dump trailer and a little money. Find the work, build it right and grow the company.</p><div id="starts"><button id="go">Start the day</button><button id="goTest" hidden>Testing: start with everything</button></div><small id="keys">WASD to move or drive. Drag to look. E to use, F for the other choice, Q in and out of the truck, C for the clipboard.</small></div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

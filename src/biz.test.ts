@@ -26,24 +26,26 @@ describe('running the company', () => {
   it('nothing comes in until the invoice is sent, then it pays a day or two later', () => {
     const b = books(), j = makeBoard(3)[1]; B.quote(b, j, j.payout); const dep = b.won!.deposit, inv = B.bill(b, j, false)!;
     expect(inv.amt).toBe(j.payout - dep); expect(b.won).toBeNull();
-    for (let d = 0; d < 4; d++) { b.day++; B.morning(b); } expect(b.cash).toBe(B.START.grind + dep - 1000); expect(b.invoices.length).toBe(1);
+    for (let d = 0; d < 4; d++) { b.day++; B.morning(b); } expect(b.cash).toBe(B.START.grind + dep - 4 * B.TERMS.overhead); expect(b.invoices.length).toBe(1);
     B.send(b, inv); expect(inv.due - b.day).toBeGreaterThanOrEqual(1); expect(inv.due - b.day).toBeLessThanOrEqual(2);
-    b.day = inv.due; const paid = B.morning(b); expect(paid.length).toBe(1); expect(b.cash).toBe(B.START.grind + j.payout - 1250); expect(b.invoices.length).toBe(0); expect(B.jobNet(b, j.id)).toBe(j.payout);
+    b.day = inv.due; const paid = B.morning(b); expect(paid.length).toBe(1); expect(b.cash).toBe(B.START.grind + j.payout - 5 * B.TERMS.overhead); expect(b.invoices.length).toBe(0); expect(B.jobNet(b, j.id)).toBe(j.payout);
   });
   it('a callback gets money held back and costs your name', () => {
     const b = books(), j = makeBoard(3)[1]; B.quote(b, j, j.payout); const dep = b.won!.deposit, inv = B.bill(b, j, true)!;
     expect(inv.amt).toBeLessThan(j.payout - dep); expect(inv.note).toContain('held back');
-    expect(B.rate(b, 60, true)).toBeLessThan(0); expect(b.rep).toBe(38); expect(B.rate({ ...b }, 100, false, 0.05)).toBe(2); expect(B.rate({ ...b }, 100, false, 0.3)).toBe(-2); expect(B.leadCount(20)).toBe(2);
+    expect(B.rate(b, 60, true)).toBeLessThan(0); expect(b.rep).toBe(38); expect(B.rate({ ...b }, 100, false, 0.05)).toBe(2); expect(B.rate({ ...b }, 100, false, 0.3)).toBe(0); expect(B.leadCount(20)).toBe(2);
     const rush = { ...j, rush: true as const }, c = books(); B.quote(c, rush, 1000); expect(B.bill(c, rush, false, true)!.amt).toBe(1000 - 300 - 100); const calm = { ...j, rush: false }, d = books(); B.quote(d, calm, 1000); expect(B.bill(d, calm, false, true)!.amt).toBe(700); expect(B.rate(b, 100, false)).toBe(5); b.rep = 99; B.rate(b, 100, false); expect(b.rep).toBe(100);
   });
   it('the bank lends up to a limit that grows with jobs, and charges for it', () => {
     const b = books(); expect(B.creditLimit(b)).toBe(3000); for (let i = 0; i < 3; i++) expect(B.borrow(b)).toBe(true); expect(B.borrow(b)).toBe(false); expect(b.debt).toBe(3000); expect(b.cash).toBe(4200);
-    b.jobs = 4; expect(B.creditLimit(b)).toBe(5000); b.day++; B.morning(b); expect(b.cash).toBe(3920);
+    b.jobs = 4; expect(B.creditLimit(b)).toBe(5000); b.day++; B.morning(b); expect(b.cash).toBe(4170 - B.TERMS.overhead);
     expect(B.repay(b)).toBe(true); expect(b.debt).toBe(2000); b.cash = 0; expect(B.repay(b)).toBe(false);
-    B.post(b, 'Lumber', -500); expect(b.cash).toBe(-500); b.day++; B.morning(b); expect(b.cash).toBe(-500 - 250 - 20 - 24); // overhead, line interest, then the overdraft charge
+    B.post(b, 'Lumber', -500); expect(b.cash).toBe(-500); b.day++; B.morning(b); expect(b.cash).toBe(-500 - 180 - 20 - 21); // overhead, line interest, then the overdraft charge
   });
   it('crew are paid by the hour, and the estimate covers material', () => {
-    const b = books(); expect(B.wages(b, 10)).toBe(0); b.staff.push('labourer'); expect(B.wages(b, 10)).toBe(180); b.staff.push('carpenter'); expect(B.wages(b, 10)).toBe(460);
+    const b = books(); b.day = 8; expect(B.wages(b, 10, [])).toBe(0); const [l] = B.applicants(b), c = B.applicants(b).find(h => h.role === 'carpenter')!;
+    expect(B.hire(b, l)).toBe(true); expect(B.hire(b, { ...l, id: 'x' })).toBe(false); expect(B.wages(b, 10, [l])).toBe(Math.round(l.rate * 5)); B.hire(b, c); expect(B.wages(b, 12, [l, c])).toBe((l.rate + c.rate) * 4); expect(B.wages(b, 12, [c])).toBe(c.rate * 6); // you split the hours, and a no-show is not paid
+    expect(B.extraDays(11, 1)).toBe(0); expect(B.extraDays(15, 1)).toBe(1); expect(B.extraDays(15, 2)).toBe(0); expect(B.extraDays(23, 1)).toBe(2);
     pickJob(CLASSIC); const e = B.estimate(CLASSIC); expect(e).toBeGreaterThan(800); expect(e).toBeLessThan(CLASSIC.payout * 0.5);
   });
   it('it is always summer: mostly sun, some heat, some rain, and rain costs hours', () => {
@@ -92,5 +94,36 @@ describe('running the company', () => {
     const b = books(); B.quote(b, fair, 100); expect(B.changeOrder(b, fair, 2)).toBe(2 * B.TERMS.rock); expect(b.won!.price).toBe(100 + 2 * B.TERMS.rock);
     expect(B.changeOrder(b, fair, 2)).toBe(0); expect(b.won!.price).toBe(100 + 2 * B.TERMS.rock); // one ask per signed job, even after starting it over
     const c = books(); B.quote(c, cheap, 100); expect(B.changeOrder(c, cheap, 2)).toBe(0); expect(c.won!.price).toBe(100);
+  });
+  it('people differ in skill, pay and turning up, and the board of applicants changes', () => {
+    const all = Array.from({ length: 40 }, (_, w) => { const b = books(); b.day = w * 4; return B.applicants(b); }).flat();
+    expect(new Set(all.map(h => h.skill)).size).toBeGreaterThanOrEqual(4); expect(new Set(all.map(h => B.reference(h))).size).toBe(3); expect(all.every(h => h.rate > 8 && h.rate < 45 && h.sure > 0.7 && h.sure < 1)).toBe(true);
+    const mean = (l: B.Hand[]) => l.reduce((t, h) => t + h.rate, 0) / l.length, lab = all.filter(h => h.role === 'labourer'); expect(mean(lab.filter(h => h.skill >= 3))).toBeGreaterThan(mean(lab.filter(h => h.skill < 3)));
+    const flaky = { ...all[0], sure: 0.75 }, steady = { ...all[0], sure: 0.98 }, miss = (h: B.Hand) => { const b = books(); b.staff.push({ ...h }); for (b.day = 0; b.day < 100; b.day++) B.rollCall(b); return b.staff[0].missed; }; expect(miss(flaky)).toBeGreaterThan(14); expect(miss(steady)).toBeLessThan(10);
+  });
+  it('a good employee gets better, wants a raise, and quits without one', () => {
+    const b = books(), h = { ...B.applicants(b)[0], skill: 2 }; B.hire(b, h); const crew = [h], rate = h.rate; for (let i = 0; i < 4; i++) B.afterJob(b, crew); expect(b.staff[0].skill).toBe(3); expect(b.staff[0].want).toBe(rate + 2);
+    const kept = structuredClone(b); B.raise(kept, h.id); for (let i = 0; i < 3; i++) B.afterJob(kept, crew); expect(kept.staff.length).toBe(1); expect(kept.staff[0].rate).toBe(rate + 2);
+    for (let i = 0; i < 3; i++) B.afterJob(b, crew); expect(b.staff.length).toBe(0); expect(B.applicants(b).some(x => x.id === h.id)).toBe(false);
+    const c = books(); B.hire(c, h); c.staff[0].off = true; expect(B.rollCall(c).here).toEqual([]); for (let i = 0; i < 3; i++) B.afterJob(c, []); expect(c.staff.length).toBe(0);
+  });
+  it('buying beats leasing after about ten jobs, and a mid-job morning keeps the lease', () => {
+    for (const a of B.ASSETS) { const n = a.price * (1 - B.TERMS.resale) / a.lease; expect(n).toBeGreaterThan(8); expect(n).toBeLessThan(13); }
+    const b = books(); b.lease.push('build'); B.morning(b, true); expect(b.lease).toEqual(['build']); expect(b.cash).toBe(B.START.grind - B.TERMS.overhead); B.morning(b); expect(b.lease).toEqual([]);
+  });
+  it('you can go broke: the bank says no, bails you out once, and a job can be handed back', () => {
+    const b = books(); expect(B.canSpend(b, 2700)).toBe(true); expect(B.canSpend(b, 2701)).toBe(false); b.cash = -1000; expect(B.broke(b)).toBe(false); b.debt = 3000; expect(B.broke(b)).toBe(true); expect(B.broke({ ...b, assets: ['build'] })).toBe(false);
+    expect(B.bail(b)).toBe(true); expect(b.cash).toBe(2000); expect(b.debt).toBe(6000); expect(B.bail(b)).toBe(false);
+    const c = books(), j = makeBoard(3)[1]; B.sign(c, j, 1000); B.walkAway(c); expect(c.won).toBeNull(); expect(c.cash).toBe(B.START.grind); expect(c.rep).toBe(42); expect(c.lost).toContain(j.id);
+  });
+  it('a pitch for better material can fall flat, and then they will pay a bit less', () => {
+    const leads = Array.from({ length: 60 }, (_, d) => makeBoard(d)).flat().filter(j => !B.lead(j, 50).shopper), yes = leads.filter(j => B.pitch(books(), j)).length / leads.length; expect(yes).toBeGreaterThan(0.5); expect(yes).toBeLessThan(0.8);
+    const b = books(), j = leads.find(j => !B.pitch(books(), j))!, max = B.ceiling(b, j); B.pitch(b, j); expect(b.passed).toEqual([j.id]); expect(B.ceiling(b, j)).toBeLessThan(max);
+  });
+  it('a new company has a first job it can do alone with what it has', () => { const j = makeBoard(0)[0], b = books(); expect(j.oldPosts).toEqual([]); expect(B.quote(b, j, B.quotePrice(j, 1))).toBe(true); pickJob(j); expect(b.cash).toBeGreaterThan(B.estimate(j) + B.ASSETS[0].lease + B.TERMS.overhead); pickJob(CLASSIC); });
+  it('goals tick off once in the grind and stay done; testing has none', () => {
+    const b = books(); expect(B.checkGoals(b)).toEqual([]); expect(B.nextGoal(b)!.id).toBe('paid'); b.assets.push('build'); b.day = 4; expect(B.checkGoals(b).map(g => g.id)).toEqual(['trailer']); b.assets = []; expect(B.checkGoals(b)).toEqual([]); expect(b.goals.trailer).toBe(4);
+    const t = books('test'); t.cash = 1e6; expect(B.checkGoals(t)).toEqual([]); expect(B.nextGoal(t)).toBeUndefined();
+    b.assets = B.ASSETS.map(a => a.id); b.cash = 20000; b.rep = 90; b.reviews = Array.from({ length: 8 }, () => ({ day: 0, customer: '', stars: 5, text: '' })); B.post(b, 'Paid, x', 1); B.hire(b, { ...B.applicants(b)[0], jobs: 5 }); B.checkGoals(b); expect(B.allDone(b)).toBe(true);
   });
 });

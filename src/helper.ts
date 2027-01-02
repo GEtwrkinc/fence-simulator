@@ -1,36 +1,50 @@
 import * as THREE from 'three';
-import { HELPER, HOURS } from './config';
-import { Job } from './job';
+import { HELPER } from './config';
+import * as J from './job';
 import { box, M, makePerson, swing } from './models';
-import { Rig } from './rig';
-import { SITE } from './world';
+import { Rig, StoneCrew } from './rig';
 
-/** The hired hand. Day one runs the dirt to the dump trailer. Day two feeds you boards, so bays go up faster. */
+/** What an employee needs to know about the site to get on with it. */
+export interface Scene { rig: Rig; crew: StoneCrew; posts: THREE.Vector3[]; bay: (i: number) => THREE.Vector3; pile: (i: number) => THREE.Vector3; here: boolean; gunFree: boolean; taken: Set<string> }
+/** One employee on site. They keep at the chore they were given until there is none left, and pick up whatever is half done. */
 export class Helper {
-  p = makePerson('#d8c23a', '#f2f2f2'); root = this.p.root; load = 0; private ph = 0; private bucket = box(0.3, 0.26, 0.3, M.black, 0, -0.72, 0.1, 0.03);
-  constructor() { this.p.arms[0].add(this.bucket); this.root.visible = false; }
-  /** On site and working, so building goes faster. */
+  p: ReturnType<typeof makePerson>; root: THREE.Group; load = 0; busy = false; i = -1; c?: J.Chore; private t = 0; private ph = 0; private bucket = box(0.3, 0.26, 0.3, M.black, 0, -0.72, 0.1, 0.03);
+  constructor(public role: J.Mate['role'], shirt: string, private side: number) { this.p = makePerson(shirt, '#f2f2f2'); this.root = this.p.root; this.p.arms[0].add(this.bucket); this.root.visible = false; }
   get onSite() { return this.root.visible; }
-  /** Returns true the moment a load of dirt lands in the trailer. */
-  update(dt: number, j: Job, rig: Rig, zs: THREE.Vector3[]): boolean {
-    const tr = rig.cur.pos, here = j.helper && j.phase === 'active' && tr.distanceTo(SITE) < 45;
-    if (!here) { if (this.root.visible) { j.holes[0] && (j.holes[0].dirt += this.load); this.load = 0; } this.root.visible = false; return false; }
-    if (!this.root.visible) { this.root.visible = true; this.root.position.copy(rig.behind(7)); }
-    const pos = this.root.position; let goal: THREE.Vector3, work = false, dumped = false;
-    const i = j.holes.findIndex(h => h.set && h.dirt > 0);
-    if (j.day === 2) { goal = j.comp ? rig.beside(-3.2, 2.6) : rig.beside(0, 4); }
-    else if (this.load >= HELPER.carry - 0.01 || (i < 0 && this.load > 0)) {
-      const out = rig.behind(6.5); goal = pos.distanceTo(rig.tail) < 4.2 || pos.distanceTo(out) < 1 ? rig.tail : out;
-      if (pos.distanceTo(rig.tail) < 1.3) { j.trailerDirt += this.load; j.hours += HOURS.barrowRun * (this.load / HELPER.carry) * 0.5; this.load = 0; dumped = true; }
-    } else if (i >= 0) {
-      goal = zs[i].clone().add(new THREE.Vector3(-1.1, 0, 0.5));
-      if (pos.distanceTo(goal) < 0.5) { const h = j.holes[i], n = Math.min(h.dirt, HELPER.carry - this.load, HELPER.shovel * dt); h.dirt -= n; this.load += n; if (h.dirt < 0.01) h.dirt = 0; work = true; }
-    } else goal = rig.behind(7);
-    const d = goal.clone().sub(pos); d.y = 0; const len = d.length();
+  /** Lost track of the job: a new one was picked or the day rolled over. */
+  clear() { this.load = 0; this.i = -1; this.t = 0; this.c = undefined; this.busy = false; this.root.visible = false; }
+  /** Returns something worth telling the player, or nothing. 'save' means the job changed. */
+  update(dt: number, j: J.Job, S: Scene): string | undefined {
+    const m = j.crew.find(x => x.role === this.role), pos = this.root.position; this.busy = false;
+    if (!m || !S.here || j.phase !== 'active') { if (this.load && j.holes[0]) { j.holes[0].dirt += this.load; this.load = 0; } this.root.visible = false; this.i = -1; return; }
+    if (!this.root.visible) { this.root.visible = true; pos.copy(S.rig.behind(6.5 + this.side)); }
+    let say: string | undefined; const c = j.tasks[m.id];
+    if (c !== this.c) { if (this.load && j.holes[0]) { j.holes[0].dirt += this.load; this.load = 0; } this.c = c; this.i = -1; this.t = 0; }
+    let goal = j.day === 2 ? S.rig.beside(this.side - 4, 3.4) : S.rig.behind(7.5 + this.side), work = false;
+    const reach = (r: number) => Math.hypot(pos.x - goal.x, pos.z - goal.z) < r, wet = j.crewWet[m.id] ?? 0;
+    if (c && c !== 'feed') {
+      const open = J.targets(j, c).filter(i => !S.taken.has(c + i)); if (!open.includes(this.i)) { this.i = open.sort((a, b) => S.posts[Math.min(a, S.posts.length - 1)].distanceTo(pos) - S.posts[Math.min(b, S.posts.length - 1)].distanceTo(pos))[0] ?? -1; this.t = 0; }
+      const i = this.i; if (i >= 0) S.taken.add(c + i);
+      if (c === 'dig' && i >= 0) { goal = S.posts[i].clone().add(new THREE.Vector3(-1, 0, 0.3)); if (reach(0.6)) { work = true; if (J.mateDig(j, m, i, dt) === 'rock') say = `${m.name} hit rock at post ${i + 1}.`; else if (!J.targets(j, 'dig').includes(i)) say = 'save'; } }
+      else if (c === 'set') {
+        if (!wet) { if (i >= 0 && S.crew.state === 'site') { goal = S.crew.mixer.clone().add(new THREE.Vector3(-1.6, 0, this.side)); if (reach(1.2)) { work = true; S.crew.spin(dt); this.t += dt * J.mateSpeed(m, 'set'); if (this.t > HELPER.mix) { this.t = 0; J.mateMix(j, m); say = 'save'; } } } }
+        else if (i >= 0) { goal = S.posts[i].clone().add(new THREE.Vector3(-0.9, 0, 0.3)); if (reach(0.6)) { work = true; this.t += dt * J.mateSpeed(m, 'set'); if (this.t > HELPER.set) { this.t = 0; J.mateSet(j, m, i, Math.random()); say = J.isPlumb(j.holes[i].lean) ? 'save' : `${m.name} left post ${i + 1} leaning. Straighten it before the concrete sets.`; } } }
+        else if (j.holes.every(h => h.set)) { delete j.crewWet[m.id]; say = 'save'; }
+      } else if (c === 'nail' && i >= 0 && S.gunFree) { const b = S.bay(i); goal = b.clone().add(new THREE.Vector3(-1.1, 0, 0)); if (reach(0.7)) { work = true; J.mateBuild(j, m, i, dt); if (j.sections[i] >= 1) say = 'save'; } }
+      else if (c === 'dirt') {
+        if (this.load >= HELPER.carry - 0.01 || (i < 0 && this.load > 0)) {
+          const out = S.rig.behind(6.5), tail = S.rig.tail; goal = pos.distanceTo(tail) < 4.2 || pos.distanceTo(out) < 1 ? tail : out;
+          if (pos.distanceTo(tail) < 1.3) { J.mateDump(j, m, this.load); this.load = 0; say = 'save'; }
+        } else if (i >= 0) { goal = S.pile(i).clone().add(new THREE.Vector3(-0.9, 0, 0.3)); if (reach(0.6)) { const h = j.holes[i], n = Math.min(h.dirt, HELPER.carry - this.load, HELPER.shovel * J.mateSpeed(m, c) * dt); h.dirt -= n; this.load += n; if (h.dirt < 0.01) h.dirt = 0; work = true; } }
+      }
+      if (!J.choresNow(j).includes(c) && !this.load && !j.crewWet[m.id]) { delete j.tasks[m.id]; return `${m.name} is done ${J.CHORES[c].doing}.`; }
+      this.busy = true;
+    }
+    const d = goal.clone().sub(pos); d.y = 0; const len = d.length(), face = this.i >= 0 && work && c !== 'set' ? S.posts[Math.min(this.i, S.posts.length - 1)] : null;
     if (len > 0.4 && !work) { pos.addScaledVector(d, Math.min(1, HELPER.walk * dt / len)); this.root.rotation.y = Math.atan2(d.x, d.z); this.ph += dt * 9; swing(this.p, this.ph, 0.6); }
-    else if (work) { this.ph += dt * 7; swing(this.p, 0, 0); this.p.arms[1].rotation.x = -0.9 + Math.sin(this.ph) * 0.5; this.root.rotation.y = Math.atan2(zs[i].x - pos.x, zs[i].z - pos.z); }
+    else if (work) { this.ph += dt * 7; swing(this.p, 0, 0); this.p.arms[1].rotation.x = -0.9 + Math.sin(this.ph) * 0.5; if (face) this.root.rotation.y = Math.atan2(face.x - pos.x, face.z - pos.z); }
     else swing(this.p, 0, 0);
-    this.bucket.visible = j.day === 1; this.bucket.scale.y = 0.4 + 0.6 * Math.min(1, this.load / HELPER.carry);
-    return dumped;
+    this.bucket.visible = c === 'dirt' || wet > 0; this.bucket.scale.y = 0.4 + 0.6 * Math.min(1, this.load / HELPER.carry);
+    return say;
   }
 }

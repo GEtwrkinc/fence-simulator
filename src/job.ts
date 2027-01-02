@@ -1,5 +1,5 @@
 // Job rules and scoring. No graphics in here, so it can move to a server later as is.
-import { WX, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
+import { WX, WORK, HELPER, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
 
 export type Bed = Record<Mat, number>;
 export interface Hole { depth: number; set: boolean; lean: number; dirt: number }
@@ -26,7 +26,11 @@ export interface Job {
   stakeErr: number[]; // how far each one is off its pin, metres
   marks: (number | null)[]; // inches off for each sprayed post mark, null until it is sprayed
   carHits: number;
-  helper: boolean;
+  crew: Mate[]; // employees who showed up today
+  tasks: Record<string, Chore | undefined>; // what each of them has been told to do
+  crewWet: Record<string, number>; // mixed concrete an employee is carrying, in posts
+  dayStart: number; // hours on the job when today began
+  wx: number; // hours lost to the weather; nobody holds those against you
   day: number; // 1 is dig day, 2 is build day
   comp: boolean; // compressor and saw are set up
   measured: boolean;
@@ -57,7 +61,7 @@ export const emptyBed = (): Bed => ({ posts: 0, rails: 0, boards: 0, bags: 0, ga
 export const newJob = (): Job => ({
   phase: 'offer', planFt: JOB.saidFt, remeasured: false, laidOut: false, bed: emptyBed(), holes: [], sections: [],
   gateGap: null, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
-  carHits: 0, stakes: JOB.pins.map(() => null), stakeErr: [], marks: [], jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, helper: false, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
+  carHits: 0, stakes: JOB.pins.map(() => null), stakeErr: [], marks: [], jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, crew: [], tasks: {}, crewWet: {}, dayStart: 0, wx: 0, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
   old: JOB.oldPosts.map(() => ({ pulled: 0, at: 'ground' as const, hits: 0 })), barrow: 0, wet: 0, stone: 0, stoneBought: 0, stoneRuns: 0, trailerDirt: 0, tipped: false, scraps: 'none', tear: JOB.oldPosts.length ? [0, 0, 0, 0] : [], oldWood: 'none', walked: false, rigOut: false, leftBehind: [],
   ground: emptyBed(), stock: yardStock(), order: null, orders: 0, rockHit: [], co: false,
 });
@@ -98,8 +102,10 @@ export function remaining(j: Job): Bed {
   if (!j.laidOut) return need;
   const posts = j.holes.filter(h => !h.set).length;
   const secs = j.sections.filter(s => s === 0).length;
-  return { posts, bags: Math.max(0, posts - j.wet) * PER.bagsPerPost, rails: secs * PER.rails, boards: secs * PER.boards, gate: j.gateGap === null ? 1 : 0 };
+  return { posts, bags: Math.max(0, posts - j.wet - crewWet(j)) * PER.bagsPerPost, rails: secs * PER.rails, boards: secs * PER.boards, gate: j.gateGap === null ? 1 : 0 };
 }
+/** Hours for work the weather slows down. */
+function work(j: Job, h: number) { j.hours += h * WX.hours; j.wx += h * (WX.hours - 1); }
 export const have = (j: Job, m: Mat) => j.bed[m] + j.ground[m];
 /** What is still missing. Pass true to count a delivery already on its way to the site. */
 export function shortList(j: Job, counting = false): { mat: Mat; n: number }[] {
@@ -118,8 +124,8 @@ export function load(j: Job, m: Mat, dir: 1 | -1): boolean {
 
 export function dig(j: Job, i: number, dt: number, auger: boolean): 'ok' | 'gas' | 'rock' {
   const h = j.holes[i], rocky = !!JOB.rock?.includes(i) && h.depth >= DIG.rockAt;
-  if (rocky && !j.rockHit.includes(i)) { j.rockHit.push(i); j.hours += HOURS.rock * WX.hours; return 'rock'; }
-  if (h.depth === 0) j.hours += (auger ? HOURS.auger : HOURS.handDig) * WX.hours;
+  if (rocky && !j.rockHit.includes(i)) { j.rockHit.push(i); work(j, HOURS.rock); return 'rock'; }
+  if (h.depth === 0) work(j, (auger ? HOURS.auger : HOURS.handDig) * WORK.dig);
   const d0 = h.depth; h.depth = Math.min(DIG.max, h.depth + dt * WX.dig * (rocky ? DIG.rock : 1) * (auger ? DIG.auger : DIG.hand));
   h.dirt += (h.depth - d0) / DIG.frost;
   if (auger && i === JOB.gasLinePost && !j.gasHit && h.depth > 20) { j.gasHit = true; j.hours += HOURS.gasHit; return 'gas'; }
@@ -165,11 +171,13 @@ export function setPost(j: Job, i: number, lean: number): boolean {
   return true;
 }
 
+/** Push a leaning post back while the concrete is still wet. Tomorrow is too late. */
+export function straighten(j: Job, i: number): boolean { const h = j.holes[i]; if (j.day !== 1 || !h?.set || isPlumb(h.lean)) return false; h.lean = 0; j.hours += HOURS.straighten; return true; }
 export const canBuild = (j: Job, i: number) =>
   j.old.every(o => o.at !== 'ground') && j.sections.filter((s, k) => k !== i && s > 0).length < j.cut && (j.sections[i] > 0 || (have(j, 'rails') >= PER.rails && have(j, 'boards') >= PER.boards));
 export function build(j: Job, i: number, amount: number) {
   if (!canBuild(j, i)) return;
-  if (j.sections[i] === 0) { take(j, 'rails', PER.rails); take(j, 'boards', PER.boards); j.hours += HOURS.section * WX.hours; }
+  if (j.sections[i] === 0) { take(j, 'rails', PER.rails); take(j, 'boards', PER.boards); work(j, HOURS.section * WORK.build); }
   j.sections[i] = Math.min(1, j.sections[i] + amount);
 }
 
@@ -199,14 +207,14 @@ export function loadOld(j: Job) { if (j.oldWood === 'lawn') { j.oldWood = 'trail
 export function tossOld(j: Job) { if (j.oldWood === 'trailer') j.oldWood = 'crate'; }
 export function pull(j: Job, i: number, amount: number): boolean {
   const o = j.old[i]; if (!torn(j) || o.at !== 'ground' || j.old.some(x => x.at === 'machine')) return false;
-  if (o.pulled === 0) j.hours += HOURS.pull;
+  if (o.pulled === 0) j.hours += HOURS.pull * WORK.pull;
   o.pulled = Math.min(1, o.pulled + amount); if (o.pulled < 1) return false;
   o.at = 'machine'; return true;
 }
 export function dropPlug(j: Job) { const o = j.old.find(x => x.at === 'machine'); if (o) o.at = 'trailer'; }
 export const dirtLeft = (j: Job) => j.holes.reduce((t, h) => t + h.dirt, 0);
 /** One mixer batch: portland off the pile, sand and stone off the trailer. Never mixes more than the posts need. */
-export function batchSize(j: Job) { return Math.min(PER.batch, j.holes.filter(h => !h.set).length, Math.floor(have(j, 'bags') / PER.bagsPerPost), j.stone); }
+export function batchSize(j: Job) { return Math.min(PER.batch, Math.max(0, j.holes.filter(h => !h.set).length - crewWet(j)), Math.floor(have(j, 'bags') / PER.bagsPerPost), j.stone); }
 export function buyStone(j: Job, yards: number) { j.stoneBought += yards; j.stone += yards * PER.postsPerYard; }
 export function moreStone(j: Job) { j.stoneRuns++; j.stone += PER.postsPerYard; j.hours += HOURS.extraTrip; }
 export function mix(j: Job): number {
@@ -234,7 +242,57 @@ export const emptied = (j: Job) => j.scraps !== 'trailer' && j.oldWood !== 'trai
 export const dumped = (j: Job) => j.day === 2 ? j.scraps !== 'trailer' : emptied(j);
 /** Dig day wraps once the posts are in. Build day wraps once the customer has walked it. */
 export const dumpTime = (j: Job) => j.day === 1 ? j.laidOut && j.holes.every(h => h.set) : j.walked;
-export function nextDay(j: Job) { j.day = 2; j.rigOut = false; }
+export function nextDay(j: Job) { j.day = 2; j.rigOut = false; j.dayStart = j.hours; j.tasks = {}; j.crewWet = {}; }
+
+// ---------- handing work to an employee ----------
+/** An employee on this job. Skill runs 1 to 5. */
+export interface Mate { id: string; name: string; role: 'labourer' | 'carpenter'; skill: number }
+export type Chore = 'dig' | 'set' | 'dirt' | 'feed' | 'nail';
+export const CHORES: Record<Chore, { name: string; doing: string; day: 1 | 2; role: Mate['role'] | null }> = {
+  dig: { name: 'dig holes by hand', doing: 'digging', day: 1, role: null },
+  set: { name: 'mix and set posts', doing: 'setting posts', day: 1, role: 'carpenter' },
+  dirt: { name: 'haul the dirt', doing: 'hauling dirt', day: 1, role: 'labourer' },
+  feed: { name: 'feed you boards', doing: 'feeding you boards', day: 2, role: 'labourer' },
+  nail: { name: 'nail up sections', doing: 'nailing', day: 2, role: 'carpenter' },
+};
+export const crewWet = (j: Job) => Object.values(j.crewWet).reduce((a, b) => a + b, 0);
+/** How good they are at this chore, 1 to 5. Out of their trade they work a step below. */
+export const skillAt = (m: Mate, c: Chore) => Math.max(1, m.skill - (CHORES[c].role && CHORES[c].role !== m.role ? 1 : 0));
+export const mateSpeed = (m: Mate, c: Chore) => 0.7 + 0.15 * skillAt(m, c);
+/** What their hours cost next to yours. Green hands take longer; a good one beats you. */
+export const mateHours = (m: Mate, c: Chore) => 1.2 - 0.1 * skillAt(m, c);
+/** Chores there is work for right now. */
+export function choresNow(j: Job): Chore[] {
+  if (j.phase !== 'active' || j.walked) return [];
+  const all = (Object.keys(CHORES) as Chore[]).filter(c => CHORES[c].day === j.day);
+  return all.filter(c => c === 'dig' ? j.holes.some((h, i) => digFor(j, h, i)) : c === 'set' ? j.holes.some(h => !h.set) && j.holes.length > 0 : c === 'dirt' ? j.holes.some(h => h.dirt > 0 || !h.set) && j.holes.length > 0 : j.sections.some(s => s < 1));
+}
+const digFor = (j: Job, h: Hole, i: number) => !h.set && h.depth < DIG.frost + 1 && j.marks[i] != null;
+/** Holes, posts or sections an employee on this chore could start on, in order. Empty means they are waiting or done. */
+export function targets(j: Job, c: Chore): number[] {
+  const ix = <T>(l: T[], f: (x: T, i: number) => boolean) => l.flatMap((x, i) => f(x, i) ? [i] : []);
+  if (c === 'dig') return torn(j) ? ix(j.holes, (h, i) => digFor(j, h, i)) : [];
+  if (c === 'set') return ix(j.holes, h => !h.set && h.depth >= DIG.frost);
+  if (c === 'dirt') return ix(j.holes, h => h.set && h.dirt > 0);
+  return j.comp ? ix(j.sections, (s, i) => s < 1 && canBuild(j, i)) : [];
+}
+/** Everything a mate does costs hours at their rate, not yours. */
+function asMate<T>(j: Job, m: Mate, c: Chore, f: () => T): T { const h = j.hours, w = j.wx, r = f(), k = mateHours(m, c); j.hours = h + (j.hours - h) * k; j.wx = w + (j.wx - w) * k; return r; }
+export const mateDig = (j: Job, m: Mate, i: number, dt: number) => asMate(j, m, 'dig', () => { const r = dig(j, i, dt * HELPER.dig / DIG.hand * mateSpeed(m, 'dig'), false), h = j.holes[i]; if (h.depth > DIG.frost + 1) { h.dirt -= (h.depth - DIG.frost - 1) / DIG.frost; h.depth = DIG.frost + 1; } return r; });
+export const mateBuild = (j: Job, m: Mate, i: number, dt: number) => asMate(j, m, 'nail', () => build(j, i, dt / HELPER.nail * mateSpeed(m, 'nail')));
+/** They mix their own batch, for holes that are ready and that nobody else is carrying for. */
+export function mateMix(j: Job, m: Mate): number {
+  const ready = targets(j, 'set').length - j.wet - crewWet(j), n = Math.min(3, ready, Math.floor(have(j, 'bags') / PER.bagsPerPost), j.stone, have(j, 'posts') - j.wet - crewWet(j)); if (n < 1) return 0;
+  take(j, 'bags', n * PER.bagsPerPost); j.stone -= n; j.crewWet[m.id] = (j.crewWet[m.id] ?? 0) + n; asMate(j, m, 'set', () => { j.hours += HOURS.mix; }); return n;
+}
+/** `luck` is 0 to 1. A green hand leaves the odd post leaning. */
+export function mateSet(j: Job, m: Mate, i: number, luck: number): boolean {
+  const wet = j.wet, ok = luck >= [0, 0.2, 0.1, 0.04, 0.01, 0][skillAt(m, 'set')]; if (!j.crewWet[m.id]) return false;
+  j.wet = 1; const did = asMate(j, m, 'set', () => setPost(j, i, ok ? 0.1 : 0.45)); j.wet = wet; if (did) j.crewWet[m.id]--; return did;
+}
+export const mateDump = (j: Job, m: Mate, load: number) => { j.trailerDirt += load; asMate(j, m, 'dirt', () => { j.hours += HOURS.barrowRun * load / HELPER.carry * 0.5; }); };
+/** Does this task belong to somebody already? */
+export const onIt = (j: Job, c: Chore) => j.crew.find(m => j.tasks[m.id] === c);
 
 // ---------- build day ----------
 export function setUp(j: Job) { if (!j.comp) { j.comp = true; j.hours += HOURS.setup; } }
@@ -331,7 +389,7 @@ export function inspect(j: Job): Report {
   if (j.orders > 1) hit(Math.min(9, (j.orders - 1) * 3), `${j.orders} deliveries, $${j.orders * DELIVERY.fee} in fees. One order would have done it`);
 
   const callback = shallow >= 2 || crooked >= 3 || badGate;
-  const saved = JOB.budgetHours - j.hours;
+  const saved = JOB.budgetHours + j.wx - j.hours;
   const pool = callback || j.gasHit ? 0 : Math.max(0, Math.round(saved * P4P.ratePerHour * P4P.crewShare * (JOB.rush ? 2 : 1)));
   score = Math.max(0, Math.round(score));
   return { score, callback, pool, saved, waste, xp: 50 + score + (callback ? 0 : 50), notes };

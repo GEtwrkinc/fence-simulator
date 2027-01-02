@@ -15,8 +15,8 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Fences have corners.** The big job on the board is often a backyard: down the side, across the back, and sometimes back up to the house. A stake goes on every pin, every corner gets a post, and every bay is 8 ft.
 - **You run the company.** Jobs come in as leads. You quote a price and they sign or go elsewhere. A signed job pays a deposit; the rest comes in only after you send the invoice from the books.
 - **The books and the bank.** Every dollar in and out is written down. The bank has a line of credit, and going overdrawn costs more.
-- **Buy, lease or sell.** Trucks, the Mammoth and the build trailer can be bought, leased for one job, or sold back. Hire a labourer or a carpenter and pay them by the hour.
-- **Two ways to start.** Testing gives you everything. The grind starts you with a beat-up '03, a dump trailer and $1,200. Switch in the books.
+- **Buy, lease or sell.** Trucks, the Mammoth and the build trailer can be bought, leased for one job, or sold back. Buying beats leasing after about ten jobs.
+- **Two ways to start.** Testing gives you everything. A new player gets the grind. It starts you with a beat-up '03, a dump trailer and $1,200. Switch in the books.
 - **Your name in town** goes up with clean jobs and down with callbacks, and it moves what customers will pay.
 - **Weather.** It is always summer, but some days are a heat wave and some days it rains. Both cost you hours, and rain makes digging slow. The board shows today and tomorrow, so you can wait a day out.
 - **Better material.** Pitch a customer cedar in place of pressure treated, or black chain link in place of galvanized. It costs more to build and sells for more. Price shoppers say no.
@@ -36,7 +36,10 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Three trucks to pick from.** The 19 is quick, the Yacht pulls a trailer best, Dino turns tightest. Walk up to one and take it. The fourth truck is your crew's, and it brings the stone trailer.
 
 - **Money.** What each job clears is yours to spend once they pay. The gear shop on the job board sells a bigger wheelbarrow, a sharper auger bit and a bigger mixer drum.
-- **A helper.** Pay for a hired hand when you take a job. They run the dirt on dig day and feed you boards on build day.
+- **Employees.** One labourer and one carpenter at most, each with a skill level, a wage and a habit of turning up or not. On site, walk up to one or use the clipboard to hand them a task: digging, setting posts, dirt, feeding boards or nailing. They keep at it while you do something else. They get better, ask for raises, and quit without them.
+- **Real days.** A fence takes at least two days on the calendar, and a long day for a small crew spills into another. Overhead, interest, payments and weather all follow.
+- **Goals.** The grind has eight, from getting your first job paid to owning it all and owing nothing.
+- **First-job tips.** One short tip a stage. Turn them off or back on from the clipboard.
 
 ## The job, over two days
 
