@@ -34,6 +34,16 @@ describe('sending somebody to run a job', () => {
     pickJob(s.spec); const t = J.takeoff(big.actualFt); expect(s.job!.ground.boards).toBe(t.boards); expect(J.remaining(s.job!).posts).toBe(0); expect(J.stageOf({ ...s.job!, rigOut: true })).toBe('Setup'); pickJob(CLASSIC);
     const c = books(hand('carpenter', 3)), own = c.signed, x = B.sign(c, big, 3000); pickJob(big); const lot = J.lumberFor(big.actualFt), full = A.material(x); B.buyAhead(c, x, lot); expect(A.material(x)).toBeLessThan(full - J.orderCost(lot) * 0.9); expect(own.length).toBe(1); pickJob(CLASSIC);
   });
+  it('a crew cannot hide a bad dig of yours, and calling them back does not make their dig yours', () => {
+    const dug = (depth: number, lean: number) => { pickJob(big); const j = J.newJob(); J.accept(j, true); J.layout(j, J.sectionsFor(big.actualFt)); j.tear.fill(1); j.old.forEach(o => { o.at = 'crate'; }); j.holes.forEach(h => { h.depth = depth; h.set = true; h.lean = lean; }); J.nextDay(j); pickJob(CLASSIC); return j; };
+    const end = (j: J.Job) => { const b = books(hand('carpenter', 5)), s = B.sign(b, big, 3000); s.job = j; expect(A.sendOut(b, s, ['carpenter'])).toBe(true); s.away!.skill = 5; return A.scoreAway(s); };
+    const good = end(dug(50, 0)), bad = end(dug(30, 3)); expect(good.score).toBeGreaterThan(95); expect(good.callback).toBe(false); expect(bad.score).toBeLessThan(50); expect(bad.callback).toBe(true); expect(JOB.id).toBe(CLASSIC.id);
+    const b = books(hand('carpenter', 1)), s = B.sign(b, big, 3000); A.sendOut(b, s, ['carpenter']); while (!s.job) { b.day++; A.dayOut(b); } const was = A.scoreAway(s); A.callBack(s); A.sendOut(b, s, ['carpenter']); expect(A.scoreAway(s)).toEqual(was); expect(s.away!.mine).toBe(false);
+  });
+  it('you are not out of money while somebody is out earning, and they take the lumber out of your yard', () => {
+    const b = books(hand('carpenter', 3)), s = B.sign(b, big, 3000); pickJob(big); B.buyAhead(b, s, J.lumberFor(big.actualFt)); pickJob(CLASSIC); expect(B.roomInYard(b)).toBe(false); A.sendOut(b, s, ['carpenter']); expect(B.roomInYard(b)).toBe(true);
+    b.cash = -B.BANK.floor; b.debt = B.BANK.max; expect(B.broke(b)).toBe(false); delete s.away; expect(B.broke(b)).toBe(true);
+  });
   it('pays, but less than doing it yourself', () => {
     const nets = (k: number) => { const l = jobs.filter(j => j.budgetHours < 40).slice(0, 60).map(j => { const b = books(hand('carpenter', k, { rate: 21 + (k - 2) * 2 })); b.cash = 20000; run(b, j, ['carpenter']); return [B.jobNet(b, j.id) + b.invoices[0].amt, j.payout]; }); return l.reduce((t, [n, p]) => t + n / p, 0) / l.length; };
     const [n1, n3, n5] = [nets(1), nets(3), nets(5)]; console.log('share of the price kept, green to best', n1.toFixed(2), n3.toFixed(2), n5.toFixed(2)); expect(n1).toBeGreaterThan(0.05); expect(n3).toBeGreaterThan(n1); expect(n5).toBeGreaterThan(n3); expect(n5).toBeLessThan(0.6);

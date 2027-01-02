@@ -11,7 +11,7 @@ export interface Invoice { id: string; customer: string; amt: number; sent: numb
 export interface Review { day: number; customer: string; stars: number; text: string }
 export type Skill = 'dig' | 'build' | 'sell';
 /** A job you have sold and still have to do. `job` is how it stood when you punched out on dig day; until then nothing is in the ground. */
-export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number }; away?: Away; asked?: Topic[] }
+export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number }; away?: Away; asked?: Topic[]; dug?: Pick<Away, 'skill' | 'short' | 'adj' | 'flop'> } // `dug` is how the posts went in when a crew set them, not you
 /** Employees running a job without you: who went, hours into the part they are on, and how good the work is so far. `mine` means you dug it. */
 export interface Away { crew: string[]; hours: number; total: number; skill: number; mine: boolean; half?: boolean; taped?: boolean; short?: boolean;
   call?: Topic; asked?: Topic[]; // on the phone now, and what they have already asked
@@ -71,7 +71,7 @@ export function marketLine(day: number, stuff: keyof typeof MARKET): string {
   return `${stuff === 'wood' ? 'Lumber' : 'Steel'} is ${p > 1 ? `${p}% over normal` : p < -1 ? `${-p}% under normal` : 'about normal'}${d > 0.015 ? ' and climbing' : d < -0.015 ? ' and coming down' : ''}.`;
 }
 /** Buy the lumber for a signed job before you start it. The yard only has room for one job's worth at a time. */
-export const roomInYard = (b: Books) => !b.signed.some(s => s.bought && !s.job && !s.spec.sub);
+export const roomInYard = (b: Books) => !b.signed.some(s => s.bought && !s.job && !s.away && !s.spec.sub); // a crew that is out took theirs along
 export function buyAhead(b: Books, s: Signed, mats: J.Bed): boolean { const cost = J.orderCost(mats) + DELIVERY.fee; if (s.bought || s.job || !roomInYard(b) || !canSpend(b, cost)) return false; s.bought = { mats: { ...mats }, cost }; post(b, `Lumber bought ahead, ${s.spec.customer}`, -cost, s.id); return true; }
 
 /** Money in or out, written in the books. Cash can go below zero: that is the overdraft, and it costs more than the line of credit. */
@@ -271,8 +271,8 @@ export function afterJob(b: Books, crew: J.Mate[], yours = true): string[] {
 // ---------- money trouble ----------
 /** The bank lets you go a little overdrawn and then says no. */
 export const canSpend = (b: Books, amt: number) => b.cash - amt >= -BANK.floor;
-/** Out of cash, out of credit and nothing left to sell. With a signed job you are only stuck once the bank will not cover a build trailer to finish one. */
-export const broke = (b: Books) => b.mode === 'grind' && (b.signed.length ? !canSpend(b, ASSETS[0].lease) : b.cash < -BANK.floor / 2) && b.debt + BANK.chunk > creditLimit(b) && !b.assets.length && !b.shop && !b.invoices.length;
+/** Out of cash, out of credit and nothing left to sell. With a signed job you are only stuck once the bank will not cover a build trailer to finish one, and not while somebody is out earning. */
+export const broke = (b: Books) => b.mode === 'grind' && !b.signed.some(s => s.away) && (b.signed.length ? !canSpend(b, ASSETS[0].lease) : b.cash < -BANK.floor / 2) && b.debt + BANK.chunk > creditLimit(b) && !b.assets.length && !b.shop && !b.invoices.length;
 /** One bail-out per company. It all has to be paid back. */
 export function bail(b: Books) { if (b.bailed) return false; b.bailed = true; b.debt += BANK.bail; post(b, 'Bail-out loan from the bank', BANK.bail); b.rep = Math.max(0, b.rep - 10); return true; }
 /** Hand a signed job back before you dig it. The deposit goes back and the street hears about it. */

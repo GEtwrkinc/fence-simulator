@@ -9,7 +9,7 @@ import * as F from './fix';
 import * as A from './away';
 import * as O from './pool';
 import { WORK, WX, upgrade, upgradeOf, fenceName } from './config';
-import { box, M, makePerson, swing } from './models';
+import { box, look as madeOf, M, makePerson, swing } from './models';
 import { Rig, StoneCrew } from './rig';
 import { Helper } from './helper';
 import { tipFor } from './coach';
@@ -711,7 +711,7 @@ function delivery(dt: number) {
 }
 function showMaterial() {
   world.bags.forEach((b, i) => (b.visible = i < (job.stock.bags ?? 99)));
-  const sig = Object.values(job.ground).join(); if (sig !== groundSig) { groundSig = sig; fillLoad(world.sitePile, job.ground); }
+  const sig = Object.values(job.ground).join() + madeOf().sig; if (sig !== groundSig) { groundSig = sig; fillLoad(world.sitePile, job.ground); }
 }
 const camPos = new THREE.Vector3(), look = new THREE.Vector3(); let camInit = false;
 function cam(dt: number) {
