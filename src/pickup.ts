@@ -22,7 +22,7 @@ const AXLE = 1.95, HUB = 0.43, ARCH = 0.54, CAB = -0.93, NOSE = 3.02, TAIL = -3.
 const std = (color: string, roughness: number, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const lit = (color: string, emissive: string, k: number) => new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: k, roughness: 0.25 });
 const P = {
-  white: new THREE.MeshPhysicalMaterial({ color: '#eceeed', roughness: 0.42, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.1 }),
+  white: new THREE.MeshPhysicalMaterial({ color: '#eaf0f6', roughness: 0.42, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.1 }),
   glass: std('#46535c', 0.06, 0.9), black: std('#17181a', 0.65), seam: std('#2b2d2f', 0.9), well: new THREE.MeshStandardMaterial({ color: '#0d0e0f', roughness: 1, side: THREE.DoubleSide }),
   rubber: std('#1b1b1c', 0.95), chrome: std('#ccd1d5', 0.2, 0.95), alloy: std('#b3b8bd', 0.35, 0.8), steel: std('#8b8d8c', 0.6, 0.4), rust: std('#6f4a33', 0.95), lamp: lit('#ffffff', '#fff3d6', 0.55), back: std('#d9dbdc', 0.3), amber: lit('#e88a1c', '#ff8a10', 0.35), primer: std('#85888a', 0.95),
 };
@@ -89,7 +89,7 @@ function shell(kind: PickupKind, paint: THREE.Material, brake: THREE.Material) {
   for (const z of [-AXLE, AXLE]) for (const x of [-1, 1]) { const g = new THREE.CylinderGeometry(ARCH, ARCH, 0.36, 18, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI); g.computeBoundingBox(); if (g.boundingBox!.max.y < 0.1) g.rotateX(Math.PI); B.put(P.well, g, x * 0.78, HUB, z); }
   B.box(P.well, 1.24, 0.5, 5.9, 0, 0.74, 0); B.box(P.black, 1.7, 0.1, 2.5, 0, 0.5, 0); // frame, floor pan
   // tailgate end
-  B.box(paint, 1.74, 0.46, 0.07, 0, 1.27, TAIL + 0.02, 0.02); B.box(paint, 1.5, 0.1, 0.02, 0, 1.36, TAIL - 0.02, 0.008); B.box(P.black, 0.3, 0.07, 0.03, 0, 1.25, TAIL - 0.02, 0.01); B.box(paint, 1.88, 0.42, 0.06, 0, 0.84, TAIL + 0.04);
+  B.box(paint, 1.74, 0.46, 0.07, 0, 1.27, TAIL + 0.02, 0.02); B.box(paint, 1.5, 0.08, 0.02, 0, 1.44, TAIL - 0.02, 0.008); B.box(P.black, 0.3, 0.05, 0.03, 0, 1.44, TAIL - 0.025, 0.01); B.box(paint, 1.88, 0.42, 0.06, 0, 0.84, TAIL + 0.04);
   for (const x of [-1, 1]) { B.box(paint, 0.1, 0.94, 0.05, x * 0.91, 1.02, TAIL + 0.02); B.box(brake, 0.13, old ? 0.34 : 0.44, 0.07, x * 0.918, old ? 1.2 : 1.23, TAIL - 0.005, 0.02); B.box(P.back, 0.1, 0.07, 0.075, x * 0.918, old ? 1.0 : 1.16, TAIL - 0.008, 0.01); }
   B.box(brake, 0.34, 0.03, 0.03, 0, S.top + 0.01, -0.77);
   const rb = heavy || old ? P.chrome : kind === 'new' ? paint : P.black;
