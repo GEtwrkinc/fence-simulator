@@ -71,59 +71,7 @@ export function box(w: number, h: number, d: number, mat: THREE.Material, x = 0,
 export const pipeGeo = (r: number, len: number, along: 'x' | 'y' | 'z') => { const g = new THREE.CylinderGeometry(r, r, len, 14); return along === 'y' ? g : along === 'x' ? g.rotateZ(Math.PI / 2) : g.rotateX(Math.PI / 2); };
 export function pipe(r: number, len: number, along: 'x' | 'y' | 'z', mat: THREE.Material, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(pipeGeo(r, len, along), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; }
 
-/** Side profile (z forward, y up) pushed out to a width, with softened edges. */
-function profile(pts: [number, number][], width: number, mat: THREE.Material, bevel = 0.05) {
-  const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
-  const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 });
-  g.translate(0, 0, -(width - bevel * 2) / 2); g.rotateY(-Math.PI / 2);
-  const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m;
-}
-
-export interface TruckModel { root: THREE.Group; body: THREE.Group; front: THREE.Group[]; wheels: THREE.Object3D[]; bed: THREE.Group; brake: THREE.MeshStandardMaterial }
-/** Crew cab pickup, generic badging. Nose points to +z. */
-export function makeTruck(color?: string): TruckModel {
-  const paint = color ? M.paint.clone() : M.paint; if (color) paint.color.set(color);
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body, grounded(3.1, 7.6));
-  // lower body with wheel arches
-  const s = new THREE.Shape();
-  s.moveTo(-3.05, 0.55); s.lineTo(-2.5, 0.55); s.absarc(-1.95, 0.5, 0.55, Math.PI, 0, true); s.lineTo(1.4, 0.5);
-  s.absarc(1.95, 0.5, 0.55, Math.PI, 0, true); s.lineTo(3.0, 0.55); s.lineTo(3.08, 1.18); s.lineTo(2.9, 1.34); s.lineTo(1.3, 1.42); s.lineTo(-0.95, 1.42);
-  s.lineTo(-0.95, 0.95); s.lineTo(-3.05, 0.95);
-  const g = new THREE.ExtrudeGeometry(s, { depth: 1.88, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.06, bevelSegments: 3, curveSegments: 14 });
-  g.translate(0, 0, -0.94); g.rotateY(-Math.PI / 2);
-  const low = new THREE.Mesh(g, paint); low.castShadow = low.receiveShadow = true; body.add(low);
-  // cab: glass block, then painted roof and pillars
-  body.add(profile([[-0.9, 1.4], [1.25, 1.4], [0.55, 2.02], [-0.75, 2.05]], 1.72, M.glass, 0.03));
-  body.add(box(1.62, 0.08, 1.4, paint, 0, 2.07, -0.1, 0.04));
-  for (const x of [-0.84, 0.84]) {
-    body.add(box(0.09, 0.64, 0.12, paint, x, 1.72, -0.82), box(0.07, 0.62, 0.1, paint, x * 1.01, 1.72, 0.0));
-    const a = box(0.08, 0.95, 0.08, paint, x, 1.72, 0.9); a.rotation.x = -0.84; body.add(a);
-    body.add(box(0.03, 0.05, 0.2, M.chrome, x * 1.2, 1.2, 0.2), box(0.03, 0.05, 0.2, M.chrome, x * 1.2, 1.2, -0.75));
-    body.add(box(0.24, 0.24, 0.1, M.black, x * 1.36, 1.55, 0.85, 0.04));
-    body.add(box(0.14, 0.1, 2.3, M.black, x * 1.18, 0.45, 0, 0.04));
-    body.add(box(0.1, 0.5, 2.15, paint, x * 1.14, 1.2, -2.0, 0.04)); // bed sides
-    body.add(box(0.13, 0.05, 2.15, M.black, x * 1.14, 1.47, -2.0));
-  }
-  for (const z of [0.56, -0.9]) body.add(box(2.01, 0.8, 0.012, M.black, 0, 1.0, z)); // door seams
-  body.add(box(1.96, 0.5, 0.08, paint, 0, 1.2, -3.07, 0.03), box(1.8, 0.5, 0.06, M.black, 0, 1.2, -0.95));
-  body.add(box(1.82, 0.04, 2.1, M.black, 0, 1.0, -2.0));
-  // face
-  body.add(box(1.3, 0.42, 0.08, M.black, 0, 1.0, 3.1, 0.03), box(1.34, 0.06, 0.1, M.chrome, 0, 1.0, 3.12));
-  body.add(box(2.02, 0.24, 0.22, M.chrome, 0, 0.58, 3.1, 0.06), box(2.0, 0.2, 0.2, M.chrome, 0, 0.58, -3.15, 0.05));
-  const brake = new THREE.MeshStandardMaterial({ color: '#8e0f0f', emissive: '#ff1a0a', emissiveIntensity: 0.15 });
-  for (const x of [-0.84, 0.84]) body.add(box(0.3, 0.3, 0.1, M.lamp, x, 1.02, 3.08, 0.04), box(0.14, 0.42, 0.06, brake, x * 1.1, 1.18, -3.1, 0.02));
-  const bed = new THREE.Group(); bed.position.set(0, 1.03, -2.0); body.add(bed);
-
-  const front: THREE.Group[] = [], wheels: THREE.Object3D[] = [];
-  const tire = new THREE.CylinderGeometry(0.43, 0.43, 0.3, 28).rotateZ(Math.PI / 2), rim = new THREE.CylinderGeometry(0.25, 0.25, 0.32, 18).rotateZ(Math.PI / 2);
-  for (const z of [1.95, -1.95]) for (const x of [-0.86, 0.86]) {
-    const steer = new THREE.Group(); steer.position.set(x, 0.43, z);
-    const w = new THREE.Group(); const t = new THREE.Mesh(tire, M.rubber); t.castShadow = true; w.add(t, new THREE.Mesh(rim, M.chrome));
-    for (let i = 0; i < 3; i++) { const sp = box(0.335, 0.08, 0.44, M.black); sp.rotation.x = i * Math.PI / 3; w.add(sp); }
-    steer.add(w); root.add(steer); wheels.push(w); if (z > 0) front.push(steer);
-  }
-  return { root, body, front, wheels, bed, brake };
-}
+export { makePickup as makeTruck } from './pickup';
 
 /** Lumber yard delivery truck. Nose points to +z, about 8 m long. */
 export function makeFlatbed() {

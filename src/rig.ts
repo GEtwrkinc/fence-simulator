@@ -108,7 +108,7 @@ const PARK = 23;
 /** Your second truck. Once the yard guy has the order it pulls in next door to get loaded, then parks in the customer's driveway until the posts are in. */
 export class StoneCrew {
   root = new THREE.Group(); state: 'yard' | 'out' | 'load' | 'site' | 'back' | 'gone' = 'yard'; solids: Box2[] = []; blocked = false; pos = new V(); private tpos = new V(); private tyaw = 0;
-  private truck = makeTruck('#8a2f22'); private tr = makeStoneTrailer(); private s = PARK; private v = 0; private route = routeTo(0); private len = 0; private stop = 0; private c = this.route; private yaw = 0; private t = 0; private loaded = false;
+  private truck = makeTruck('fleet'); private tr = makeStoneTrailer(); private s = PARK; private v = 0; private route = routeTo(0); private len = 0; private stop = 0; private c = this.route; private yaw = 0; private t = 0; private loaded = false;
   constructor() { this.root.add(this.truck.root, this.tr.root); this.setLot(0); }
   /** Points the route at the street the job is on. */
   setLot(dx: number, at: 'yard' | 'site' | 'gone' = 'yard') { this.use(routeTo(dx)); this.reset(at); }

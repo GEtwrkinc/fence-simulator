@@ -106,10 +106,10 @@ export function pickJob(spec: JobSpec) { delete JOB.own; delete JOB.rush; delete
 
 /** Trucks you can take. The fourth truck in the yard is the one your crew drives with the stone trailer. */
 export const TRUCKS = [
-  { id: '19', name: 'the 19', note: 'Newest truck. Quick, but it feels a trailer.', color: '', accel: 1.1, top: 1, tow: 0.72, steer: 1, at: [-140, -40, 0] },
-  { id: 'yacht', name: 'the Yacht', note: 'Slow off the line, but it pulls a trailer like nothing is back there.', color: '#d9d5c7', accel: 0.8, top: 0.88, tow: 1, steer: 0.92, at: [-151, -17, 1.5708] },
-  { id: 'dino', name: 'Dino', note: "Your beat-up '03. Turns on a dime. Hates a trailer.", color: '#2f5d3a', accel: 0.95, top: 0.9, tow: 0.5, steer: 1.25, at: [-151, -23.5, 1.5708] },
-];
+  { id: '19', name: 'the 19', note: 'Newest truck. Quick, but it feels a trailer.', body: 'new', accel: 1.1, top: 1, tow: 0.72, steer: 1, at: [-140, -40, 0] },
+  { id: 'yacht', name: 'the Yacht', note: 'Slow off the line, but it pulls a trailer like nothing is back there.', body: 'heavy', accel: 0.8, top: 0.88, tow: 1, steer: 0.92, at: [-151, -17, 1.5708] },
+  { id: 'dino', name: 'Dino', note: "Your beat-up '03. Turns on a dime. Hates a trailer.", body: 'old', accel: 0.95, top: 0.9, tow: 0.5, steer: 1.25, at: [-151, -23.5, 1.5708] },
+] satisfies { body: 'new' | 'heavy' | 'old'; [k: string]: unknown }[];
 export type TruckSpec = typeof TRUCKS[number];
 
 export type Mat = 'posts' | 'rails' | 'boards' | 'bags' | 'gate';

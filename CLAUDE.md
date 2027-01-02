@@ -34,6 +34,7 @@ Plain, short, trade language. The in-game ledger is "the books". No brand names 
 - `src/coach.ts`: the first-job tips, one per stage.
 - `src/main.ts`, `src/ui.ts`: game loop, controls, screens, sound.
 - `src/world.ts`, `src/models.ts`, `src/fence.ts`, `src/truck.ts`, `src/rig.ts`, `src/traffic.ts`, `src/delivery.ts`, `src/helper.ts`: the 3D side.
+- `src/pickup.ts`: the pickup bodies, drawn from cross-sections and merged into a few meshes each. One `STYLE` per body (`new`, `heavy`, `old`; `fleet` is the yard's). Every truck the player owns is white. No maker's names, badges or grilles. `mounts` says where add-ons bolt on.
 - `src/surface.ts`: wood, grass, gravel and so on: pictures with bumps, laid out in metres. Make a material with `made('wood')`. The photos are in `src/photos` (free licence only, see the README there) and replace the drawn pictures once they load. `src/look.ts`: shadow edges, dark corners and the colour grade, all inside the normal draw. `src/sky.ts`: one sky per kind of weather, which also lights the shade and shows in steel, paint and glass.
 - Put new rules in `job.ts` or `biz.ts` with a test, then wire them into `main.ts`.
 
