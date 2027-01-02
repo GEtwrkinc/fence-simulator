@@ -130,6 +130,9 @@ export function load(j: Job, m: Mat, dir: 1 | -1): boolean {
   return true;
 }
 
+/** Somebody loaded it the night before: the stone for the length you are going by, and whatever the yard has for it. Returns the yards to pay for. */
+export function nightLoad(j: Job): number { const n = postsAt(j.planFt).length, y = Math.ceil(n / PER.postsPerYard), t = takeoff(j.planFt); buyStone(j, y); for (const m of MAT_KEYS) { const k = Math.min(j.stock[m], Math.max(0, t[m] - j.bed[m])); j.bed[m] += k; j.stock[m] -= k; } return y; }
+
 export function dig(j: Job, i: number, dt: number, auger: boolean): 'ok' | 'gas' | 'rock' {
   const h = j.holes[i], rocky = !!JOB.rock?.includes(i) && h.depth >= DIG.rockAt;
   if (rocky && !j.rockHit.includes(i)) { j.rockHit.push(i); work(j, HOURS.rock); return 'rock'; }

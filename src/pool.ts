@@ -35,7 +35,7 @@ export function faults(j: Job): Fault[] {
   return L;
 }
 /** The inspector goes over it. Pass and you can walk the customer through. */
-export function visit(j: Job): Fault[] { const f = faults(j); if (j.pool) { if (f.length) j.pool.fails++; else j.pool.passed = true; } return f; }
+export function visit(j: Job): Fault[] { const f = faults(j); if (j.pool) { if (f.length) j.pool.fails = 1; else j.pool.passed = true; } return f; }
 /** Fix what got written up and have them back. Returns what it costs. */
 export function redo(j: Job): number { const f = faults(j); f.forEach(x => { j.hours += x.hours; x.mend(j.pool!); }); j.hours += POOL.wait; j.pool!.passed = true; return POOL.fee + f.reduce((t, x) => t + x.cost, 0); }
 /** Odds a crew on its own gets written up, skill 1 to 5, if nobody told them how the gate goes. */

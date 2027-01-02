@@ -64,7 +64,7 @@ export function netLength(m: THREE.Mesh, len: number) { const p = m.geometry.att
 /** What the material for the job on the go is made of: wood or steel, and which grade. The fence, the piles, the truck and the delivery all go by this. */
 export function look() {
   const chain = JOB.kind === 'chain', black = JOB.grade === 'black', cedar = JOB.grade === 'cedar', steel = black ? BLACK : M.galv;
-  return { chain, main: chain ? steel : cedar ? CEDAR : M.wood, dark: chain ? steel : cedar ? CEDAR_DARK : M.woodDark, net: black ? NET_BLACK : NET, sig: `${chain}${black}${cedar}` };
+  return { chain, picket: JOB.kind === 'picket', main: chain ? steel : cedar ? CEDAR : M.wood, dark: chain ? steel : cedar ? CEDAR_DARK : M.woodDark, net: black ? NET_BLACK : NET, sig: `${JOB.kind}${JOB.grade}` };
 }
 export type Look = ReturnType<typeof look>;
 export function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0, r = 0) {

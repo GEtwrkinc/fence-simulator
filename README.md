@@ -10,7 +10,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Gear wears out.** Trucks, the Mammoth and the build trailer lose condition with every job. Service them at the shop, or one morning the truck does not start. Every job also takes a bit off what you can sell them for.
 - **Customers and reviews.** Some are fussy, some are easy. Each one leaves stars, and late jobs cost a star.
 - **Rock.** Some holes hit rock partway down. You can ask the customer for a change order, once.
-- **Builder work.** With a good name, a builder sends fixed-price jobs: nothing down, paid slow.
+- **Builder work.** With a good name, a builder sends fixed-price jobs: nothing down, paid slow. Do three clean ones and they offer a deal: so many clean fences in 20 days for a bonus, then more for a bigger one. Two strikes, or two or more short, and they are gone.
 - **Wait out the weather** on a signed job, or have your guy move the stone truck if it parks in your way.
 - **Fences have corners.** The big job on the board is often a backyard: down the side, across the back, and sometimes back up to the house. A stake goes on every pin, every corner gets a post, and every bay is 8 ft.
 - **You run the company.** Jobs come in as leads. You quote a price and they sign or go elsewhere. A signed job pays a deposit; the rest comes in only after you send the invoice from the books.
@@ -33,6 +33,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Rush jobs** show up from the third day: less time on the clock, and it pays more.
 - **More in the shop.** A second nailer, post puller jaws, and a full-time hand who comes on every job.
 - **Old fences around town** stand between the houses north of the road. Hold beside one to tear it out. Gates on standing fences open and close.
+- **Chain link goes up its own way.** No build trailer, no air, no saw. Take the pickup, shoulder each 20 ft length of top rail from the pile to the line, hook a roll of mesh on the post, walk it out, stretch it into the green and tie every bay. Crank it too tight and it pulls the post over. An employee can do all of it. The pipe ends go home in the truck, so there is no dump run.
 - **Chain link comes apart.** Walk up to any panel of the yard fence and hold to take it down. A gap on the west side is a shortcut to Van Duzen's.
 - **Hang a gate in the gap** for $60, then open and close it. Or put the panel back.
 - **Build a fence of your own, anywhere.** Pick it on the job board: straight, one corner or two. Load up, drive wherever you like, drive the first stake, walk the length and drive the end stake. The stone trailer comes to you. No pay, but the fence stays in the world. Hold beside it to tear it out.
@@ -47,7 +48,8 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Money.** What each job clears is yours to spend once they pay. The gear shop on the job board sells a bigger wheelbarrow, a sharper auger bit and a bigger mixer drum.
 - **Employees.** One labourer and one carpenter at most, each with a skill level, a wage and a habit of turning up or not. On site, walk up to one or use the clipboard to hand them a task: digging, setting posts, dirt, feeding boards or nailing. They keep at it while you do something else. They get better, ask for raises, and quit without them.
 - **Real days.** A fence takes at least two days on the calendar, and a long day for a small crew spills into another. Overhead, interest, payments and weather all follow.
-- **Goals.** The grind has nine, from getting your first job paid to owning it all, and last of all buying a shop so you stop renting a yard. Gear you own adds to the insurance, so sell what you do not use.
+- **Goals.** The grind has eleven, from getting your first job paid to owning it all, and last of all buying a shop so you stop renting a yard. Gear you own adds to the insurance, so sell what you do not use.
+- **Adding to the shop.** Once you own it you can have jobs loaded the night before, buy a second set of tools for people working without you, or make room for a second labourer and a second carpenter. Each costs a bit more a day to keep.
 - **First-job tips.** One short tip a stage. Turn them off or back on from the clipboard.
 
 ## The job, over two days
