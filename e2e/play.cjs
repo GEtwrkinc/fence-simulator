@@ -49,7 +49,7 @@ require('fs').mkdirSync(out, { recursive: true });
   const sellOne = async () => { for (let d = 0; d < 9; d++) {
     const all = await p.locator('#sheet .btns button').allTextContents(); if (process.env.BIG) all.reverse(); // BIG=1: longest job first
     for (const t of all) { if (!/^(Lead|Builder work)/.test(t) || await ev(() => !!sim.prof.signed.length)) continue;
-      const b = p.locator('#sheet .btns button', { hasText: t }); if (!await b.count()) continue; await b.first().click(); await btn(/^Builder/.test(t) ? 'Take it at' : 'Fair price'); }
+      const b = p.locator('#sheet .btns button', { hasText: t }); if (!await b.count()) continue; await b.first().click(); if (process.env.HELPER && await p.locator('#sheet .btns button', { hasText: 'Crew date instead' }).count()) await btn('Crew date instead'); await btn(/^Builder/.test(t) ? 'Take it at' : 'Fair price'); }
     if (await ev(() => !!sim.prof.signed.length)) { while (await p.locator('#sheet .btns button', { hasText: LEASE }).count()) await btn(LEASE); return; }
     await btn('Call it a day'); } throw Error('nobody signed in nine days'); };
   const LEASE = process.env.HAND ? /^Lease the build/ : /^Lease/, TAPE = /tape it first/; // HAND=1: no Mammoth, old posts and holes by hand

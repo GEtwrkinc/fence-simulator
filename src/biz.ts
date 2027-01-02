@@ -41,7 +41,7 @@ export const ROLES: Record<J.Mate['role'], { name: string; note: string; rate: n
 /** One person on the payroll. `sure` is the chance they turn up in the morning, and nobody tells you that number. */
 export interface Hand extends J.Mate { rate: number; want: number; sure: number; jobs: number; missed: number; missDay?: number; sore: number; off?: boolean }
 export const BANK = { base: 3000, perJob: 500, max: 15000, rate: 0.01, overdraft: 0.03, chunk: 1000, odMax: 40, floor: 1500, bail: 3000 };
-export const TERMS = { deposit: 0.3, holdback: 0.2, late: 0.05, lateRush: 0.1, lateMax: 0.3, patience: 3, resale: 0.6, stone: 40, overhead: 150, upsell: 0.65, dayHours: 12, early: 0.2, builderNet: 3, builderCut: 0.92, subCut: 0.4, rock: 80, rockHours: 0.75 };
+export const TERMS = { deposit: 0.3, holdback: 0.2, late: 0.05, lateRush: 0.1, lateMax: 0.3, patience: 3, resale: 0.6, stone: 40, overhead: 150, upsell: 0.65, dayHours: 12, early: 0.2, builderNet: 3, builderCut: 0.92, subCut: 0.4, rock: 80, rockHours: 0.75, crewDate: 1.12 };
 
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 10000) / 10000; };
 const round = (n: number, to = 10) => Math.round(n / to) * to;
@@ -90,9 +90,10 @@ export function estimate(spec: JobSpec) { const t = J.takeoff(spec.actualFt); re
 export const workDays = (spec: JobSpec) => Math.max(2, Math.ceil(spec.budgetHours / TERMS.dayHours));
 export interface Promise { name: string; days: number; price: number }
 /** When you say it will be done. A tight date is worth a bit more to them, a loose one a bit less. A rush job and a builder do not give you a choice. */
-export function promises(spec: JobSpec): Promise[] {
+/** With people on the payroll you can also promise it sooner than one person could, and that is worth real money to them. No slack in it, so a no-show hurts. */
+export function promises(spec: JobSpec, hands = 0): Promise[] {
   const w = workDays(spec); if (spec.acct) return [{ name: 'Their date', days: w + 5, price: 1 }]; if (spec.rush) return [{ name: 'Rush', days: w + 1, price: 1 }];
-  return [{ name: 'Normal', days: w + 3, price: 1 }, { name: 'Tight', days: w, price: 1.05 }, { name: 'Loose', days: w + 5, price: 0.95 }];
+  return [{ name: 'Normal', days: w + 3, price: 1 }, { name: 'Tight', days: w, price: 1.05 }, { name: 'Loose', days: w + 5, price: 0.95 }, ...(hands ? [{ name: 'Crew', days: w - 1, price: TERMS.crewDate }] : [])];
 }
 export const deal = (b: Books, id: string) => b.signed.find(s => s.id === id);
 /** One signed job to a street. There is only the one lot on each. */
@@ -238,6 +239,8 @@ export function letGo(b: Books, id: string) { b.staff = b.staff.filter(s => s.id
 export function raise(b: Books, id: string) { const h = b.staff.find(s => s.id === id); if (h) { h.rate = h.want; h.sore = 0; } }
 /** The job they are out running without you, if there is one. */
 export const outOn = (b: Books, id: string) => b.signed.find(s => s.away?.crew.includes(id));
+/** People on the payroll who can work with you: not told to stay home and not out on a job of their own. */
+export const handsFree = (b: Books) => b.staff.filter(h => !h.off && !outOn(b, h.id)).length;
 /** Did they show up today? A miss goes on their record, once a day. */
 export function turnsUp(b: Books, h: Hand): boolean { if (hash(h.id + 'in' + b.day) < h.sure) return true; if (h.missDay !== b.day) h.missed++; h.missDay = b.day; return false; }
 /** Who turns up this morning. Same day, same answer. */

@@ -2,7 +2,7 @@
 // Between jobs it buys the build trailer, then the Mammoth, once it can still cover the next job.
 const { execFileSync } = require('child_process'), fs = require('fs');
 const [url, jobs = 5, file = '/tmp/career.json'] = process.argv.slice(2);
-if (fs.existsSync(file)) fs.unlinkSync(file);
+if (fs.existsSync(file) && !process.env.RESUME) fs.unlinkSync(file); // RESUME=1: carry on with the company in the file
 const BUY = [['build', 2600], ['mammoth', 6200], ['yacht', 6000], ['19', 10000]], KEEP = 800;
 for (let n = 1; n <= +jobs; n++) {
   let out = ''; try { out = execFileSync('node', [__dirname + '/play.cjs', url, file + '-shots', 'ask', 'fail'], { env: { ...process.env, PROF: file }, encoding: 'utf8' }); } catch (e) { console.log(e.stdout); process.exit(1); }

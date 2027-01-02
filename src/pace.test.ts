@@ -22,7 +22,7 @@ function career(w: Way, jobs = 30) {
     const room = w.stack || w.greedy ? 3 : 1, load = () => b.signed.filter(x => !x.away).reduce((t, x) => t + B.workDays(x.spec), 0);
     if (b.signed.length < room) {
       const bj = B.builderJob(b.day, b.rep, makeBoard), sj = w.sub ? B.subJob(b, makeBoard) : null, L = [...(sj && b.cash < 2600 ? [sj] : []), ...(bj ? [bj] : []), ...makeBoard(b.day).slice(0, B.leadCount(b.rep))]; if (w.big) L.sort((p, q) => q.payout - p.payout);
-      for (const j0 of L) { if (b.signed.length >= room) break; if (b.lost.includes(j0.id) || !B.streetFree(b, j0)) continue; const need = load() + B.workDays(j0), date = B.promises(j0).find(x => x.days >= need) ?? (w.greedy ? B.promises(j0)[0] : undefined); if (!date) continue; if (j0.acct) { B.sign(b, j0, j0.payout); if (j0.sub) subs++; continue; } const j = w.upsell && B.pitch(b, j0) ? upgrade(j0) : j0, rd = B.read(b, j), p = rd && w.quote ? Math.max(B.quotePrice(j, 0.9), Math.min(rd[0], B.quotePrice(j, 1.3))) : B.quotePrice(j, 1); B.quote(b, j, Math.floor(p * date.price / 10) * 10, date); }
+      for (const j0 of L) { if (b.signed.length >= room) break; if (b.lost.includes(j0.id) || !B.streetFree(b, j0)) continue; const need = load() + B.workDays(j0), date = (!w.stack && !w.greedy ? B.promises(j0, B.handsFree(b)).find(x => x.name === 'Crew') : undefined) ?? B.promises(j0).find(x => x.days >= need) ?? (w.greedy ? B.promises(j0)[0] : undefined); if (!date) continue; if (j0.acct) { B.sign(b, j0, j0.payout); if (j0.sub) subs++; continue; } const j = w.upsell && B.pitch(b, j0) ? upgrade(j0) : j0, rd = B.read(b, j), p = rd && w.quote ? Math.max(B.quotePrice(j, 0.9), Math.min(rd[0], B.quotePrice(j, 1.3))) : B.quotePrice(j, 1); B.quote(b, j, Math.floor(p * date.price / 10) * 10, date); }
     }
     const mine = b.signed.filter(x => !x.away).sort((p, q) => p.due - q.due), s = mine.find(x => x.job) ?? mine[0];
     if (w.send && mine.length > 1) { const gang = A.free(b); if (gang.length) A.sendOut(b, mine.find(x => x !== s)!, gang.map(h => h.id)); }
@@ -44,6 +44,10 @@ describe('the long grind', () => {
   it('a careful owner taking the dearest job keeps having something to save for', () => {
     for (const w of [{ big: true }, { big: true, crew: true }]) { const r = career(w, 35); expect(r.end).toBe(''); expect(before(r, 'mammoth')).toBeGreaterThan(3); expect(before(r, 'own')).toBeGreaterThan(9); expect(before(r, 'own')).toBeLessThan(20); expect(before(r, 'shop')).toBeGreaterThan(19); expect(before(r, 'shop')).toBeLessThan(33); }
   });
+  it('a crew earns its wages on long jobs: fewer days and more money per job', () => {
+    const made = (w: Way) => { const { b } = career(w, 40); return { days: b.day, worth: b.cash - b.debt + (b.shop ? B.SHOP.price : 0) + b.assets.reduce((t, id) => t + B.ASSETS.find(a => a.id === id)!.price, 0) }; };
+    const alone = made({ big: true }), crew = made({ big: true, crew: true }); expect(crew.days).toBeLessThan(alone.days * 0.75); expect(crew.worth).toBeGreaterThan(alone.worth * 1.03); expect(crew.worth).toBeLessThan(alone.worth * 1.3);
+  });
   it('a mixed diary with used gear gets there too, and a slower, rougher hand still moves ahead', () => {
     expect(before(career({ ...MIX, crew: true }, 45), 'shop')).toBeLessThan(45); const h = career({ ...MIX, crew: true, slow: 1.25, score: 88 }, 30); expect(h.end).toBe(''); expect(before(h, 'mammoth')).toBeLessThan(15); expect(before(h, 'own')).toBeLessThan(30);
   });
@@ -59,6 +63,12 @@ describe('a shop of your own', () => {
   });
   it('testing mode does not pay for the gear it is lent', () => { expect(B.overhead({ ...B.fresh('test'), day: 0, jobs: 0 })).toBe(B.TERMS.overhead); });
   it('past sixty feet each foot is worth less, but a longer fence still pays more', () => { expect(fencePrice(60)).toBe(30); expect(fencePrice(100)).toBeLessThan(50); expect(fencePrice(100)).toBeGreaterThan(fencePrice(92)); });
+});
+describe('a date only a crew can make', () => {
+  it('needs somebody free to work, pays more and has no slack', () => {
+    const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 5 }, has = () => B.promises(CLASSIC, B.handsFree(b)).find(p => p.name === 'Crew'); expect(has()).toBeUndefined(); B.hire(b, B.applicants(b)[0]); expect(has()!.days).toBe(B.workDays(CLASSIC) - 1); expect(has()!.price).toBeGreaterThan(1.05);
+    b.staff[0].off = true; expect(has()).toBeUndefined(); expect(B.promises({ ...CLASSIC, rush: true }, 2).length).toBe(1);
+  });
 });
 describe('what the gear is worth', () => {
   it('no cheap trailer turns up in the first weeks', () => {
