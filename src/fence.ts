@@ -23,6 +23,8 @@ export class FenceView {
   private top: THREE.Group[] = []; private sheet: { g: THREE.Group; net: THREE.Mesh; roll: THREE.Mesh } | null = null;
   /** A roll of mesh on its way out: where it is hooked, how far it has come and how tight it is. */
   live: { from: number; to: number; pull: number } | null = null;
+  /** How far the saw has come along the tops, in feet, while it is running. */
+  cut: number | null = null; private ragged: string[] = [];
   private piles: THREE.Mesh[] = []; private old: THREE.Group[] = []; private panels: THREE.Group[][] = [];
   private gate: THREE.Group | null = null; private hinge = new THREE.Group(); private strings: THREE.Mesh[] = []; private stakes: THREE.Mesh[] = []; private sig = '';
   swing = 0;
@@ -48,7 +50,7 @@ export class FenceView {
   }
   reset() {
     for (const o of [...this.posts, ...this.holes, ...this.piles, ...this.marks, ...this.bays.map(b => b.g), ...this.top, ...(this.sheet ? [this.sheet.g] : []), this.hinge]) this.root.remove(o);
-    this.posts = []; this.holes = []; this.piles = []; this.marks = []; this.bays = []; this.top = []; this.sheet = null; this.live = null; this.gate = null; this.at = []; this.swing = 0;
+    this.posts = []; this.holes = []; this.piles = []; this.marks = []; this.bays = []; this.top = []; this.sheet = null; this.live = null; this.cut = null; this.ragged = []; this.gate = null; this.at = []; this.swing = 0;
   }
   /** Stakes go in where the crew drove them, and the string runs between the ones that are in. */
   private line(j: Job) {
@@ -114,10 +116,18 @@ export class FenceView {
     if (this.sheet) { const s = this.sheet, L = this.live; s.g.visible = !!L; if (L) { const a = along(L.from + 0.01), b = along(Math.max(L.from + 0.3, L.to) - 0.01), len = a.distanceTo(b), t = Math.min(1, L.pull); s.g.position.copy(a); s.g.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z)); netLength(s.net, len); s.roll.position.z = -len; s.net.position.y = NET_Y - 0.09 * (1 - t); s.net.rotation.z = 0.05 * (1 - t); } }
     j.sections.forEach((p, i) => {
       const b = this.bays[i]; if (b.net) { const up = i < hung, k = Math.min(1, p * 1.6); b.net.visible = up; b.net.position.set(0.042 + 0.03 * (1 - k), NET_Y - 0.03 * (1 - k), 0); b.boards.count = Math.floor(p * TIES + 0.001); b.boards.visible = b.boards.count > 0; if (up) this.wall(i, solid); return; }
-      b.rails.forEach((r, k) => (r.visible = p > k * 0.1)); b.boards.count = Math.floor(Math.max(0, (p - 0.3) / 0.7) * PER.boards + 0.001); b.boards.visible = b.boards.count > 0;
+      const two = (JOB.kind ?? 'board') === 'board'; if (two && p > 0) this.tops(i, j);
+      b.rails.forEach((r, k) => (r.visible = p > k * 0.1 * (two ? 0.5 : 1))); b.boards.count = two ? Math.floor((p < 0.5 ? Math.max(0, (p * 2 - 0.3) / 0.7) : p * 2) * PER.boards / 2 + 0.001) : Math.floor(Math.max(0, (p - 0.3) / 0.7) * PER.boards + 0.001); b.boards.visible = b.boards.count > 0;
       if (p > 0) this.wall(i, solid);
     });
-    this.gate!.visible = j.gateGap !== null; this.gate!.rotation.y = this.swing; this.gate!.rotation.x = j.gateGap === 0.25 ? 0.02 : 0;
+    this.gate!.visible = j.gateGap !== null; this.gate!.rotation.y = this.swing; { const br = this.gate!.getObjectByName('brace'); if (br) { const up = Math.abs(br.rotation.x); br.rotation.x = j.brace === 'down' ? -up : up; } } this.gate!.rotation.x = j.gateGap === 0.25 ? 0.02 : 0;
+  }
+  /** Board on board goes up with ragged tops. Everything behind the saw is cut to one height, bar the dips. */
+  private tops(i: number, j: Job) {
+    const ft = postsAt(JOB.actualFt), a = ft[i + 1], w = ft[i + 2] - a, done = j.tops || j.gateGap !== null ? Infinity : this.cut ?? -1, sig = `${done < a ? 0 : done >= a + w ? 1 : done.toFixed(1)}${j.tops ?? ''}`; if (this.ragged[i] === sig) return; this.ragged[i] = sig;
+    const im = this.bays[i].boards, n = PER.boards, len = w * FT, m = new THREE.Matrix4(), q = new THREE.Quaternion(), dips = j.tops ?? [];
+    for (let k = 0; k < n; k++) { const back = k < n / 2, t = (k % (n / 2) + (back ? 0.25 : 0.75)) / (n / 2), at = a + t * w, over = at > done ? 0.03 + ((k * 53 + i * 31) % 9) / 9 * 0.1 : dips.some(d => Math.abs(d - at) < 0.7) ? -0.07 : 0; im.setMatrixAt(k, m.compose(new V(back ? 0.105 : 0.128, 0.98 + over / 2, -len * t), q, new V(1, (1.8 + over) / 1.8, 1))); }
+    im.instanceMatrix.needsUpdate = true;
   }
   /** A bay you cannot walk through: a wall of small blocks, so it works at any angle. */
   private wall(i: number, solid: (p: THREE.Vector3, r: number) => void) { const a = this.at[i + 1], e = this.at[i + 2], n = Math.ceil(a.distanceTo(e) / 0.3); for (let k = 0; k <= n; k++) solid(a.clone().lerp(e, k / n), 0.16); }

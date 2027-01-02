@@ -9,7 +9,7 @@ import * as F from './fix';
 import * as A from './away';
 import * as O from './pool';
 import * as C from './account';
-import { WORK, WX, upgrade, upgradeOf, fenceName } from './config';
+import { TRIM, WORK, WX, upgrade, upgradeOf, fenceName } from './config';
 import { box, look as madeOf, M, makePerson, Shoulder, swing } from './models';
 import { Rig, StoneCrew } from './rig';
 import { Helper } from './helper';
@@ -20,7 +20,7 @@ import { $, Input, sheet, sheetOpen, Sound, toast } from './ui';
 import { along, local, PIN, setPins, setStakes, BOARD, BUTTON, CRATES, CUSTOMER, DROP, DUMP, GATE, inYard, lot, PILES, SCRAP, setLot, SITE, World, YARD, YARDGUY } from './world';
 
 interface Profile extends B.Books { xp: number; clean: number; best: number; bestBy: Record<string, number>; owned: string[]; day: number; links: Record<number, 'down' | 'gate'>; built: Built[]; town: number[]; seen: string[]; noTips: boolean }
-interface Act { label: string; tap?: () => void; hold?: (dt: number) => void; gauge?: number; pull?: number }
+interface Act { label: string; tap?: () => void; hold?: (dt: number) => void; gauge?: number; pull?: number; line?: number }
 const KEY = 'fence-sim-v7', OLD = 'fence-sim-v6', DEBUG = new URLSearchParams(location.search).has('debug');
 
 const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('view'), antialias: true, powerPreference: 'high-performance' });
@@ -42,9 +42,9 @@ let job = J.newJob(), prof: Profile = { ...B.fresh('test'), xp: 0, jobs: 0, clea
 let fix: F.Fix | null = null; // the repair call you are out on
 let fresh = false; // nobody has played here before
 let level: { i: number; t: number } | null = null, yellCool = 0, gateIdle = 0, arrived = false, loadTick = 0, digSound = 0;
-let carry: 'rail' | 'mesh' | null = null, hook = -1, reel = 0, tug = 0, slide = 0; // chain link: what is on your shoulder, where the roll is hooked (feet), how far it is out, how tight it is
+let carry: 'rail' | 'mesh' | null = null, hook = -1, reel = 0, tug = 0, slide = 0, saw: { ft: number; h: number; v: number; off: number; lift: boolean; dips: number[] } | null = null; // chain link: what is on your shoulder, where the roll is hooked (feet), how far it is out, how tight it is
 /** Set down whatever you are carrying. It goes back on the pile. */
-function dropCarry() { carry = null; hook = -1; reel = tug = slide = 0; fence.live = null; }
+function dropCarry() { saw = null; fence.cut = null; carry = null; hook = -1; reel = tug = slide = 0; fence.live = null; }
 let riding = false, pushing = false, gun = false, tipT = 0, mixT = 0, cutT = 0, jackCool = 0; // on the Mammoth, on the wheelbarrow, trailer tipping, mixer running
 
 // ---------- save ----------
@@ -292,6 +292,7 @@ function layoutSheet() {
 }
 function gateSheet() {
   const hang = (g: number) => () => { if (fix) job.gateGap = g; else J.hangGate(job, g); fence.sync(job); sound.tone([330, 440]); toast(g === 0.75 ? 'Gate swings free and latches.' : g < 0.75 ? 'Hung. Feels tight on the latch side.' : 'Hung. That latch is barely catching.', g === 0.75 ? 'good' : ''); save(); if (fix) fixDone(); else if (job.pool) latchSheet(); };
+  if (!fix && !J.isChain() && !job.brace) return sheet('Brace the gate', '<p>One brace keeps the gate from sagging. Which way does it run?</p>', ([['Bottom of the hinge side, up to the top of the latch side', 'up'], ['Top of the hinge side, down to the bottom of the latch side', 'down']] as const).map(([t, b]): Btn => [t, () => { job.brace = b; sound.burst(1500, 0.06); gateSheet(); }]), true);
   sheet('Hang the gate', '<p>How much clearance on each side?</p>', [['1/4 in, nice and tight', hang(0.25)], ['3/4 in', hang(0.75)], ['1 1/2 in, lots of room', hang(1.5)]], true);
 }
 // ---------- pool fences ----------
@@ -422,7 +423,7 @@ function mixHold(dt: number) { mixT += dt; crew.spin(dt); work = 0.2; digSound -
 let takeT = 0, takeI = -1;
 /** What the job offers first; if that is nothing, the world itself can be worked on. */
 function actions(): [Act?, Act?] {
-  const a = worldActs(); if (driving || riding || level || tipT > 0 || job.phase !== 'active' || !job.crew.length) return a;
+  const a = worldActs(); if (driving || riding || level || saw || tipT > 0 || job.phase !== 'active' || !job.crew.length) return a;
   const c = a[0] && !a[1] && !pushing ? choreHere(a[0].label) : undefined, m = c && !J.onIt(job, c) ? freeMate(c) : undefined;
   if (c && m) return [a[0], { label: `Have ${m.name} ${J.choreName(c).name}`, tap: () => assign(m, c) }];
   const h = hands.find(h => h.onSite && flat(pos, h.root.position) < 1.8), who = h && job.crew.find(x => x.role === h.role);
@@ -460,6 +461,7 @@ function jobActs(): [Act?, Act?] {
     return [out];
   }
   if (riding) return machineActs();
+  if (saw) return [{ label: 'Hold to lift the saw', line: saw.h, hold: () => { saw!.lift = true; } }];
   if (level) { const L = level; return [{ label: 'Lock it in', tap: () => lockPost(L.i) }]; }
   if (pushing) return [barrowAct(), { label: 'Set the barrow down', tap: () => { pushing = false; save(); } }];
   if (carry) return carryActs();
@@ -554,11 +556,13 @@ function jobActs(): [Act?, Act?] {
       if (!job.comp) return [say('No air yet', 'Set up the compressor and saw at the build trailer.')];
       if (!job.measured && !job.cut) return [{ label: 'Measure the bay', tap: () => { job.measured = true; sound.burst(1200, 0.05); toast(`${J.inText(J.bayIn(job))} post to post. Cut the rails at the saw.`, 'good', 7000); save(); } }];
       if (job.pool?.gap === null && job.cut) return [{ label: 'Set the height', tap: heightSheet }];
-      if (J.canBuild(job, s.i)) return [gun ? { label: 'Hold to build', hold: dt => buildHold(s.i, dt) } : say('No nailer', 'Grab the nailer and hose at the compressor.')];
+      if (J.isBoard() && s.p >= 0.5 && J.rowCap(job) < 1) return [say('Back row is up here', 'The front row waits until the back row is up from end to end.'), enter];
+      if (J.canBuild(job, s.i)) return [gun ? { label: J.isBoard() ? s.p < 0.5 ? 'Hold to nail the back row' : 'Hold to nail the front row' : 'Hold to build', hold: dt => buildHold(s.i, dt) } : say('No nailer', 'Grab the nailer and hose at the compressor.')];
       return job.sections.filter((p, k) => k !== s.i && p > 0).length >= job.cut ? [say('Nothing cut for this bay', 'Cut the rails at the saw first.')] : [{ label: 'Out of material', tap: outOf }];
     }
+    if (J.needsTrim(job) && flat(pos, along(postFt(1))) < 2.4) return !site ? [noTruck] : [{ label: 'Run the saw along the tops', tap: startSaw }, enter];
     const gp = along(JOB.gateFt / 2);
-    if (near(gp.x, gp.z, 2.6) && job.sections.every(p => p >= 1)) {
+    if (near(gp.x, gp.z, 2.6) && job.sections.every(p => p >= 1) && !J.needsTrim(job)) {
       if (job.gateGap === null) return !site ? [noTruck] : [{ label: 'Hang the gate', tap: () => J.have(job, 'gate') ? gateSheet() : outOf() }];
       if (job.pool && !job.pool.passed && !job.walked) return [{ label: 'Check the gate', tap: () => job.pool!.latch === null ? latchSheet() : springSheet() }];
       return [{ label: gateSwing ? 'Close it' : 'Try the gate', tap: () => { gateSwing = gateSwing ? 0 : 1; sound.burst(1800, 0.08, 0.3); } }];
@@ -619,6 +623,18 @@ function fixGoal(): { text: string; at: THREE.Vector3 | null } {
 }
 const EMPTY = J.emptyBed();
 let gateSwing = 0, digI = -1; // digI: the hole being dug right now, until the button comes up
+// ---------- board on board ----------
+/** Down the whole line in one go, with the blade on the chalk line. */
+function startSaw() { saw = { ft: postFt(1), h: 0.5, v: 0, off: 0, lift: false, dips: [] }; camYaw = yawAlong(postFt(1)) - 0.5; sound.burst(2400, 0.4, 0.8); }
+const yawAlong = (ft: number) => { const a = along(ft), b = along(ft + 0.5); return Math.atan2(b.x - a.x, b.z - a.z); };
+function runSaw(dt: number) {
+  const s = saw!, end = postFt(job.holes.length - 1), on = J.steerSaw(s, s.lift, dt); s.lift = false; s.ft = Math.min(end, s.ft + TRIM.walk * dt);
+  if (on) s.off = 0; else { s.off += dt; if (s.off > TRIM.slip) { s.off = -0.7; s.dips.push(s.ft); sound.tone([190], 0.12, 'sawtooth'); } }
+  digSound -= dt; if (digSound < 0) { digSound = 0.16; sound.burst(on ? 2500 : 1500, 0.15, 0.5); }
+  const to = along(s.ft, TRIM.side), want = yawAlong(Math.min(s.ft, end - 0.6)), turn = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, dt * k); pos.lerp(to, Math.min(1, dt * 9)); yaw = turn(yaw, want, 8); camYaw = turn(camYaw, want - 0.5, 1.5);
+  phase += dt * 4; swing(me, phase, 0.3); me.arms[0].rotation.x = me.arms[1].rotation.x = -1.5 - (s.h - 0.5) * 0.5; me.root.position.copy(pos); me.root.rotation.y = yaw; fence.cut = s.ft;
+  if (s.ft >= end) { const n = s.dips.length; J.trimTops(job, s.dips); saw = null; fence.cut = null; fence.sync(job); sound.tone(n ? [330, 294] : [523, 659, 784]); toast(n ? `Tops are cut, with ${n} dip${n > 1 ? 's' : ''} in the line.` : 'Dead straight from end to end.', n ? '' : 'good', 3500); save(); }
+}
 function enterTruck() { driving = true; level = null; camYaw = truck.yaw; sound.burst(200, 0.15, 0.6); save(); }
 function exit() {
   driving = false; truck.v = 0; const d = truck.door, o = truck.pos.clone().multiplyScalar(2).sub(d); pos.copy([d, o].find(p => !hitsPerson(p.x, p.z)) ?? d); yaw = truck.yaw; sound.burst(200, 0.15, 0.6); save();
@@ -697,11 +713,12 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
     const o = job.sections.flatMap((p, i) => p < 1 && J.canBuild(job, i) ? [i] : []), saw = rig.saw.position;
     if (!job.measured && !job.cut) return { text: 'Measure the first bay', at: fence.sectionMid(0) };
     if (!job.cut) return { text: 'Cut the rails at the saw', at: saw };
-    if (o.length) return gun ? { text: `${KINDS[JOB.kind ?? 'board'].nail}. ${job.sections.filter(p => p < 1).length} sections left`, at: closest(o, i => fence.sectionMid(i)) } : { text: 'Grab the nailer and hose at the compressor', at: rig.comp.position };
+    const row = J.rowCap(job); if (o.length) return gun ? { text: `${J.isBoard() ? row < 1 ? 'Nail the back row, gaps and all' : 'Nail the front row over the gaps' : KINDS[JOB.kind ?? 'board'].nail}. ${job.sections.filter(p => p < row).length} sections left`, at: closest(o, i => fence.sectionMid(i)) } : { text: 'Grab the nailer and hose at the compressor', at: rig.comp.position };
     return job.cut < job.sections.length ? { text: 'Cut the rest at the saw', at: saw } : back;
   }
   if (s === 'Build' && job.pool?.gap === null && job.cut) return { text: 'Set how high the fence sits off the ground', at: fence.sectionMid(0) };
   if (s === 'Build') { const o = job.sections.flatMap((p, i) => p < 1 && J.canBuild(job, i) ? [i] : []); return o.length ? { text: `${KINDS[JOB.kind ?? 'board'].build}. ${job.sections.filter(p => p < 1).length} sections left`, at: closest(o, i => fence.sectionMid(i)) } : back; }
+  if (s === 'Trim') return saw ? { text: 'Keep the saw on the chalk line', at: null } : { text: 'Trim the tops. Start at the gate post', at: along(postFt(1)) };
   if (s === 'Gate') return J.have(job, 'gate') ? { text: 'Hang the gate', at: along(2) } : back;
   if (s === 'Inspect' && job.pool && !job.pool.passed && job.scraps !== 'lawn') return { text: 'Call the pool inspector over', at: CUSTOMER };
   return job.scraps === 'lawn' ? { text: J.isChain() ? 'Throw the pipe ends in the pickup' : 'Throw the scraps in the trailer', at: SCRAP } : { text: JOB.own ? 'Stand back and look it over' : 'Walk the fence with the customer', at: CUSTOMER };
@@ -714,7 +731,7 @@ function hitsPerson(x: number, z: number) {
   const r = { x: x - truck.pos.x, z: z - truck.pos.z }, s = Math.sin(truck.yaw), c = Math.cos(truck.yaw); return Math.abs(r.x * s + r.z * c) < 3.4 && Math.abs(r.x * c - r.z * s) < 1.3;
 }
 function walk(dt: number) {
-  let x = level ? 0 : input.x, y = level ? 0 : input.y; const l = Math.hypot(x, y);
+  if (saw) return runSaw(dt); let x = level ? 0 : input.x, y = level ? 0 : input.y; const l = Math.hypot(x, y);
   if (l > 0.12) {
     if (l > 1) { x /= l; y /= l; } const sp = pushing ? (job.barrow + job.wet > 0.2 ? 2.7 : 3.4) : carry ? CHAIN.walk : input.run ? 6.2 : 3.6, s = Math.sin(camYaw), c = Math.cos(camYaw), dx = (s * y - c * x) * sp * dt, dz = (c * y + s * x) * sp * dt;
     const stuck = hitsPerson(pos.x, pos.z);
@@ -795,7 +812,8 @@ function hud(a: [Act?, Act?], g: ReturnType<typeof goal>) { $('bCall').hidden ||
   $('goalStage').textContent = fix ? 'Repair call' : job.phase === 'offer' ? (prof.fixes ? 'Half the day left' : 'Morning') : `Day ${job.day}, ${J.stageOf(job).toLowerCase()}, ${J.progress(job)}%`; $('goalText').textContent = g.text; $('goalDist').textContent = g.at && pos.distanceTo(g.at) > 4 ? `${Math.round(pos.distanceTo(g.at))} m` : '';
   { const far = !!g.at && pos.distanceTo(g.at) > 4 && $('sheet').hidden; $('arrow').hidden = !far; if (far && g.at) { const f = camera.getWorldDirection(new THREE.Vector3()), rel = Math.atan2(g.at.x - pos.x, g.at.z - pos.z) - Math.atan2(f.x, f.z); $('arrow').querySelector('svg')!.style.transform = `rotate(${-Math.atan2(Math.sin(rel), Math.cos(rel))}rad)`; $('arrowDist').textContent = `${Math.round(pos.distanceTo(g.at))} m`; } }
   document.body.classList.toggle('driving', driving); $('speed').hidden = $('pedals').hidden = !driving; if (driving) { $('kmh').textContent = String(Math.round(truck.kmh)); $('speed').classList.toggle('fast', truck.kmh > (inYard(truck.pos.x, truck.pos.z) ? DRIVE.yardLimitKmh : 53)); }
-  const d = a[0]?.gauge ?? a[1]?.gauge, t = a[0]?.pull; $('gauge').hidden = d === undefined && t === undefined;
+  const d = a[0]?.gauge ?? a[1]?.gauge, t = a[0]?.pull, ln = a[0]?.line; $('gauge').hidden = d === undefined && t === undefined && ln === undefined; document.querySelector<HTMLElement>('#gauge .fill')!.style.background = ln === undefined ? '' : 'transparent';
+  if (ln !== undefined) { const q = $('gauge'), b = q.querySelector<HTMLElement>('.band')!; b.style.top = `${(1 - TRIM.hi) * 100}%`; b.style.height = `${(TRIM.hi - TRIM.lo) * 100}%`; q.querySelector<HTMLElement>('.fill')!.style.height = `${(1 - ln) * 100}%`; q.querySelector('span')!.textContent = ln > TRIM.hi ? 'High' : ln < TRIM.lo ? 'Low' : 'On the line'; }
   if (t !== undefined) { const q = $('gauge'), pc = (n: number) => `${n / CHAIN.max * 100}%`, b = q.querySelector<HTMLElement>('.band')!; b.style.top = pc(CHAIN.lo); b.style.height = pc(CHAIN.hi - CHAIN.lo); q.querySelector<HTMLElement>('.fill')!.style.height = pc(t); q.querySelector('span')!.textContent = t < CHAIN.lo ? 'Slack' : t > CHAIN.hi ? 'Tight' : 'Good'; }
   if (d !== undefined) { const q = $('gauge'), pc = (n: number) => `${n / DIG.max * 100}%`, b = q.querySelector<HTMLElement>('.band')!; b.style.top = pc(DIG.frost); b.style.height = pc(DIG.over - DIG.frost); q.querySelector<HTMLElement>('.fill')!.style.height = pc(d); q.querySelector('span')!.textContent = `${Math.floor(d)} in`; }
   $('level').hidden = !level; if (level) document.querySelector<HTMLElement>('#level .bub')!.style.left = `${50 + Math.sin(level.t * 2.6) * 50 * 0.86}%`;
@@ -851,4 +869,4 @@ $('bClip').onclick = clipboard; $('bCall').onclick = () => { const s = A.calling
 input.onKey = k => { if (!started) return; if (k === 'KeyC') clipboard(); if (k === 'KeyQ') { if (driving) { if (Math.abs(truck.v) < 1) exit(); } else { const e = actions().find(x => x?.label === 'Drive the truck'); e?.tap?.(); } } };
 addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
 renderer.setAnimationLoop(frame);
-if (DEBUG) Object.assign(window, { sim: { B, pickJob, booksSheet, boardSheet, newDay, report, JOB, lot, makeBoard, setLink, syncWorld, spots: { SITE, DROP, SCRAP, CUSTOMER }, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, clipboard, staffSheet, hands, assign, J, F, A, O, BUCKET, sendSheet, callSheet, get fix() { return fix; }, get riding() { return riding; }, get carry() { return carry; }, get tug() { return tug; }, get pushing() { return pushing; }, get gun() { return gun; }, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => { renderer.shadowMap.needsUpdate = true; renderer.render(world.scene, camera); }, frame, stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
+if (DEBUG) Object.assign(window, { sim: { B, pickJob, booksSheet, boardSheet, newDay, report, JOB, lot, makeBoard, setLink, syncWorld, spots: { SITE, DROP, SCRAP, CUSTOMER }, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, clipboard, staffSheet, hands, assign, J, F, A, O, BUCKET, sendSheet, callSheet, get fix() { return fix; }, get riding() { return riding; }, get carry() { return carry; }, get tug() { return tug; }, get saw() { return saw; }, get pushing() { return pushing; }, get gun() { return gun; }, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => { renderer.shadowMap.needsUpdate = true; renderer.render(world.scene, camera); }, frame, stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
