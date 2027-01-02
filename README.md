@@ -45,6 +45,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 ## The yard
 
 - **Three streets, three jobs.** Every morning the board deals a small, a medium and a long job, one on each street. Some lots have an old fence to tear out and haul away, some are bare, some have a gas line.
+- **Your fences stay up.** Every one you finish stands on its street for good, leaning posts, crooked pickets and all. Four stars or better and they leave your sign on the lawn. Walk up to one to look it over. When you sell another job on that street, the last one shows in a yard close by. Posts you set yesterday are standing there too. Each street holds six to eight, then the oldest makes room.
 - **Traffic.** Cars run the main road. They stop for you, but if you drive into one it comes off your score.
 - **An arrow** at the top of the screen always points at the next thing to do.
 - **Three trucks to pick from.** The 19 is quick, the Yacht pulls a trailer best, Dino turns tightest. Walk up to one and take it. The fourth truck is your crew's, and it brings the stone trailer.

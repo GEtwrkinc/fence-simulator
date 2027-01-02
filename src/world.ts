@@ -3,9 +3,11 @@ import { postsAt } from './job';
 import { SkyView, SUN } from './sky';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Built, FT, JOB, Mat, STREETS } from './config';
-import { grounded, groundedAll } from './look';
+import { groundedAll } from './look';
 import { alongRun, cutFrom, made } from './surface';
 import { box, Look, look, M, makeHouse, makePlug, makePerson, reseed, rnd, textTex, pipe, pipeGeo, netPanel } from './models';
+import { Standing, standing } from './standing';
+import { reach } from './town';
 
 const std2 = new THREE.MeshStandardMaterial({ color: '#7f8a45', roughness: 1 });
 export interface Box2 { x0: number; x1: number; z0: number; z1: number; truckOnly?: boolean }
@@ -59,17 +61,18 @@ export class World {
   sun = new THREE.DirectionalLight('#fff0d6', 3.4);
   customer = makePerson('#7d9bb5', null);
   scrap = new THREE.Group(); private gas = new THREE.Group();
-  pins: THREE.Group[] = [];
+  /** What only shows while there is a job on: the customer, the pins, painted lines and the pile. */
+  lotRoot = new THREE.Group(); pins: THREE.Group[] = [];
   /** The yard's piles and gate kits are whatever today's job is made of. */
   private rolls!: THREE.InstancedMesh; private stacks: THREE.InstancedMesh[] = []; private kits: THREE.Object3D[][] = [[], [], []];
   setJob() {
     { const L = look(); this.stacks.forEach((s, i) => { s.material = i === 1 ? L.dark : L.main; s.geometry = L.chain && i < 2 ? PIPES[i] : s.userData.wood; }); this.stacks[2].visible = !L.chain; this.rolls.visible = L.chain; this.rolls.material = L.main; this.kits.forEach((ks, k) => ks.forEach(h => (h.visible = k === (L.chain ? 1 : L.picket ? 2 : 0)))); }
     this.sitePile.position.set(DROP.x, 0.06, DROP.z); this.customer.root.position.copy(CUSTOMER); this.customer.root.visible = !JOB.own; this.scrap.position.copy(SCRAP);
     const ft = postsAt(JOB.actualFt)[JOB.gasLinePost]; this.gas.visible = ft !== undefined; if (ft !== undefined) { this.gas.position.copy(along(ft, 0, PIN)); this.gas.rotation.y = yawAt(ft, PIN); }
-    this.scene.remove(...this.pins); this.pins = (JOB.own ? [] : PIN.pts).map(p => { // survey pins: a bar in the ground with a pink flag
+    this.lotRoot.remove(...this.pins); this.pins = (JOB.own ? [] : PIN.pts).map(p => { // survey pins: a bar in the ground with a pink flag
       const g = new THREE.Group(), pink = new THREE.MeshBasicMaterial({ color: '#ff4fa0' }); g.add(box(0.03, 0.16, 0.03, M.galv, 0, 0.08, 0), box(0.07, 0.03, 0.07, M.orange, 0, 0.17, 0), box(0.012, 0.75, 0.012, M.galv, 0.12, 0.37, 0), box(0.2, 0.13, 0.01, pink, 0.22, 0.68, 0)); g.position.copy(p); return g;
     });
-    if (this.pins.length) this.scene.add(...this.pins);
+    if (this.pins.length) this.lotRoot.add(...this.pins);
   }
   bags: THREE.Object3D[] = []; crateWood = new THREE.Group(); crateStone = new THREE.Group(); dirtPile!: THREE.Mesh; sitePile = new THREE.Group(); groundSolid: Box2 = { x0: DROP.x - 1, x1: DROP.x + 1, z0: DROP.z - 1.7, z1: DROP.z + 1.3 };
   gateOpen = 0; gateTarget = 0;
@@ -120,7 +123,7 @@ export class World {
   }
 
   /** Every 3 m panel of chain link is its own piece: it can come down, and a gate can go in the gap. */
-  links: Link[] = []; private built: { g: THREE.Group; solids: Box2[]; hinge: THREE.Group; yaw: number; gate: Box2[]; open: boolean; at: THREE.Vector3 }[] = []; private mesh?: THREE.Material;
+  links: Link[] = []; built: (Standing & { sig: string })[] = []; private mesh?: THREE.Material;
   private chainMat() {
     if (this.mesh) return this.mesh;
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!;
@@ -157,23 +160,13 @@ export class World {
     this.links.forEach((l, i) => { const ab = l.b.clone().sub(l.a), t = THREE.MathUtils.clamp(p.clone().sub(l.a).dot(ab) / ab.lengthSq(), 0.08, 0.92), q = l.a.clone().addScaledVector(ab, t), k = Math.hypot(p.x - q.x, p.z - q.z); if (k < d) { d = k; best = i; } });
     return best;
   }
-  /** Fences that stand in the world from day to day: the ones you built for yourself, and the old ones around town. */
+  /** Fences that stand in the world from day to day: every one you built, posts waiting for their fence, and the old ones around town. One that has not changed is left alone. */
   setBuilt(list: Built[]) {
-    for (const b of this.built) { this.scene.remove(b.g); for (const s of [...b.solids, ...b.gate]) { const k = this.solids.indexOf(s); if (k >= 0) this.solids.splice(k, 1); } }
-    this.built = list.map(f => {
-      const g = new THREE.Group(), solids: Box2[] = [], F: Frame = { pts: f.pins.map(([x, z]) => new THREE.Vector3(x, 0, z)), runs: f.runs }, total = f.runs.reduce((a, b) => a + b, 0), post: number[] = [0]; let c = 0;
-      f.runs.forEach((r, k) => { const gate = k ? 0 : 4, n = Math.ceil((r - gate) / 8); for (let i = k ? 1 : 0; i <= n; i++) post.push(c + gate + i * (r - gate) / n); c += r; });
-      const wood = f.town ? this.grey : M.wood, dark = f.town ? this.grey : M.woodDark, at = post.map(ft => along(Math.min(ft, total), 0, F));
-      at.forEach(p => { g.add(box(0.1, 1.95, 0.1, wood, p.x, 0.97, p.z)); solids.push({ x0: p.x - 0.1, x1: p.x + 0.1, z0: p.z - 0.1, z1: p.z + 0.1 }); });
-      for (let i = 1; i < at.length - 1; i++) { const a = at[i], b = at[i + 1], len = a.distanceTo(b), bay = new THREE.Group(), n = Math.ceil(len / 0.3); bay.position.copy(a); bay.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z));
-        bay.add(...[0.3, 0.98, 1.66].map(y => box(0.045, 0.09, len, dark, 0.07, y, -len / 2)), box(0.04, 1.8, len - 0.02, f.town ? M.greySlab : M.slab, 0.115, 0.98, -len / 2)); g.add(bay);
-        for (let k = 0; k <= n; k++) { const q = a.clone().lerp(b, k / n); solids.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); } }
-      const gate = gateFrame({ ...look(), chain: false, picket: false, main: wood, dark }), hinge = new THREE.Group(); gate.position.set(0.1, 0.02, -0.08); hinge.add(gate); hinge.position.copy(at[0]); const yaw = yawAt(1, F); hinge.rotation.y = yaw + 1.2; g.add(hinge); // left standing open
-      const gs: Box2[] = []; for (let k = 1; k < 4; k++) { const q = at[0].clone().lerp(at[1], k / 4); gs.push({ x0: q.x - 0.16, x1: q.x + 0.16, z0: q.z - 0.16, z1: q.z + 0.16 }); }
-      g.traverse(o => { o.castShadow = true; }); for (let i = 1; i < at.length; i++) { const s = grounded(0.9, at[i - 1].distanceTo(at[i]) + 0.3); s.position.lerpVectors(at[i - 1], at[i], 0.5).setY(0.056); s.rotation.y = Math.atan2(at[i].x - at[i - 1].x, at[i].z - at[i - 1].z); if (i > 1) g.add(s); } this.scene.add(g); this.solids.push(...solids); return { g, solids, hinge, yaw, gate: gs, open: true, at: at[0].clone().lerp(at[1], 0.5) };
-    });
+    const drop = (b: Standing) => { this.scene.remove(b.g); b.g.traverse(o => (o as THREE.Mesh).geometry?.dispose()); const gone = new Set([...b.solids, ...b.gate]); this.solids = this.solids.filter(s => !gone.has(s)); };
+    const was = new Map(this.built.map(b => [b.sig, b])); this.built = list.map(f => { const sig = JSON.stringify(f), old = was.get(sig); if (old) { was.delete(sig); return old; }
+      const b = { ...standing(f), sig }; this.scene.add(b.g); this.solids.push(...b.solids, ...(b.open ? [] : b.gate)); return b; });
+    was.forEach(drop);
   }
-  private grey = M.grey;
   /** The gate of a standing fence within reach, or -1. */
   gateNear(p: THREE.Vector3, r: number) { return this.built.findIndex(b => Math.hypot(p.x - b.at.x, p.z - b.at.z) < r); }
   gateOpenAt(i: number) { return this.built[i].open; }
@@ -287,6 +280,7 @@ export class World {
       if (!clear) spots.push([x, z, 0.8 + rnd() * 0.7]);
     }
     for (const { dx } of STREETS) spots.push([205 + dx, -42, 1.2], [194 + dx, -46, 1], [211 + dx, -12, 0.8]);
+    { const lines = reach().flatMap(l => l.slice(1).map((b, i) => [l[i], b])), off = (x: number, z: number) => Math.min(...lines.map(([a, b]) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = THREE.MathUtils.clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); })); spots.splice(0, spots.length, ...spots.filter(([x, z, s]) => off(x, z) > 1.9 * s)); } // nothing grows where a fence could stand
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.22, 2.6, 7), M.dirt, spots.length);
     const leafG = mergeVertices(new THREE.IcosahedronGeometry(1, 3).deleteAttribute('normal').deleteAttribute('uv')), p = leafG.attributes.position; // lumpy crowns
     for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), k = 1 + 0.16 * Math.sin(v.x * 7 + v.y * 5) * Math.cos(v.z * 6); p.setXYZ(i, v.x * k, v.y * k, v.z * k); } leafG.computeVertexNormals(); leafG.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => [p.getX(i) * 0.8 + p.getZ(i) * 0.5, p.getY(i) * 0.9 - p.getZ(i) * 0.6]).flat(), 2));
@@ -314,17 +308,17 @@ export class World {
       const h = makeHouse(['#dcd6c6', '#c4cdd1', '#d9c9a8'][i], ['#454b52', '#5a4238', '#3d4a3f'][i], 14, 10); h.position.set(197 + dx, 0, -23); this.add(h); this.solid(197 + dx, -23, 14.4, 10.4); this.shade.push([197 + dx, -23, 17.4, 13.4]);
       this.flat(185.5 + dx, -12.5, 4, 15, 0.035, M.concrete);
     });
-    this.add(this.sitePile); this.customer.root.rotation.y = -0.9; this.add(this.customer.root);
+    this.customer.root.rotation.y = -0.9; this.lotRoot.add(this.sitePile, this.customer.root, this.gas); this.add(this.lotRoot);
     // painted gas line with flags, moved to suit the job
     const y = new THREE.MeshBasicMaterial({ color: '#f5d21f' });
     for (let i = 0; i < 13; i++) this.gas.add(box(0.9, 0.012, 0.09, y, -8 + i * 1.5, 0.05, 0.12));
     for (let i = 0; i < 5; i++) { const x = -7 + i * 3.4; if (Math.abs(x) < 0.5) continue; this.gas.add(box(0.015, 0.5, 0.015, M.galv, x, 0.25, 0.12), box(0.16, 0.11, 0.01, y, x + 0.08, 0.45, 0.12)); }
-    this.add(this.gas);
     for (let i = 0; i < 9; i++) { const b = box(0.14, 0.03, 0.4 + rnd() * 0.5, M.wood, (rnd() - 0.5) * 1.1, 0.03 + i * 0.025, (rnd() - 0.5) * 0.9); b.rotation.y = rnd() * 3; this.scrap.add(b); }
     this.scrap.visible = false; this.add(this.scrap); this.setJob();
   }
 
-  update(dt: number) {
+  update(dt: number, at?: THREE.Vector3) {
+    if (at) for (const b of this.built) b.g.visible = b.mid.distanceTo(at) < 170; // too small to see past that
     for (const l of this.links) if (l.state === 'gate' && l.open !== l.want) { l.open += Math.sign(l.want - l.open) * Math.min(Math.abs(l.want - l.open), dt * 1.6); l.leaf!.rotation.y = l.open * 1.5; this.linkSolid(l); }
     this.gateOpen += Math.sign(this.gateTarget - this.gateOpen) * Math.min(Math.abs(this.gateTarget - this.gateOpen), dt * 0.45);
     this.gate.position.x = GATE.x - this.gateOpen * GATE.half * 2;

@@ -78,7 +78,7 @@ require('fs').mkdirSync(out, { recursive: true });
   };
   const lateSell = async () => { for (let d = 0; d < 9; d++) { await lateBoard(); if (await ev(() => sim.prof.signed.some(x => !x.away))) { await btn(new RegExp(await ev(() => { const s = sim.prof.signed.filter(x => !x.away).sort((a, b) => a.due - b.due)[0]; window.SPLIT = !!s.job; return `: ${s.spec.customer}, ${s.spec.address}`; }))); return; } await btn(/day off|Call it a day/); } throw Error('nobody signed in nine days'); };
   /** Both trades here? Then they do the work. If not, the player does it all. */
-  const whoCame = async () => { if (!LATE) return; HELP = await ev(() => { const two = sim.job.crew.length === 2; window.CREW = two ? 1 : 0; if (!two) sim.job.tasks = {}; return two; }); console.log('  on site:', await ev(() => sim.job.crew.map(m => m.name).join(' and ') || 'nobody')); };
+  const whoCame = async () => { if (!LATE && !process.env.SEND) return; HELP = await ev(() => { const two = sim.job.crew.length === 2; window.CREW = two ? 1 : 0; if (!two) sim.job.tasks = {}; return two; }); console.log('  on site:', await ev(() => sim.job.crew.map(m => m.name).join(' and ') || 'nobody')); };
   // SEND: sell another street, send both employees to run it, build your own alone, then let the days go by until theirs is done
   const sendCrew = async () => { await ev(() => { const p = sim.prof; p.cash += 6000; p.staff = []; for (let d = 0; p.staff.length < 2 && d < 60; d++) for (const h of sim.B.applicants({ ...p, day: d, gone: [], staff: [] })) if (!p.staff.some(x => x.role === h.role)) sim.B.hire(p, h); p.staff.forEach(h => { h.sure = 1; h.jobs = 5; }); });
     await btn(/^Lead: /); await btn('Sharpen the pencil'); await shot('send-brief'); await btn('Send somebody to run it'); await shot('send'); console.log((await p.locator('#sheet .paper').innerText()).replace(/\n+/g, ' | ')); await btn(/^Send .* and /); await shot('sent');
@@ -93,6 +93,8 @@ require('fs').mkdirSync(out, { recursive: true });
   const fs = require('fs'), PROF = process.env.PROF, CAREER = PROF && fs.existsSync(PROF) ? JSON.parse(fs.readFileSync(PROF)) : null; // a company carried from job to job in a file, see career.cjs
   try {
     if (HELP) await ev(() => { window.CREW = 1; }); if (process.env.SLOPPY) await ev(() => { window.SLOPPY = 1; });
+    // TOWN=1: every yard in town already has a fence of yours in it
+    if (process.env.TOWN) await ev(() => { let w = []; for (let d = 1; d < 30; d++) for (const j of sim.makeBoard(d)) w = sim.Town.settle(sim.Town.putUp(w, j, d, { score: 95, stars: 5, said: 'Good.' }), []); sim.prof.work = w; sim.step(1 / 60); });
     if (process.env.DAY) await ev(d => { sim.prof.day = d; sim.newDay(); }, +process.env.DAY);
     // KIND=board|picket|chain: the first sunny board with that fence on it, at the size in JOB. With SHAPE it has to match both
     const KIND = process.env.KIND; if (KIND && !process.env.SHAPE) { await ev(([k, n, up]) => { for (let d = 1; d < 400; d++) { const j = sim.makeBoard(d)[n]; if ((j.kind ?? 'board') === k && j.runs.length === 1 && !j.rush && (!up || sim.B.pitch({ rep: 100, passed: [] }, j)) && sim.B.weatherOf(d) === 'sun') { sim.prof.day = d; sim.newDay(); return; } } throw Error('no such board'); }, [KIND, PICK, !!process.env.UP]); } if (KIND) await ev(k => { window.WANTKIND = k; }, KIND);
