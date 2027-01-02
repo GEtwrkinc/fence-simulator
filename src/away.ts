@@ -100,7 +100,7 @@ export function dayOut(b: B.Books): string[] {
     const r = scoreAway(s), crew = gang.map(({ id, name, role, skill }) => ({ id, name, role, skill })), d = B.closeJob(b, s.spec, r, Infinity); b.jobs++; // closing it takes it off the schedule
     say.push(`${names} finished ${s.spec.customer} at ${s.spec.address}${d.late ? `, ${d.late} day${d.late > 1 ? 's' : ''} late` : ''}. ${r.score} out of 100, ${d.rev.stars} of 5 stars: "${d.rev.text}" You keep $${d.net.toLocaleString('en-CA')} once they pay. Send the invoice.`, ...(d.says ? [d.says] : []), ...B.afterJob(b, crew, false));
   }
-  b.day++; b.signed.forEach(s => ringUp(b, s)); b.news = [...b.news.filter(n => n.day > b.day - 3), ...say.map(text => ({ day: b.day - 1, text }))].slice(-6); return say;
+  b.day++; b.signed.forEach(s => ringUp(b, s)); { const old = b.news.filter(n => n.day > b.day - 3); b.news = [...old.slice(Math.min(old.length, Math.max(0, old.length + say.length - 6))), ...say.map(text => ({ day: b.day - 1, text }))]; } /* last night is never cut short, older news makes room */ return say;
 }
 /** One line for the schedule. */
 export function standing(b: B.Books, s: B.Signed): string {

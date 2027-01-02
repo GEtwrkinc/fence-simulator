@@ -32,5 +32,9 @@ describe('adding to the shop', () => {
   it('a spare who never gets sent out quits, one who does go out stays', () => {
     const go = (sent: boolean) => { const b = books({ ups: ['people'], staff: [hand('a', 'carpenter'), hand('c', 'carpenter')] }), crew = [b.staff[0]]; for (let i = 0; i < 3; i++) { if (sent) B.afterJob(b, [b.staff[1]], false); B.afterJob(b, crew); } return b.staff.length; }; expect(go(false)).toBe(1); expect(go(true)).toBe(2);
   });
+  it('a busy night is never cut short: every crew that finished gets its line', () => {
+    const b = books({ staff: ['a', 'c'].map(x => hand(x, 'carpenter')).concat(['b', 'd'].map(x => hand(x, 'labourer'))), ups: ['people'], rep: 50, news: Array.from({ length: 6 }, () => ({ day: 20, text: 'old' })) }), L = [0, 1, 2].map(lot => board.find(j => j.lot === lot && j.saidFt === j.actualFt)!);
+    L.forEach((j, i) => { const s = B.sign(b, j, 3000); A.sendOut(b, s, [b.staff[i].id]); }); let most = 0; for (let i = 0; i < 9; i++) { b.day++; const say = A.dayOut(b); most = Math.max(most, say.length); expect(b.news.slice(-say.length || b.news.length).filter(n => n.text !== 'old').length).toBeGreaterThanOrEqual(say.length); } expect(b.jobs).toBe(33); expect(most).toBeGreaterThan(2);
+  });
   it('testing has the room and the tools, and still loads by hand', () => { const b = books({ mode: 'test', shop: undefined }); expect(B.up(b, 'people')).toBe(true); expect(B.up(b, 'tools')).toBe(true); expect(B.up(b, 'loaded')).toBe(false); });
 });
