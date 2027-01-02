@@ -55,6 +55,8 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Goals.** The grind has eleven, from getting your first job paid to owning it all, and last of all buying a shop so you stop renting a yard. Gear you own adds to the insurance, so sell what you do not use.
 - **Starting over.** Reach every goal and you can close up and do it again on harder terms: jobs that pay less, a dearer town, or people who pay slow. Pick one or two. The goals screen keeps a list of the companies you built.
 - **Adding to the shop.** Once you own it you can have jobs loaded the night before, buy a second set of tools for people working without you, or make room for a second labourer and a second carpenter. Each costs a bit more a day to keep.
+- **Fit out your trucks.** In Equipment and gear you can put your company name on the doors, pick the color, and add a ladder rack, a toolbox, an air horn, a light bar, a push bar, wheels and stacks. Four of them help: lettering lifts what people will pay by 2%, the rack doubles loading speed, the toolbox cuts repair material to a quarter and the air horn clears traffic. The rest is for looks. The name stays in your own save. Prices are made up.
+- **Lights and a horn.** Headlights come up in the rain, and the light bar flashes when you are parked at a job. Lean on the horn and cars answer and your people wave.
 - **First-job tips.** One short tip a stage. Turn them off or back on from the clipboard.
 
 ## The job, over two days
@@ -92,6 +94,7 @@ npm run dev
 | | Keyboard | Phone |
 |---|---|---|
 | Walk, steer, run the Mammoth | WASD or arrows, Shift to run | Joystick |
+| Horn, while driving | H | Horn button |
 | Gas, brake | W, S | Pedals |
 | Look | Drag | Drag |
 | Use, other choice | E, F | Buttons |
