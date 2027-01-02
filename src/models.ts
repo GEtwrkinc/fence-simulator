@@ -40,8 +40,8 @@ const std = (color: string | number, rough = 0.8, metal = 0) => new THREE.MeshSt
 export const M = {
   wood: made('wood', { roughness: 0.85 }), woodDark: made('wood', { color: '#cfae86' }), cedar: made('wood', { color: '#d9895a', roughness: 0.85 }), cedarDark: made('wood', { color: '#b5683f' }),
   grey: made('wood', { color: '#a8a8ae', roughness: 1 }), slab: made('boards'), greySlab: made('boards', { color: '#a8a8ae', roughness: 1 }), cedarSlab: made('boards', { color: '#d9895a' }),
-  paint: new THREE.MeshPhysicalMaterial({ color: '#16385f', roughness: 0.35, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12 }),
-  glass: std('#10161c', 0.08, 0.6), black: std('#17181a', 0.7), rubber: std('#1b1b1c', 0.95),
+  paint: new THREE.MeshPhysicalMaterial({ color: '#16385f', roughness: 0.5, metalness: 0.15, clearcoat: 0.45, clearcoatRoughness: 0.15 }),
+  glass: std('#66757f', 0.06, 0.9), black: std('#17181a', 0.7), rubber: std('#1b1b1c', 0.95),
   chrome: std('#c9ced3', 0.22, 0.95), galv: std('#9aa3a8', 0.45, 0.7), orange: std('#ef6c1a', 0.6),
   concrete: made('concrete', { roughness: 0.95 }), bag: std('#d8cfb8', 0.95), dirt: std('#5d4430', 1), red: std('#a31515', 0.4), lamp: new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff3d0', emissiveIntensity: 0.6 }),
 };
@@ -50,6 +50,8 @@ const BLACK = std('#1d1f22', 0.55, 0.4);
 /** Diamonds of wire. White where there is wire, so the colour comes from the material and it fades out evenly far away. */
 const wire = (() => { const c = document.createElement('canvas'), n = 128; c.width = c.height = n; const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.strokeStyle = '#fff'; g.lineWidth = 12; for (const o of [-n, 0, n]) { g.beginPath(); g.moveTo(o - 9, -9); g.lineTo(o + n + 9, n + 9); g.moveTo(o + n + 9, -9); g.lineTo(o - 9, n + 9); g.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; })();
 const net = (c: string) => new THREE.MeshStandardMaterial({ color: c, alphaMap: wire, transparent: true, metalness: 0.3, roughness: 0.5, side: THREE.DoubleSide, depthWrite: false }), NET = net('#d3dadd'), NET_BLACK = net('#1b1d20');
+/** Steel that may not be standing in the world yet when the sky goes up. */
+export const SHINE = [...Object.values(M), BLACK, NET, NET_BLACK];
 const DIAMOND = 0.12;
 /** A sheet of chain link standing on the line, running from z = 0 to -len. */
 export function netPanel(len: number, h: number, mat: THREE.Material, x = 0, y = 0) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, -h / 2, 0, 0, -h / 2, -len, 0, h / 2, -len, 0, h / 2, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, len / DIAMOND, 0, len / DIAMOND, h / DIAMOND, 0, h / DIAMOND], 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute([-1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const m = new THREE.Mesh(g, mat); m.position.set(x, y, 0); m.receiveShadow = true; return m; }

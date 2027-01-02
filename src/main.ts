@@ -10,7 +10,7 @@ import * as A from './away';
 import * as O from './pool';
 import * as C from './account';
 import { NAILS, Nails, PICKET, TRIM, WORK, WX, upgrade, upgradeOf, fenceName } from './config';
-import { box, look as madeOf, M, makePerson, Shoulder, swing } from './models';
+import { box, look as madeOf, M, makePerson, SHINE, Shoulder, swing } from './models';
 import { Rig, StoneCrew } from './rig';
 import { Helper } from './helper';
 import { tipFor } from './coach';
@@ -71,12 +71,11 @@ function standing() { return [...TOWN.filter((_, i) => !prof.town.includes(i)), 
 function setLink(i: number, st: 'up' | 'down' | 'gate') { if (st === 'up') delete prof.links[i]; else prof.links[i] = st; world.setLink(i, st); save(); }
 const rain = (() => { const n = 2600, a = new Float32Array(n * 6); for (let i = 0; i < n; i++) { const x = Math.random() * 44 - 22, y = Math.random() * 22, z = Math.random() * 44 - 22; a.set([x, y, z, x + 0.08, y - 1.1, z], i * 6); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#e6edf2', transparent: true, opacity: 0.7, fog: false })); m.frustumCulled = false; m.visible = false; return m; })();
 world.scene.add(rain);
-let skyDome: THREE.Object3D | undefined, skyLight: THREE.HemisphereLight | undefined; world.scene.traverse(o => { if ((o as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material?.uniforms?.turbidity) skyDome = o; if (o instanceof THREE.HemisphereLight) skyLight = o; });
 const skyLine = (d: number) => { const W = B.WEATHER[B.weatherOf(d)]; return `${W.name}. ${W.note}`; };
 /** Gear, crew and what is parked in the yard all follow the books: what you do not own or lease is not there. */
 function outfit() {
   applyGear(prof.owned); DIG.auger *= B.augerMult(prof) * B.skillMult(prof, 'dig'); DIG.hand = 4 * B.skillMult(prof, 'dig'); SPEED.build *= B.skillMult(prof, 'build') * B.buildMult(prof); WORK.build /= B.buildMult(prof); WORK.dig /= B.skillMult(prof, 'dig'); WORK.build /= B.skillMult(prof, 'build'); SPEED.tie = B.skillMult(prof, 'build'); WORK.tie = 1 / SPEED.tie; const sky = B.weatherOf(prof.day), W = B.WEATHER[sky]; WX.dig = W.dig; WX.hours = W.hours; rain.visible = sky === 'rain';
-  const fog = world.scene.fog as THREE.Fog; fog.color.set(sky === 'rain' ? '#8d979d' : sky === 'heat' ? '#dcd6bd' : '#c5d6e2'); fog.near = sky === 'rain' ? 30 : 120; fog.far = sky === 'rain' ? 230 : 420; world.sun.intensity = sky === 'rain' ? 0.7 : sky === 'heat' ? 3.9 : 3.4; if (skyDome) skyDome.visible = sky !== 'rain'; if (skyLight) skyLight.intensity = sky === 'rain' ? 0.95 : 1.25; world.scene.background = sky === 'rain' ? fog.color : null;
+  world.sky.set(renderer, sky, world.sun, world.scene, SHINE);
   trucks.forEach((t, i) => { const gone = t.pos.z > 5000; if (!B.has(prof, t.spec.id)) { if (!gone) { t.pos.set(i * 12, 0, 9000); t.v = 0; t.place(); } } else if (gone) t.home(); });
   if (!B.has(prof, truck.spec.id)) { truck = trucks.find(t => t.spec.id === 'dino')!; driving = false; }
   if (!B.has(prof, 'mammoth')) { rig.mm.on = false; rig.mm.pos.set(0, 0, 9000); }
@@ -879,7 +878,7 @@ function frame(t: number) {
   if (ms < 200) avg += (ms - avg) * 0.05; if (avg > 27) { if (++slow > 40) { slow = 0; if (drops++ === 1) flatten(); else if (ratio > 0.8) { ratio = Math.max(0.8, ratio - 0.3); resize(); } else shadowEvery = 5; } } else slow = 0;
 }
 
-restore(); syncWorld(); resize();
+world.sky.set(renderer, 'sun', world.sun, world.scene, SHINE); restore(); syncWorld(); resize();
 try { fence.sync(job); step(0.016); } catch (e) { console.error(e); wipe(); fence.sync(job); step(0.016); } // a save that breaks the first frame is dropped, so Start always works
 const go = () => { started = true; $('start').hidden = true; $('hud').hidden = false; sound.start(); camInit = false; if (driving) camYaw = truck.yaw; if (!fix && job.phase === 'active' && job.comp && J.needsNails(job)) nailSheet(); }; // closed the page on that question, so it comes back
 $('go').onclick = () => { if (fresh) begin('grind'); go(); }; $('goTest').onclick = () => { prof.noTips = true; go(); };
@@ -889,4 +888,4 @@ $('bClip').onclick = clipboard; $('bCall').onclick = () => { const s = A.calling
 input.onKey = k => { if (!started) return; if (k === 'KeyC') clipboard(); if (k === 'KeyQ') { if (driving) { if (Math.abs(truck.v) < 1) exit(); } else { const e = actions().find(x => x?.label === 'Drive the truck'); e?.tap?.(); } } };
 addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
 renderer.setAnimationLoop(frame);
-if (DEBUG) Object.assign(window, { sim: { flatten, B, pickJob, booksSheet, boardSheet, newDay, report, JOB, lot, makeBoard, setLink, syncWorld, spots: { SITE, DROP, SCRAP, CUSTOMER }, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, clipboard, staffSheet, hands, assign, J, F, A, O, BUCKET, sendSheet, callSheet, get fix() { return fix; }, get riding() { return riding; }, get carry() { return carry; }, get tug() { return tug; }, get saw() { return saw; }, get pushing() { return pushing; }, get gun() { return gun; }, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => { renderer.shadowMap.needsUpdate = true; renderer.render(world.scene, camera); }, frame, stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
+if (DEBUG) Object.assign(window, { sim: { flatten, sky: (k: B.Sky) => { world.sky.set(renderer, k, world.sun, world.scene, SHINE); rain.visible = k === 'rain'; }, B, pickJob, booksSheet, boardSheet, newDay, report, JOB, lot, makeBoard, setLink, syncWorld, spots: { SITE, DROP, SCRAP, CUSTOMER }, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, clipboard, staffSheet, hands, assign, J, F, A, O, BUCKET, sendSheet, callSheet, get fix() { return fix; }, get riding() { return riding; }, get carry() { return carry; }, get tug() { return tug; }, get saw() { return saw; }, get pushing() { return pushing; }, get gun() { return gun; }, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => { renderer.shadowMap.needsUpdate = true; renderer.render(world.scene, camera); }, frame, stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });

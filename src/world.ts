@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { postsAt } from './job';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { SkyView, SUN } from './sky';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Built, FT, JOB, Mat, STREETS } from './config';
 import { grounded, groundedAll } from './look';
@@ -55,6 +55,7 @@ export const inYard = (x: number, z: number) => x > YARD.x0 && x < YARD.x1 && z 
 export class World {
   scene = new THREE.Scene();
   solids: Box2[] = [];
+  sky = new SkyView();
   sun = new THREE.DirectionalLight('#fff0d6', 3.4);
   customer = makePerson('#7d9bb5', null);
   scrap = new THREE.Group(); private gas = new THREE.Group();
@@ -84,14 +85,11 @@ export class World {
   private solid(x: number, z: number, w: number, d: number) { this.solids.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }); }
 
   private light() {
-    const sky = new Sky(); sky.scale.setScalar(4000);
-    const u = sky.material.uniforms; u.turbidity.value = 5; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
-    const dir = new THREE.Vector3(0.55, 0.6, 0.58).normalize(); u.sunPosition.value.copy(dir);
-    this.add(sky, new THREE.HemisphereLight('#cfe4ff', '#6d7a4c', 1.25));
+    this.add(this.sky.root, ...this.sky.fill);
     const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.04; s.shadow.radius = 1.8;
     Object.assign(s.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 160 });
-    s.userData.dir = dir; this.add(s, s.target);
-    this.scene.fog = new THREE.Fog('#c5d6e2', 120, 420);
+    s.userData.dir = SUN; this.add(s, s.target);
+    this.scene.fog = this.sky.fog;
   }
   /** Shadows cover a square `half` metres each way, set mostly in front of the camera, where you can see them. It moves in whole shadow pixels so the edges do not crawl. */
   followSun(p: THREE.Vector3, yaw = 0, half = 38) {
