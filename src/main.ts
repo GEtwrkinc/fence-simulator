@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import './style.css';
-import { TOW, applyGear, applyKind, stuffOf, KINDS, SPEED, Built, TOWN, GATEKIT, ownJob, GEAR, HELPER, DELIVERY, DIG, DIRT, DRIVE, FT, HOSE, HOURS, JOB, CLASSIC, makeBoard, STREETS, MATS, MAT_KEYS, Mat, JobSpec, PER, pickJob, SLEDGE_HITS, TRUCKS } from './config';
+import { BUCKET, TOW, applyGear, applyKind, stuffOf, KINDS, SPEED, Built, TOWN, GATEKIT, ownJob, GEAR, HELPER, DELIVERY, DIG, DIRT, DRIVE, FT, HOSE, HOURS, JOB, CLASSIC, makeBoard, STREETS, MATS, MAT_KEYS, Mat, JobSpec, PER, pickJob, SLEDGE_HITS, TRUCKS } from './config';
 import { Delivery } from './delivery';
-import { FenceView } from './fence';
+import { FenceView, PILE } from './fence';
 import * as J from './job';
 import * as B from './biz';
 import * as F from './fix';
@@ -361,9 +361,16 @@ function stepOff() { const m = rig.mm, b = new THREE.Vector3(Math.sin(m.yaw), 0,
 function machineActs(): [Act?, Act?] {
   const m = rig.mm, tool = rig.tool, off: Act = { label: 'Step off', tap: stepOff }, tail = rig.tail;
   if (job.old.some(o => o.at === 'machine')) return tool.distanceTo(tail) < 3.2 ? [{ label: 'Drop it in the trailer', tap: () => { J.dropPlug(job); sound.burst(90, 0.3, 1); save(); } }, off] : [undefined, off];
-  const oi = job.old.findIndex((o, i) => o.at === 'ground' && tool.distanceTo(oldAt(i)) < 1.4);
+  const pile = job.laidOut ? job.holes.map((h, i) => ({ h, i, d: flat(tool, along(postFt(i), PILE)) })).filter(o => o.h.dirt > 0 && o.d < (job.bucket ? 2.1 : 2.4)).sort((a, b) => a.d - b.d)[0] : undefined;
+  const swap = (to: string): Act => ({ label: `Switch to the ${to}`, tap: () => { J.swapTool(job); sound.tone([180, 240], 0.08, 'square'); toast(job.bucket ? 'Bucket is on. Run it into the piles.' : 'Auger is on.', 'good', 2500); save(); } });
+  if (job.bucket) {
+    if (job.scoop > 0 && tool.distanceTo(tail) < 3.2) return [{ label: 'Dump the bucket in the trailer', tap: () => { J.dumpBucket(job); sound.burst(110, 0.5, 1); save(); } }, off];
+    if (pile) return [job.scoop > BUCKET.holds - 0.02 ? say('Bucket is full', 'Dump it in the trailer.') : { label: 'Hold to scoop the dirt', hold: dt => { if (J.scoop(job, pile.i, dt)) { digSound -= dt; if (digSound < 0) { digSound = 0.25; sound.burst(240, 0.2, 0.7); } } } }, off];
+    if (!job.scoop && m.pos.distanceTo(rig.behind(4.6)) >= 2.8 && J.augerWork(job)) return [swap('auger'), off];
+  }
+  const oi = job.bucket ? -1 : job.old.findIndex((o, i) => o.at === 'ground' && tool.distanceTo(oldAt(i)) < 1.4);
   if (oi >= 0) return [{ label: 'Hold to pull the post', hold: dt => { digSound -= dt; if (digSound < 0) { digSound = 0.12; sound.burst(110, 0.14, 0.7); } if (J.pull(job, oi, dt / 2.4 * SPEED.pull)) { sound.burst(70, 0.4, 1); toast(J.isBig(oi) ? 'That corner plug is a monster. It gets the sledge at the dump.' : 'Out it comes. Drop it in the dump trailer.', 'good', 3500); save(); } } }, off];
-  if (job.laidOut) {
+  if (job.laidOut && !job.bucket) {
     const h = job.holes.map((h, i) => ({ h, i, d: flat(tool, fence.at[i]) })).filter(o => !o.h.set && job.marks[o.i] != null && o.d < 1.1).sort((a, b) => a.d - b.d)[0];
     if (h && h.h.depth < DIG.max) {
       if (digI === h.i) { const k = digAct(h.i, true, h.h.depth < DIG.frost ? 'Augering, stop in the green' : 'Let go'); return input.held.a2 ? [undefined, k] : [k]; }
@@ -371,6 +378,7 @@ function machineActs(): [Act?, Act?] {
     }
   }
   if (m.pos.distanceTo(rig.behind(4.6)) < 2.8) return [{ label: 'Drive it up the ramps', tap: () => { const t = rig.tr, side = new THREE.Vector3(-Math.cos(t.yaw), 0, Math.sin(t.yaw)).multiplyScalar(2.2).add(rig.behind(3.6)); rig.loadMachine(); riding = false; pos.copy(side); sound.burst(160, 0.5, 0.8); save(); } }, off];
+  if (!job.bucket && J.dirtLeft(job) > 0 && (pile || !J.augerWork(job))) return [swap('bucket'), off];
   return [undefined, off];
 }
 /** What the wheelbarrow can do here. */
@@ -388,7 +396,7 @@ function barrowAct(): Act | undefined {
   const by = (off: number, r: number, ok: (h: J.Hole) => boolean) => job.holes.map((h, i) => ({ h, i, d: flat(pos, off ? along(postFt(i), off) : fence.at[i]) })).filter(o => ok(o.h) && o.d < r).sort((a, b) => a.d - b.d)[0];
   const open = by(0, 2.3, h => !h.set && h.depth >= DIG.minSet);
   if (open && job.wet) return { label: open.h.depth >= DIG.frost ? 'Set the post' : 'Set it shallow', tap: () => J.have(job, 'posts') < 1 ? outOf() : (level = { i: open.i, t: 0 }) };
-  const pile = by(0.68, 2.5, h => h.dirt > 0);
+  const pile = by(PILE, 2.5, h => h.dirt > 0);
   if (pile && !job.wet) return job.barrow > DIRT.barrow - 0.02 ? say('Barrow is full', 'Run it up into the dump trailer.') : { label: 'Hold to shovel', hold: dt => { if (J.shovel(job, pile.i, dt)) { work = 0.2; digSound -= dt; if (digSound < 0) { digSound = 0.35; sound.burst(380, 0.1, 0.5); } } } };
   return undefined;
 }
@@ -620,8 +628,9 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
     if (old.length) return { text: `${B.has(prof, 'mammoth') ? 'Pull the old posts' : 'Dig the old posts out by hand'}. ${old.length} left`, at: closest(old, oldAt) };
     const h = idx(h => !h.set && h.depth < DIG.minSet); return { text: `${B.has(prof, 'mammoth') ? 'Auger' : 'Hand dig'} to 48 in. ${h.length} holes left`, at: closest(h, i => fence.at[i]) };
   }
+  const bucketGoal = () => { const d = idx(h => h.dirt > 0); return !job.bucket ? { text: 'Switch to the bucket', at: null } : job.scoop && (!d.length || job.scoop > BUCKET.holds - 0.02) ? { text: 'Dump the bucket in the trailer', at: tail } : d.length ? { text: `Scoop up the dirt. ${d.length} piles left`, at: closest(d, i => along(postFt(i), PILE)) } : { text: 'Step off the Mammoth', at: null }; };
   if (s === 'Set') {
-    if (riding) return { text: 'Park the Mammoth and step off', at: null };
+    if (riding) return J.dirtLeft(job) > DIRT.leave ? job.bucket ? bucketGoal() : { text: 'Switch to the bucket and clean up, or step off and set posts', at: null } : { text: 'Park the Mammoth and step off', at: null };
     if (crew.state !== 'site') return { text: 'The stone trailer is on its way', at: crew.pos };
     if (!pushing) return grab();
     if (job.barrow) return { text: 'Dump the dirt in the trailer', at: tail };
@@ -629,7 +638,8 @@ function goal(): { text: string; at: THREE.Vector3 | null } {
     return J.batchSize(job) ? { text: 'Mix a batch at the stone trailer', at: crew.mixer } : job.stone < 1 ? { text: 'Out of sand and stone. See the mixer', at: crew.mixer } : J.onIt(job, 'set') ? { text: `${J.onIt(job, 'set')!.name} has the last of the posts`, at: null } : back;
   }
   if (s === 'Haul' && job.oldWood === 'lawn') return { text: 'Throw the old fence in the dump trailer', at: SCRAP };
-  if (s === 'Haul') { const d = idx(h => h.dirt > 0); return !pushing ? (J.onIt(job, 'dirt') ? { ...grab(), text: `${J.onIt(job, 'dirt')!.name} is on the dirt. Grab the barrow to pitch in` } : grab()) : job.barrow > DIRT.barrow - 0.02 || !d.length ? { text: 'Run it up into the dump trailer', at: tail } : { text: `Shovel the dirt. ${d.length} piles left`, at: closest(d, i => along(postFt(i), 0.68)) }; }
+  if (s === 'Haul' && (riding || (job.day === 1 && !rig.mm.on && B.has(prof, 'mammoth') && !pushing && !job.barrow && !J.onIt(job, 'dirt')))) return riding ? bucketGoal() : { text: 'Get on the Mammoth and use the bucket', at: rig.mm.pos };
+  if (s === 'Haul') { const d = idx(h => h.dirt > 0); return !pushing ? (J.onIt(job, 'dirt') ? { ...grab(), text: `${J.onIt(job, 'dirt')!.name} is on the dirt. Grab the barrow to pitch in` } : grab()) : job.barrow > DIRT.barrow - 0.02 || !d.length ? { text: 'Run it up into the dump trailer', at: tail } : { text: `Shovel the dirt. ${d.length} piles left`, at: closest(d, i => along(postFt(i), PILE)) }; }
   if (s === 'Setup') return { text: driving ? 'Park and get out' : 'Set up the compressor and saw at the build trailer', at: rig.beside(0, 1.9) };
   if (s === 'Build' && job.comp) {
     const o = job.sections.flatMap((p, i) => p < 1 && J.canBuild(job, i) ? [i] : []), saw = rig.saw.position;
@@ -670,7 +680,7 @@ function drive(dt: number) {
   carCool -= dt; if (hit > 1.5 && carCool < 0 && (fix || job.phase === 'active') && traffic.near(truck.pos, 6.5)) { carCool = 3; if (fix) fix.carHits++; else job.carHits++; sound.burst(90, 0.5, 1); toast('You hit a car. That comes off your score.', 'bad', 4000); save(); }
   jackCool -= dt; if (rig.jack && jackCool < 0) { jackCool = 4; toast('Jackknifed. Pull ahead to straighten it out, or stop and straighten it by hand.', 'bad', 3200); }
   if (on && !inYard(truck.pos.x, truck.pos.z) && !job.rigOut && job.phase === 'active') { job.rigOut = true; save(); }
-  if (riding) { rig.driveMachine(dt, input.x, input.y, [...world.solids, ...fence.solids, ...crew.solids, ...traffic.solids, ...groundSolids(), ...trucks.flatMap(t => t.solids()), ...rig.trailerSolids()]); pos.copy(rig.mm.pos); }
+  if (riding) { rig.driveMachine(dt, input.x, input.y, [...world.solids, ...fence.solids, ...crew.solids, ...traffic.solids, ...groundSolids(), ...trucks.flatMap(t => t.solids()), ...rig.trailerSolids()], job.bucket ? BUCKET.roll : 1); pos.copy(rig.mm.pos); }
   if (hit > 1.5 && !rig.jack) { sound.burst(120, 0.3, 1); if (hit > 3) toast('Easy! That is a company truck.', 'bad', 1800); }
   yellCool -= dt;
   if (driving) { pos.copy(truck.pos); if (inYard(truck.pos.x, truck.pos.z) && truck.kmh > DRIVE.yardLimitKmh + 3 && yellCool < 0) { yellCool = 7; if (job.phase === 'active') job.yells++; sound.tone([300, 260, 300], 0.13, 'sawtooth'); toast('SLOW DOWN IN THE YARD!', 'bad', 2400); } }
@@ -680,7 +690,7 @@ function drive(dt: number) {
 }
 let honk = 0, groundSig = '';
 function stoneTruck(dt: number) {
-  const S = { rig, crew, posts: fence.at, bay: (i: number) => fence.sectionMid(i), pile: (i: number) => along(postFt(i), 0.68), here: truckAt(SITE, 45) && job.phase === 'active', gunFree: !gun || prof.owned.includes('nailer'), taken: new Set<string>() };
+  const S = { rig, crew, posts: fence.at, bay: (i: number) => fence.sectionMid(i), pile: (i: number) => along(postFt(i), PILE), here: truckAt(SITE, 45) && job.phase === 'active', gunFree: !gun || prof.owned.includes('nailer'), taken: new Set<string>() };
   for (const h of hands) { const said = h.update(dt, job, S); if (said) { save(); if (said !== 'save') { sound.tone([440, 392]); toast(said, /rock|leaning/.test(said) ? 'bad' : 'good', 3500); } } }
   const ev = crew.update(dt, job.stoneBought > 0 && (!JOB.own || J.staked(job)), job.laidOut && job.holes.every(h => h.set), world.gateOpen, [truck.pos, rig.tr.pos, ...(driving ? [] : [pos])]);
   if (crew.state === 'out' && crew.pos.x > -140 && crew.pos.z < -8 && crew.pos.z > -34) { world.gateTarget = 1; gateIdle = 0; }
@@ -787,4 +797,4 @@ $('bClip').onclick = clipboard; $('bCall').onclick = () => { const s = A.calling
 input.onKey = k => { if (!started) return; if (k === 'KeyC') clipboard(); if (k === 'KeyQ') { if (driving) { if (Math.abs(truck.v) < 1) exit(); } else { const e = actions().find(x => x?.label === 'Drive the truck'); e?.tap?.(); } } };
 addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => document.hidden && save());
 renderer.setAnimationLoop(frame);
-if (DEBUG) Object.assign(window, { sim: { B, pickJob, booksSheet, boardSheet, newDay, report, JOB, lot, makeBoard, setLink, syncWorld, spots: { SITE, DROP, SCRAP, CUSTOMER }, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, clipboard, staffSheet, hands, assign, J, F, A, O, sendSheet, callSheet, get fix() { return fix; }, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => { renderer.shadowMap.needsUpdate = true; renderer.render(world.scene, camera); }, frame, stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });
+if (DEBUG) Object.assign(window, { sim: { B, pickJob, booksSheet, boardSheet, newDay, report, JOB, lot, makeBoard, setLink, syncWorld, spots: { SITE, DROP, SCRAP, CUSTOMER }, along, local, PIN, postFt, pos, get truck() { return truck; }, trucks, van, rig, crew, orderSheet, clipboard, staffSheet, hands, assign, J, F, A, O, BUCKET, sendSheet, callSheet, get fix() { return fix; }, get riding() { return riding; }, get pushing() { return pushing; }, get gun() { return gun; }, traffic, world, fence, input, step, get job() { return job; }, get driving() { return driving; }, actions, get prof() { return prof; }, render: () => { renderer.shadowMap.needsUpdate = true; renderer.render(world.scene, camera); }, frame, stop: () => renderer.setAnimationLoop(null), view: (y: number, p: number) => { camYaw = y; camPitch = p; }, FT } });

@@ -1,5 +1,5 @@
 // Job rules and scoring. No graphics in here, so it can move to a server later as is.
-import { WX, WORK, HELPER, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
+import { BUCKET, WX, WORK, HELPER, DELIVERY, DIG, DIRT, HOURS, JOB, MATS, MAT_KEYS, Mat, P4P, PER, SLEDGE_HITS, yardStock, JobSpec } from './config';
 
 export type Bed = Record<Mat, number>;
 export interface Hole { depth: number; set: boolean; lean: number; dirt: number }
@@ -10,6 +10,8 @@ export interface Order { to: 'yard' | 'site'; mats: Bed; wait: number }
 export interface Pool { gap: number | null; low: number; latch: number | null; turns: number; passed: boolean; fails: number }
 export interface Job {
   pool?: Pool;
+  bucket: boolean; // the Mammoth has the bucket on, not the auger
+  scoop: number; // dirt in the bucket, in holes
   phase: 'offer' | 'active' | 'done';
   planFt: number;
   remeasured: boolean;
@@ -67,7 +69,7 @@ export const newJob = (): Job => ({
   gateGap: null, hours: 0, yells: 0, extraTrip: false, gasHit: false, badLayouts: 0,
   carHits: 0, stakes: JOB.pins.map(() => null), stakeErr: [], marks: [], jobId: JOB.id, spec: { ...JOB, oldPosts: [...JOB.oldPosts] }, crew: [], tasks: {}, crewWet: {}, dayStart: 0, wx: 0, day: 1, comp: false, measured: false, cut: 0, badCuts: 0,
   old: JOB.oldPosts.map(() => ({ pulled: 0, at: 'ground' as const, hits: 0 })), barrow: 0, wet: 0, stone: 0, stoneBought: 0, stoneRuns: 0, trailerDirt: 0, tipped: false, scraps: 'none', tear: JOB.oldPosts.length ? [0, 0, 0, 0] : [], oldWood: 'none', walked: false, rigOut: false, leftBehind: [],
-  ground: emptyBed(), stock: yardStock(), yardPaid: emptyBed(), order: null, orders: 0, rockHit: [], co: false, ...(JOB.pool ? { pool: { gap: null, low: 0, latch: null, turns: 0, passed: false, fails: 0 } } : {}),
+  ground: emptyBed(), stock: yardStock(), yardPaid: emptyBed(), order: null, orders: 0, rockHit: [], co: false, bucket: false, scoop: 0, ...(JOB.pool ? { pool: { gap: null, low: 0, latch: null, turns: 0, passed: false, fails: 0 } } : {}),
 });
 
 /** The straight runs a fence of this length is made of. Only the taped length has corners; a guess is one straight line. */
@@ -226,7 +228,7 @@ export function pull(j: Job, i: number, amount: number, byHand = false): boolean
 export function dropPlug(j: Job) { const o = j.old.find(x => x.at === 'machine'); if (o) o.at = 'trailer'; }
 /** About how many more hours it takes to pull the old posts and dig the holes without the Mammoth. */
 export const handExtra = (spec: JobSpec) => spec.oldPosts.length * (HOURS.handPull - HOURS.pull * WORK.pull) + postsAt(spec.saidFt).length * (HOURS.handDig - HOURS.auger) * WORK.dig;
-export const dirtLeft = (j: Job) => j.holes.reduce((t, h) => t + h.dirt, 0);
+export const dirtLeft = (j: Job) => j.holes.reduce((t, h) => t + h.dirt, j.scoop);
 /** One mixer batch: portland off the pile, sand and stone off the trailer. Never mixes more than the posts need. */
 export function batchSize(j: Job) { return Math.min(PER.batch, Math.max(0, j.holes.filter(h => !h.set).length - crewWet(j)), Math.floor(have(j, 'bags') / PER.bagsPerPost), j.stone); }
 export function buyStone(j: Job, yards: number) { j.stoneBought += yards; j.stone += yards * PER.postsPerYard; }
@@ -241,6 +243,13 @@ export function shovel(j: Job, i: number, dt: number): boolean {
   h.dirt -= n; j.barrow += n; if (h.dirt < 0.01) h.dirt = 0; return n > 0;
 }
 export function dumpBarrow(j: Job) { if (j.barrow > 0) { j.trailerDirt += j.barrow; j.barrow = 0; j.hours += HOURS.barrowRun; } }
+/** Trade the auger for the bucket, or back. Not with something still in it. */
+export function swapTool(j: Job): boolean { if (j.scoop > 0 || j.old.some(o => o.at === 'machine')) return false; j.bucket = !j.bucket; j.hours += HOURS.swap; return true; }
+/** Run the bucket into a pile. */
+export function scoop(j: Job, i: number, dt: number): boolean { const h = j.holes[i]; if (!j.bucket || !h) return false; const n = Math.min(h.dirt, BUCKET.holds - j.scoop, dt * BUCKET.scoop); if (n <= 0) return false; h.dirt -= n; j.scoop += n; if (h.dirt < 0.01) h.dirt = 0; return true; }
+export function dumpBucket(j: Job) { if (j.scoop > 0) { j.trailerDirt += j.scoop; j.scoop = 0; j.hours += HOURS.bucketRun; } }
+/** The auger still has work: posts to pull or holes to drill. */
+export const augerWork = (j: Job) => j.old.some(o => o.at === 'ground' || o.at === 'machine') || j.holes.some(h => !h.set && h.depth < DIG.frost);
 export function loadScraps(j: Job) { if (j.scraps === 'lawn') { j.scraps = 'trailer'; j.hours += HOURS.clean; } }
 export function tossScraps(j: Job) { if (j.scraps === 'trailer') j.scraps = 'crate'; }
 /** The corner plug is too big to throw until it has been broken up. */
@@ -257,7 +266,7 @@ export const dumped = (j: Job) => j.day === 2 ? j.scraps !== 'trailer' : emptied
 /** Dig day wraps once the posts are in. Build day wraps once the customer has walked it. */
 export const dumpTime = (j: Job) => j.day === 1 ? j.laidOut && j.holes.every(h => h.set) : j.walked;
 /** Dig day is done. Anything still on the road gets dropped off before morning. */
-export function nextDay(j: Job) { if (j.order) deliver(j); j.day = 2; j.rigOut = false; j.dayStart = j.hours; j.tasks = {}; j.crewWet = {}; }
+export function nextDay(j: Job) { if (j.order) deliver(j); if (j.scoop && j.holes[0]) j.holes[0].dirt += j.scoop; j.scoop = 0; j.bucket = false; j.day = 2; j.rigOut = false; j.dayStart = j.hours; j.tasks = {}; j.crewWet = {}; }
 
 // ---------- handing work to an employee ----------
 /** An employee on this job. Skill runs 1 to 5. */

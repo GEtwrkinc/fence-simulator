@@ -117,13 +117,15 @@ export const DIG = { frost: 48, minSet: 36, over: 56, max: 62, auger: 16, hand: 
 
 export const HOURS = {
   remeasure: 0.25, layout: 0.5, relayout: 0.5, auger: 0.15, handDig: 0.5, setPost: 0.3, straighten: 0.15,
-  section: 0.5, gate: 1, rock: 0.5, clean: 0.25, pull: 0.25, handPull: 1.5, unjack: 0.25, tear: 0.3, stake: 0.1, respray: 0.05, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
+  section: 0.5, gate: 1, rock: 0.5, clean: 0.25, pull: 0.25, handPull: 1.5, unjack: 0.25, tear: 0.3, swap: 0.1, bucketRun: 0.1, stake: 0.1, respray: 0.05, barrowRun: 0.15, mix: 0.2, setup: 0.3, cut: 0.4, badCut: 0.25, dump: 0.5, gasHit: 3, extraTrip: 1.5,
   perSecond: 0.003, // the clock also runs while you walk and drive
 };
 
 // What the yard has on hand each morning. Portland comes from the yard. Lumber for a job this size gets delivered.
 export const yardStock = (): Record<Mat, number> => JOB.yardLumber ? { posts: 10, rails: 24, boards: 112, bags: 16, gate: 1 } : { posts: 0, rails: 0, boards: 0, bags: 16, gate: 0 };
 
+/** The bucket that comes with the Mammoth: how many holes of dirt it holds, and how many it scoops in a second. It rolls quicker with no auger hanging off the front. */
+export const BUCKET = { holds: 9, scoop: 5, roll: 1.7 };
 export const DIRT = { barrow: 3.5, shovel: 1.1, leave: 0.3 }; // in holes' worth; shovel is per second
 export const SLEDGE_HITS = 5;
 export const TRAFFIC = { cars: 6, speed: 14, lane: 2.5, gap: 4, brake: 6 }; // m/s, metres

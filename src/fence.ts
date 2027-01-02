@@ -5,6 +5,8 @@ import { box, M, makePlug } from './models';
 import { along, Box2, gateFrame, LAY, PIN, yawAt } from './world';
 
 const V = THREE.Vector3;
+/** Dirt piles sit this far off the line, on the side you work from, so the bucket gets at them without going through the posts. */
+export const PILE = -0.68;
 /** A group sitting on the line with its own -z running down it, so parts can be laid out in plain local numbers. */
 function onLine(ft: number, F = LAY) { const g = new THREE.Group(); g.position.copy(along(ft, 0, F)); g.rotation.y = yawAt(ft, F); return g; }
 
@@ -62,7 +64,7 @@ export class FenceView {
     ft.forEach((f, i) => {
       const p0 = this.at[i], s = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14).rotateX(-Math.PI / 2), paint); s.position.set(p0.x, 0.045, p0.z); this.marks.push(s);
       const h = new THREE.Group(), disc = new THREE.Mesh(new THREE.CircleGeometry(0.19, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1c130c' })); disc.position.y = 0.05; h.add(disc); h.position.copy(p0); this.holes.push(h);
-      const pile = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8, 0, 6.3, 0, 1.5), M.dirt); pile.position.copy(along(f, 0.68)); pile.castShadow = true; this.piles.push(pile);
+      const pile = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8, 0, 6.3, 0, 1.5), M.dirt); pile.position.copy(along(f, PILE)); pile.castShadow = true; this.piles.push(pile);
       const p = onLine(f), c = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 18), M.concrete); c.position.y = 0.04; p.add(box(pw, ph, pw, pm, 0, ph / 2, 0), box(pw + 0.03, 0.03, pw + 0.03, chain ? galv : dark, 0, ph + 0.01, 0), c); this.posts.push(p);
     });
     for (let i = 1; i < ft.length - 1; i++) { // one bay: a group at its first post, pointing at the next
