@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { FT, JOB, PER } from './config';
-import { isBig, Job, meshed, postsAt, railsAlong } from './job';
+import { FT, JOB, PER, PICKET } from './config';
+import { isBig, Job, meshed, postsAt, railsAlong, spacerFor } from './job';
 import { box, look, M, makePlug, netLength, netPanel, pipe } from './models';
 import { along, Box2, gateFrame, LAY, PIN, yawAt } from './world';
 
@@ -116,11 +116,18 @@ export class FenceView {
     if (this.sheet) { const s = this.sheet, L = this.live; s.g.visible = !!L; if (L) { const a = along(L.from + 0.01), b = along(Math.max(L.from + 0.3, L.to) - 0.01), len = a.distanceTo(b), t = Math.min(1, L.pull); s.g.position.copy(a); s.g.rotation.y = Math.atan2(-(b.x - a.x), -(b.z - a.z)); netLength(s.net, len); s.roll.position.z = -len; s.net.position.y = NET_Y - 0.09 * (1 - t); s.net.rotation.z = 0.05 * (1 - t); } }
     j.sections.forEach((p, i) => {
       const b = this.bays[i]; if (b.net) { const up = i < hung, k = Math.min(1, p * 1.6); b.net.visible = up; b.net.position.set(0.042 + 0.03 * (1 - k), NET_Y - 0.03 * (1 - k), 0); b.boards.count = Math.floor(p * TIES + 0.001); b.boards.visible = b.boards.count > 0; if (up) this.wall(i, solid); return; }
-      const two = (JOB.kind ?? 'board') === 'board'; if (two && p > 0) this.tops(i, j);
-      b.rails.forEach((r, k) => (r.visible = p > k * 0.1 * (two ? 0.5 : 1))); b.boards.count = two ? Math.floor((p < 0.5 ? Math.max(0, (p * 2 - 0.3) / 0.7) : p * 2) * PER.boards / 2 + 0.001) : Math.floor(Math.max(0, (p - 0.3) / 0.7) * PER.boards + 0.001); b.boards.visible = b.boards.count > 0;
+      const two = (JOB.kind ?? 'board') === 'board'; if (two && p > 0) this.tops(i, j); if (JOB.kind === 'picket' && p > 0) this.pickets(i, j);
+      b.rails.forEach((r, k) => (r.visible = p > k * 0.1 * (two ? 0.5 : 1))); b.boards.count = two ? Math.floor((p < 0.5 ? Math.max(0, (p * 2 - 0.3) / 0.7) : p * 2) * PER.boards / 2 + 0.001) : JOB.kind === 'picket' ? Math.floor(Math.max(0, (p - PICKET.rails) / (1 - PICKET.rails)) * PER.boards + 0.01) : Math.floor(Math.max(0, (p - 0.3) / 0.7) * PER.boards + 0.001); b.boards.visible = b.boards.count > 0;
       if (p > 0) this.wall(i, solid);
     });
     this.gate!.visible = j.gateGap !== null; this.gate!.rotation.y = this.swing; { const br = this.gate!.getObjectByName('brace'); if (br) { const up = Math.abs(br.rotation.x); br.rotation.x = j.brace === 'down' ? -up : up; } } this.gate!.rotation.x = j.gateGap === 0.25 ? 0.02 : 0;
+  }
+  /** Pickets step off the gate side by the width of the block, so the wrong one leaves an odd gap at the far post. Crooked ones lean. */
+  private pickets(i: number, j: Job) {
+    const ft = postsAt(JOB.actualFt), n = PER.boards, len = (ft[i + 2] - ft[i + 1]) * FT, inch = FT / 12, bent = (j.bent ?? []).filter(b => Math.floor(b / n) === i), sig = `${j.spacer}|${bent}`; if (this.ragged[i] === sig) return; this.ragged[i] = sig;
+    const im = this.bays[i].boards, step = j.spacer !== undefined && j.spacer !== spacerFor(j) ? (PICKET.wide + j.spacer) * inch : 0, m = new THREE.Matrix4(), q = new THREE.Quaternion(), x = new V(1, 0, 0), one = new V(1, 1, 1);
+    for (let k = 0; k < n; k++) { const even = -len * (k + 1) / (n + 1), z = step ? Math.max(-len + 0.05, -(step * (k + 1) - PICKET.wide / 2 * inch)) : even; im.setMatrixAt(k, m.compose(new V(0.105, 0.62, z), q.setFromAxisAngle(x, bent.includes(i * n + k) ? (k % 2 ? 0.075 : -0.075) : 0), one)); }
+    im.instanceMatrix.needsUpdate = true;
   }
   /** Board on board goes up with ragged tops. Everything behind the saw is cut to one height, bar the dips. */
   private tops(i: number, j: Job) {

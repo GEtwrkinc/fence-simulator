@@ -46,6 +46,8 @@ export const KINDS: Record<Kind, { name: string; price: number; rails: number; b
 export const CHAIN = { rail: 20, roll: 4, lo: 0.68, hi: 0.86, max: 1.15, crank: 0.3, walk: 2.5 };
 /** Trimming the tops of a board fence: feet a second down the line, the good zone for the blade, how hard it lifts and drops, and the seconds off the line before it leaves a dip. */
 export const TRIM = { walk: 5, lo: 0.34, hi: 0.66, push: 0.9, top: 0.5, slip: 0.35, side: -0.95 };
+/** Nailing pickets: how wide one is, how much of a bay the two rails are, how many go up on a tap, how fast the spacer rocks, how flat it has to sit, and the seconds to set the next one. */
+export const PICKET = { wide: 3.5, rails: 0.2, tap: 3, rock: 3, flat: 0.35, next: 0.4 };
 /** Side streets off the main road. Every one has the same lot, shifted along x. */
 export const STREETS = [{ name: 'Canal St', dx: 0 }, { name: 'Mill St', dx: -120 }, { name: 'Oak St', dx: -240 }];
 /** The job the game was built around. Tests use it too. */
