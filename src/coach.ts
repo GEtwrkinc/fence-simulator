@@ -13,7 +13,7 @@ export const TIPS: Record<Stage, { say: string; k?: string; t?: string }> = {
   Mark: { say: 'Walk the string and spray each post. Get the number down near zero before you spray.' },
   Dig: { say: 'Hold to dig and let go in the green. Under 48 inches and the frost lifts the post. Always hand dig beside a painted line.' },
   Set: { say: 'Mix at the stone trailer, run the barrow to a hole, set the post and lock it when the bubble is in the middle.' },
-  Haul: { say: 'Shovel the piles into the barrow and run it up into the dump trailer. An employee can take this off your hands.' },
+  Haul: { say: 'Shovel the piles into the barrow and run it up into the dump trailer. With the Mammoth, switch to the bucket and it goes a lot quicker. An employee can take this off your hands.' },
   Setup: { say: 'The saw and the air come out of the side of the build trailer.' },
   Build: { say: 'Measure one bay, cut to that number, then cut the rest. Grab the nailer and hold at each bay.' },
   Gate: { say: 'Leave 3/4 inch. Tighter binds, wider will not latch.' },

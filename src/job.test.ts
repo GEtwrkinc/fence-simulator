@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WORK, WX, applyGear, DIG, DIRT, PER, JOB, CLASSIC, makeBoard, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
+import { BUCKET, HOURS, WORK, WX, applyGear, DIG, DIRT, PER, JOB, CLASSIC, makeBoard, MAT_KEYS, MATS, Mat, pickJob, yardStock } from './config';
 import * as J from './job';
 
 const accept = (j: J.Job, re: boolean) => { J.accept(j, re); J.buyStone(j, 2); j.stone = 99; j.tear.forEach((_, i) => J.tearOut(j, i, 1)); J.loadOld(j); J.tossOld(j); j.stakes.forEach((_, k) => J.stake(j, k, [k, 0], 0.05)); };
@@ -228,5 +228,17 @@ describe('job', () => {
   it('hours lost to the weather are kept apart, and better gear takes hours off', () => {
     pickJob(CLASSIC); const cost = () => { const j = J.newJob(); J.accept(j, true); J.layout(j, 8); const h = j.hours; J.dig(j, 0, 1, true); return [j.hours - h, j.wx]; };
     const [dry, none] = cost(); WX.hours = 1.35; const [wet, lost] = cost(); WX.hours = 1; WORK.dig = 0.8; const [sharp] = cost(); WORK.dig = 1; expect(none).toBe(0); expect(wet - lost).toBeCloseTo(dry); expect(sharp).toBeCloseTo(dry * 0.8);
+  });
+});
+
+describe('the Mammoth bucket', () => {
+  const dug = () => { pickJob(CLASSIC); const j = J.newJob(); J.accept(j, true); J.layout(j, J.sectionsFor(64)); return j; };
+  it('scoops what it holds, dumps in the trailer, and will not come off loaded', () => {
+    const j = dug(); j.holes.forEach(h => { h.depth = 50; h.dirt = 1.2; }); j.old.forEach(o => { o.at = 'crate'; }); const all = J.dirtLeft(j);
+    expect(J.scoop(j, 0, 1)).toBe(false); expect(J.swapTool(j)).toBe(true); j.holes.forEach((_, i) => J.scoop(j, i, 9)); expect(j.scoop).toBeCloseTo(Math.min(all, BUCKET.holds)); expect(J.dirtLeft(j)).toBeCloseTo(all); expect(J.swapTool(j)).toBe(false);
+    const h = j.hours; J.dumpBucket(j); expect(j.trailerDirt).toBeCloseTo(Math.min(all, BUCKET.holds)); expect(j.hours - h).toBeCloseTo(HOURS.bucketRun); expect(J.swapTool(j)).toBe(true); expect(J.augerWork(j)).toBe(false);
+  });
+  it('dirt left in it overnight is back on the lawn, and the auger is on in the morning', () => {
+    const j = dug(); j.holes[2].dirt = 1; expect(J.augerWork(j)).toBe(true); J.swapTool(j); J.scoop(j, 2, 9); J.nextDay(j); expect(j.scoop).toBe(0); expect(j.bucket).toBe(false); expect(J.dirtLeft(j)).toBeCloseTo(1);
   });
 });

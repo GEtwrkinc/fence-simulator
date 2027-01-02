@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DIRT, MACHINE, TOW } from './config';
+import { BUCKET, DIRT, MACHINE, TOW } from './config';
 import { isBig, Job } from './job';
 import { box, M, makeBarrow, makeBuildTrailer, makeCompressor, makeDumpTrailer, makeSaw, makeMammoth, makePlug, makeStoneTrailer, makeTruck } from './models';
 import { Box2, rigHome } from './world';
@@ -67,8 +67,8 @@ export class Rig {
   }
 
   // ---- machine ----
-  driveMachine(dt: number, x: number, y: number, solids: Box2[]) {
-    const m = this.mm; m.v += (y * MACHINE.speed * (y < 0 ? 0.7 : 1) - m.v) * Math.min(1, dt * 6); m.yaw -= x * MACHINE.turn * dt;
+  driveMachine(dt: number, x: number, y: number, solids: Box2[], quick = 1) {
+    const m = this.mm; m.v += (y * MACHINE.speed * quick * (y < 0 ? 0.7 : 1) - m.v) * Math.min(1, dt * 6); m.yaw -= x * MACHINE.turn * dt;
     const d = dirOf(m.yaw).multiplyScalar(m.v * dt), stuck = touching(m.pos.x, m.pos.z, 0.62, solids);
     if (stuck || !touching(m.pos.x + d.x, m.pos.z, 0.62, solids)) m.pos.x += d.x; if (stuck || !touching(m.pos.x, m.pos.z + d.z, 0.62, solids)) m.pos.z += d.z;
     m.pos.x = THREE.MathUtils.clamp(m.pos.x, -250, 250); m.pos.z = THREE.MathUtils.clamp(m.pos.z, -128, 60);
@@ -88,7 +88,8 @@ export class Rig {
     this.plugs.forEach((p, i) => (p.visible = j.old[i]?.at === 'trailer')); this.scraps.visible = j.scraps === 'trailer';
     mm.k = Math.min(1, mm.k + dt * 0.9); const goal = mm.on ? this.deckPose(0.35) : mm.pos, k = mm.k * mm.k * (3 - 2 * mm.k);
     mm.root.position.lerpVectors(mm.from, goal, k); mm.root.position.y = (mm.on ? k : 1 - k) * 0.62 * (mm.k < 1 || mm.on ? 1 : 0); mm.root.rotation.y = mm.on ? tr.yaw : mm.yaw;
-    const big = j.old.findIndex(o => o.at === 'machine'); this.held.visible = big >= 0 && isBig(big); this.heldSmall.visible = big >= 0 && !isBig(big); mm.auger.visible = big < 0;
+    const big = j.old.findIndex(o => o.at === 'machine'); this.held.visible = big >= 0 && isBig(big); this.heldSmall.visible = big >= 0 && !isBig(big); mm.auger.visible = big < 0 && !j.bucket; mm.mast.visible = !j.bucket; mm.bucket.visible = j.bucket; mm.fill.visible = j.scoop > 0.01; mm.fill.scale.set(0.46, 0.08 + 0.34 * j.scoop / BUCKET.holds, 0.3);
+    { const up = mm.on || j.scoop > 0.3 ? 0.5 : 0.12; mm.bucket.position.y += (up - mm.bucket.position.y) * Math.min(1, dt * 4); }
     mm.auger.position.y = 1.42 - augerDepth * 0.0254 * 0.92; if (spinning) mm.auger.rotation.y -= dt * 14;
     if (wb.on) { wb.root.position.copy(this.deckPose(-1.55)); wb.root.rotation.y = tr.yaw + Math.PI / 2; } else { wb.root.position.copy(wb.pos); wb.root.rotation.y = wb.yaw; }
     const fill = j.wet ? j.wet / 5 : j.barrow / DIRT.barrow; wb.fill.visible = fill > 0.01; (wb.fill as THREE.Mesh).material = j.wet ? M.concrete : M.dirt; wb.fill.scale.set(0.26, 0.05 + 0.2 * fill * (j.wet ? 0.3 : 1), 0.42);

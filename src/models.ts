@@ -207,7 +207,10 @@ export function makeMammoth() {
   for (let i = 0; i < n; i++) { const a = i * 0.52; o.position.set(Math.cos(a) * 0.09, -0.15 - i * 0.0175, Math.sin(a) * 0.09); o.rotation.set(0, -a, 0); o.updateMatrix(); g.setMatrixAt(i, o.matrix); } g.castShadow = true;
   auger.add(box(0.06, 1.3, 0.06, M.galv, 0, -0.65, 0), g, box(0.24, 0.26, 0.24, M.black, 0, 0.06, 0, 0.04)); auger.position.set(0, 1.42, 1.6);
   const mast = new THREE.Group(); mast.add(box(0.1, 0.1, 0.62, M.black, 0, 1.5, 1.3)); root.add(mast, auger, box(0.1, 0.72, 0.08, M.black, 0, 1.18, 1.04));
-  return { root, auger };
+  const bucket = new THREE.Group(), fill = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, 6.3, 0, 1.57), M.dirt); // swaps on in place of the auger
+  bucket.add(box(1.05, 0.5, 0.05, M.black, 0, 0.25, 0), box(1.05, 0.05, 0.62, M.black, 0, 0.02, 0.3), box(1.05, 0.05, 0.05, M.galv, 0, 0.03, 0.62)); for (const x of [-0.51, 0.51]) bucket.add(box(0.04, 0.34, 0.56, M.black, x, 0.17, 0.27));
+  fill.position.set(0, 0.06, 0.3); bucket.add(fill); bucket.position.set(0, 0.12, 1.12); bucket.visible = false; root.add(bucket);
+  return { root, auger, mast, bucket, fill };
 }
 export function makeBarrow() {
   const root = new THREE.Group(), s = new THREE.Shape([new THREE.Vector2(-0.34, 0), new THREE.Vector2(0.3, 0), new THREE.Vector2(0.56, 0.36), new THREE.Vector2(-0.5, 0.36)]);
