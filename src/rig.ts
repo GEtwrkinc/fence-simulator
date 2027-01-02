@@ -119,6 +119,8 @@ export class StoneCrew {
     for (let i = 0; i < 1200; i++) { const u = i / 2000, q = this.route.getPointAt(u), k = Math.hypot(q.x + 186, q.z + 50); if (k < d) { d = k; this.stop = u * this.len; } }
   }
   reset(at: 'yard' | 'site' | 'gone' = 'yard') { this.state = at; this.back = 0; this.c = this.route; this.s = at === 'site' ? this.len : PARK; this.v = this.t = 0; this.loaded = at !== 'yard'; this.root.visible = at !== 'gone'; this.fill(this.loaded ? 1 : 0); this.place(0); }
+  /** Loaded since last night and already out on the road. */
+  head() { this.reset('yard'); this.loaded = true; this.fill(1); this.state = 'out'; let d = 1e9; for (let s = this.stop; s < this.len && s < this.stop + 160; s += 0.5) { const q = this.at(s).p, k = Math.hypot(q.x + 150, q.z - 2.5); if (k < d) { d = k; this.s = s; } } this.place(0); }
   /** Parked in the way? He backs it up the drive a truck length at a time, then comes back to where he started. */
   private back = 0;
   move() { if (this.state !== 'site') return; this.back = (this.back + 6) % 18; this.s = this.len - this.back; this.place(0); }

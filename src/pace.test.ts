@@ -8,12 +8,12 @@ import { fencePrice, HOURS, JobSpec, makeBoard, pickJob, upgrade, CLASSIC } from
 import * as J from './job';
 
 // Plays whole companies through the money rules, no graphics, to keep the long grind honest. Hours come from what the bot needs to do the same work.
-interface Way { big?: boolean; crew?: boolean; used?: boolean; fixes?: boolean; sub?: boolean; stack?: boolean; greedy?: boolean; send?: boolean; quit?: number; upsell?: boolean; quote?: number; acct?: boolean; score?: number; slow?: number; flop?: number }
+interface Way { big?: boolean; crew?: boolean; used?: boolean; fixes?: boolean; sub?: boolean; stack?: boolean; greedy?: boolean; send?: boolean; quit?: number; upsell?: boolean; quote?: number; acct?: boolean; ups?: string[]; score?: number; slow?: number; flop?: number }
 interface Row { jobs: number; day: number; cash: number; debt: number; assets: string; rep: number }
 function career(w: Way, jobs = 30) {
   const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 0 }, rows: Row[] = [], got: Record<string, number> = {}, net: number[] = []; let low = 0, fixes = 0, subs = 0, end = '', idle = 0, turns = 0, late = 0, sent = 0;
   const own = (id: string) => B.has(b, id), night = (on = false, job?: string) => { b.day++; B.morning(b, on, job); const n = b.jobs; A.dayOut(b); sent += b.jobs - n; b.invoices.forEach(i => B.send(b, i)); B.dropped(b); if (B.breakdown(b, 'dino')) got.tow = (got.tow ?? 0) + 1; B.checkGoals(b).forEach(g => (got[g.id] = b.jobs)); low = Math.min(low, b.cash); };
-  const buy = () => { for (const a of B.ASSETS) { if (b.assets.includes(a.id)) continue; const ad = w.used ? B.usedAds(b).find(u => u.id === a.id) : undefined, pr = ad?.price ?? a.price; if (b.debt || b.cash < pr + 900) break; if (ad) B.buyUsed(b, ad); else { B.post(b, 'Bought', -pr); b.assets.push(a.id); } got['buy ' + a.id] = b.jobs; } if (b.assets.length === 4 && b.cash > B.SHOP.price + 1500) B.buyShop(b); };
+  const buy = () => { for (const a of B.ASSETS) { if (b.assets.includes(a.id)) continue; const ad = w.used ? B.usedAds(b).find(u => u.id === a.id) : undefined, pr = ad?.price ?? a.price; if (b.debt || b.cash < pr + 900) break; if (ad) B.buyUsed(b, ad); else { B.post(b, 'Bought', -pr); b.assets.push(a.id); } got['buy ' + a.id] = b.jobs; } if (b.assets.length === 4 && b.cash > B.SHOP.price + 1500) B.buyShop(b); for (const id of w.ups ?? []) if (b.shop && b.cash > B.UPGRADES.find(u => u.id === id)!.price + 1500 && B.buyUp(b, id)) got['up ' + id] = b.jobs; };
   const work = (spec: JobSpec, hrs: number) => { const { here } = B.rollCall(b), k = (w.slow ?? 1) * (here.length ? 1.04 : 1), h = hrs * k * B.WEATHER[B.weatherOf(b.day)].hours; B.post(b, 'Wages', -B.wages(b, h, here), spec.id); return { extra: B.extraDays(h, 1 + here.length), here, h }; };
   while (b.jobs < jobs && turns++ < 900) {
     B.openMarket(b.day);
@@ -29,7 +29,7 @@ function career(w: Way, jobs = 30) {
     }
     const mine = b.signed.filter(x => !x.away).sort((p, q) => p.due - q.due), s = mine.find(x => x.job) ?? mine[0];
     if (w.quit !== undefined && b.jobs >= w.quit && b.staff.length) { for (const x of mine) { const h = A.free(b).find(A.ready); if (h) A.sendOut(b, x, [h.id]); } idle++; night(); if (b.day > 200) break; continue; } // the owner sits at home and sends each of them to a job
-    if (w.send && mine.length > 1) { const gang = A.free(b); if (gang.length) A.sendOut(b, mine.find(x => x !== s)!, gang.map(h => h.id)); }
+    if (w.send && mine.length > 1) { const two = B.spares(b), gang = two.some(A.ready) ? two : A.free(b); if (gang.length) A.sendOut(b, mine.find(x => x !== s)!, gang.map(h => h.id)); }
     const calls = w.fixes && (!s || (!s.job && s.due - b.day > load() + 1)) ? F.calls(b.day).slice(0, 2) : [];
     if (!s || calls.length) { for (const call of calls) { const f = F.quoteFix(b, call, call.fair); if (f) { B.post(b, 'Kit', -F.FIXES[f.kind].cost); B.post(b, 'Paid on the spot', f.price); b.rep = Math.min(100, b.rep + 1); B.wearOut(b, 'dino', F.FIX.wear); fixes++; } } if (!calls.length) idle++; night(); continue; }
     const j = s.spec; pickJob(j); if (j.sub) B.borrowGear(b); 
@@ -69,6 +69,12 @@ describe('the builder account over a whole company', () => {
   it('steady work beats small jobs, never beats picking the best job every time, and the shop still has to be earned', () => {
     const per = (w: Way) => { const r = career(w, 45), b = r.b; return { r, day: (b.cash - b.debt + (b.shop ? B.SHOP.price : 0) + b.assets.reduce((t, id) => t + B.ASSETS.find(a => a.id === id)!.price, 0)) / b.day }; };
     const small = per({}), held = per({ acct: true }), big = per({ big: true }), both = per({ big: true, acct: true }); expect(held.r.end).toBe(''); expect(before(held.r, 'account')).toBeLessThan(15); expect(held.day).toBeGreaterThan(small.day * 1.1); expect(both.day).toBeGreaterThan(big.day * 0.8); expect(both.day).toBeLessThan(big.day * 1.2); expect(before(held.r, 'shop')).toBeGreaterThan(19);
+  });
+});
+describe('the shop upgrades over a whole company', () => {
+  it('a second crew is worth more than it costs, and tools for the crew pay back slowly', () => {
+    const w = { big: true, crew: true, stack: true, send: true }, per = (ups: string[]) => { const worth = (b: B.Books) => b.cash - b.debt, p = career({ ...w, ups }, 50).b, r = career({ ...w, ups }, 90); expect(r.end).toBe(''); return (worth(r.b) - worth(p)) / (r.b.day - p.day); };
+    const none = per([]), tools = per(['tools']), both = per(['people', 'tools']); expect(tools).toBeGreaterThan(none); expect(tools).toBeLessThan(none * 1.2); expect(both).toBeGreaterThan(none * 1.2); expect(both).toBeLessThan(none * 2);
   });
 });
 describe('a shop of your own', () => {
