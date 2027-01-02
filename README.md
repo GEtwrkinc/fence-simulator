@@ -7,7 +7,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 
 - **How far along.** The goal line shows the job as a percentage, and the clipboard lists what is still left to do.
 - **You get better at it.** Digging, carpentry and selling each level up with the work. Sell enough and you start to read what a customer will pay.
-- **Gear wears out.** Trucks and the Mammoth lose condition with every job. Service them at the shop, or one morning the truck does not start.
+- **Gear wears out.** Trucks, the Mammoth and the build trailer lose condition with every job. Service them at the shop, or one morning the truck does not start. Every job also takes a bit off what you can sell them for.
 - **Customers and reviews.** Some are fussy, some are easy. Each one leaves stars, and late jobs cost a star.
 - **Rock.** Some holes hit rock partway down. You can ask the customer for a change order, once.
 - **Builder work.** With a good name, a builder sends fixed-price jobs: nothing down, paid slow.
@@ -15,6 +15,7 @@ One yard, the lawn care place next door, one street and one 6 ft wood privacy jo
 - **Fences have corners.** The big job on the board is often a backyard: down the side, across the back, and sometimes back up to the house. A stake goes on every pin, every corner gets a post, and every bay is 8 ft.
 - **You run the company.** Jobs come in as leads. You quote a price and they sign or go elsewhere. A signed job pays a deposit; the rest comes in only after you send the invoice from the books.
 - **A schedule.** Hold up to three signed jobs, one to a street. Each has the day you promised it for: a tight date pays a bit more, a loose one a bit less. Dig one while the concrete sets on another. Every day late costs 5% and a star (10% on a rush job), and if you are three days late without a hole in the ground they cancel.
+- **Send employees without you.** Put one or both of them on a signed job and work another one yourself. They dig it, let it set and build it. Better people are quicker, score higher and get fewer callbacks. You pay their hours, the material and leased gear, and your name goes on the result. Once their posts are in you can call them back and build it yourself.
 - **Repair calls.** Some mornings, and always after rain, somebody calls with a sagging gate, a rotted post or a section blown down. Quote it, go right then, and get paid on the spot. It takes half a day, so you can fit two, but not a repair and a fence.
 - **Prices move.** Lumber and steel drift from about 20% under normal to 30% over, and the board tells you which way. You pay the price on the day you buy. For a signed job you can buy the lumber ahead and lock it in, but the yard only holds one job's worth.
 - **Used gear.** One or two old pieces are for sale at a time. They cost about half, they are already worn, and they wear out quicker.

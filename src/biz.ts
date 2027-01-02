@@ -9,15 +9,17 @@ export interface Invoice { id: string; customer: string; amt: number; sent: numb
 export interface Review { day: number; customer: string; stars: number; text: string }
 export type Skill = 'dig' | 'build' | 'sell';
 /** A job you have sold and still have to do. `job` is how it stood when you punched out on dig day; until then nothing is in the ground. */
-export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number } }
+export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number }; away?: Away }
+/** Employees running a job without you: who went, hours into the part they are on, and how good the work is so far. `mine` means you dug it. */
+export interface Away { crew: string[]; hours: number; total: number; skill: number; mine: boolean; half?: boolean; taped?: boolean; short?: boolean }
 export interface Books {
   cash: number; day: number; jobs: number;
   mode: 'test' | 'grind'; rep: number; ledger: Entry[]; invoices: Invoice[]; debt: number;
   staff: Hand[]; gone: string[]; goals: Record<string, number>; passed: string[]; bailed: boolean; assets: string[]; lease: string[]; lost: string[]; signed: Signed[];
-  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[]; shop?: boolean;
+  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[]; age: Record<string, number>; shop?: boolean; news: { day: number; text: string }[];
 }
 export const START = { test: 25000, grind: 1200 };
-export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 50, ledger: [] as Entry[], invoices: [] as Invoice[], debt: 0, staff: [] as Hand[], gone: [] as string[], goals: {} as Record<string, number>, passed: [] as string[], bailed: false, assets: [] as string[], lease: [] as string[], lost: [] as string[], signed: [] as Signed[], skills: { dig: 0, build: 0, sell: 0 } as Record<Skill, number>, wear: (mode === 'grind' ? { dino: 55 } : {}) as Record<string, number>, reviews: [] as Review[], garage: -1, fixes: 0, used: {} as Record<string, number>, loan: [] as string[] });
+export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 50, ledger: [] as Entry[], invoices: [] as Invoice[], debt: 0, staff: [] as Hand[], gone: [] as string[], goals: {} as Record<string, number>, passed: [] as string[], bailed: false, assets: [] as string[], lease: [] as string[], lost: [] as string[], signed: [] as Signed[], skills: { dig: 0, build: 0, sell: 0 } as Record<Skill, number>, wear: (mode === 'grind' ? { dino: 55 } : {}) as Record<string, number>, reviews: [] as Review[], garage: -1, fixes: 0, used: {} as Record<string, number>, loan: [] as string[], age: {} as Record<string, number>, news: [] as Books['news'] });
 
 /** The big stuff. Buy it, lease it by the day, or sell it back for a bit over half. The beat-up '03 and the dump trailer are yours from the start. */
 export const ASSETS = [
@@ -98,7 +100,7 @@ export const streetFree = (b: Books, spec: JobSpec) => !b.signed.some(s => s.spe
 /** Days past the promise, if it got finished today. */
 export const daysLate = (b: Books, id: string) => Math.max(0, b.day - (deal(b, id)?.due ?? Infinity));
 /** Nobody waits forever. If you are well past the day and have not dug a hole, they want the deposit back. `busy` is the job you are on right now. */
-export function dropped(b: Books, busy = ''): Signed[] { const out = b.signed.filter(s => !s.job && s.id !== busy && daysLate(b, s.id) >= TERMS.patience); out.forEach(s => walkAway(b, s.id)); return out; }
+export function dropped(b: Books, busy = ''): Signed[] { const out = b.signed.filter(s => !s.job && !s.away && s.id !== busy && daysLate(b, s.id) >= TERMS.patience); out.forEach(s => walkAway(b, s.id)); return out; }
 
 /** Hand in a price. Win it and the deposit lands the same day. */
 export function quote(b: Books, spec: JobSpec, price: number, when = promises(spec)[0]): boolean {
@@ -164,10 +166,12 @@ export function read(b: Books, spec: JobSpec): [number, number] | null {
 }
 
 /** Trucks and the Mammoth wear out. Service them, or one morning the truck does not start. Leased gear is somebody else's problem. */
-export const WEAR = { truck: 9, mammoth: 12, low: 40, chance: 0.5, service: 150, teeth: 120, repair: 650, lostHours: 2 };
+export const WEAR = { truck: 9, mammoth: 12, build: 6, slow: 0.8, age: 300, low: 40, chance: 0.5, service: 150, teeth: 120, repair: 650, lostHours: 2 };
 export const condition = (b: Books, id: string) => b.lease.includes(id) || b.loan.includes(id) ? 100 : b.wear[id] ?? 100;
 export const conditionWord = (n: number) => n >= 70 ? 'Runs fine' : n >= WEAR.low ? 'Getting tired' : 'On borrowed time';
-export function wearOut(b: Books, id: string, n: number) { if (!b.lease.includes(id) && !b.loan.includes(id)) b.wear[id] = Math.max(0, condition(b, id) - Math.round(n * (b.used[id] ? USED.wear : 1))); }
+/** All the wear it has ever had. A service brings the condition back, never the age. */
+const aged = (b: Books, id: string) => b.age[id] ?? (b.used[id] ? 0 : 100 - condition(b, id));
+export function wearOut(b: Books, id: string, n: number) { if (b.lease.includes(id) || b.loan.includes(id)) return; const w = Math.round(n * (b.used[id] ? USED.wear : 1)); b.age[id] = aged(b, id) + w; b.wear[id] = Math.max(0, condition(b, id) - w); }
 /** As good as a service can make it. Somebody else's old gear never comes all the way back. */
 export const best = (b: Books, id: string) => b.used[id] ? USED.best : 100;
 export const serviceCost = (id: string) => id === 'mammoth' ? WEAR.teeth : WEAR.service;
@@ -186,11 +190,11 @@ export function usedAds(b: Books): UsedAd[] {
   return Array.from({ length: n }, (_, i): UsedAd => { const a = ASSETS[(at + i * 2 + (i ? Math.floor(hash('ad2' + wk) * 2) : 0)) % ASSETS.length], cond = 35 + Math.round(hash(a.id + 'cond' + wk) * 35); return { id: a.id, cond, price: round(a.price * (0.28 + cond / 250), 50), says: cond < 45 ? 'Runs when it wants to.' : cond < 58 ? 'Honest wear.' : 'Looked after, mostly.' }; }).filter(u => !b.assets.includes(u.id));
 }
 export function buyUsed(b: Books, u: UsedAd) { const a = ASSETS.find(x => x.id === u.id)!; post(b, `Bought ${a.the}, used`, -u.price); b.lease = b.lease.filter(x => x !== u.id); b.assets.push(u.id); b.used[u.id] = u.price; b.wear[u.id] = u.cond; }
-/** What you get back for it. Used gear goes by what you paid, not what it costs new. */
-export const sellPrice = (b: Books, id: string) => Math.round((b.used[id] ?? ASSETS.find(a => a.id === id)!.price) * TERMS.resale);
-export function sell(b: Books, id: string) { post(b, `Sold ${ASSETS.find(a => a.id === id)!.the}`, sellPrice(b, id)); b.assets = b.assets.filter(x => x !== id); delete b.used[id]; delete b.wear[id]; }
-/** An old compressor cannot keep up with the nailer. */
-export const buildMult = (b: Books) => b.used.build && !b.lease.includes('build') && !b.loan.includes('build') ? USED.slow : 1;
+/** What you get back for it. Used gear goes by what you paid, not what it costs new. Every job on it takes some off, down to half, and so does a service it needs. */
+export const sellPrice = (b: Books, id: string) => Math.round((b.used[id] ?? ASSETS.find(a => a.id === id)!.price) * TERMS.resale * Math.max(0.5, 1 - aged(b, id) / WEAR.age)) - (!b.used[id] && condition(b, id) < 70 ? serviceCost(id) : 0);
+export function sell(b: Books, id: string) { post(b, `Sold ${ASSETS.find(a => a.id === id)!.the}`, sellPrice(b, id)); b.assets = b.assets.filter(x => x !== id); delete b.used[id]; delete b.wear[id]; delete b.age[id]; }
+/** An old compressor cannot keep up with the nailer, and a worn-out one is worse. */
+export const buildMult = (b: Books) => b.lease.includes('build') || b.loan.includes('build') ? 1 : (b.used.build ? USED.slow : 1) * (condition(b, 'build') < WEAR.low ? WEAR.slow : 1);
 
 /** A bigger outfit short on hands. They lend the big gear and supply the lumber, so the price is for the work. Gone once you own your own. */
 export const OUTFIT = 'The big outfit';
@@ -232,20 +236,24 @@ export const reference = (h: Hand) => h.sure < 0.8 ? 'Three bosses this year.' :
 export function hire(b: Books, h: Hand): boolean { if (b.staff.some(s => s.role === h.role)) return false; b.staff.push({ ...h }); return true; }
 export function letGo(b: Books, id: string) { b.staff = b.staff.filter(s => s.id !== id); b.gone.push(id); }
 export function raise(b: Books, id: string) { const h = b.staff.find(s => s.id === id); if (h) { h.rate = h.want; h.sore = 0; } }
+/** The job they are out running without you, if there is one. */
+export const outOn = (b: Books, id: string) => b.signed.find(s => s.away?.crew.includes(id));
+/** Did they show up today? A miss goes on their record, once a day. */
+export function turnsUp(b: Books, h: Hand): boolean { if (hash(h.id + 'in' + b.day) < h.sure) return true; if (h.missDay !== b.day) h.missed++; h.missDay = b.day; return false; }
 /** Who turns up this morning. Same day, same answer. */
 export function rollCall(b: Books): { here: J.Mate[]; missing: Hand[] } {
-  const due = b.staff.filter(h => !h.off), missing = due.filter(h => hash(h.id + 'in' + b.day) >= h.sure); missing.forEach(h => { if (h.missDay !== b.day) h.missed++; h.missDay = b.day; });
+  const due = b.staff.filter(h => !h.off && !outOn(b, h.id)), missing = due.filter(h => !turnsUp(b, h));
   return { here: due.filter(h => !missing.includes(h)).map(({ id, name, role, skill }) => ({ id, name, role, skill })), missing };
 }
 /** Crew hours are everybody's hours added up, so each person is paid for their share of them. */
 export const wages = (b: Books, hours: number, crew: J.Mate[]) => Math.round(crew.reduce((t, m) => t + (b.staff.find(h => h.id === m.id)?.rate ?? 0), 0) * hours / (1 + crew.length));
 /** Calendar days a day's work spills into. One person only has so many hours in a day. */
 export const extraDays = (hours: number, people: number) => Math.max(0, Math.ceil(hours / (TERMS.dayHours * people) - 1e-6) - 1);
-/** A job is done. People get better with work, want paying for it, and walk if you do not. Anybody left at home twice running goes too. */
-export function afterJob(b: Books, crew: J.Mate[]): string[] {
+/** A job is done. People get better with work, want paying for it, and walk if you do not. Anybody left at home twice running goes too, but only your own jobs count for that. */
+export function afterJob(b: Books, crew: J.Mate[], yours = true): string[] {
   const say: string[] = [];
   for (const h of [...b.staff]) {
-    if (h.off) { if (++h.sore >= 3) { letGo(b, h.id); say.push(`${h.name} got tired of sitting at home and took another job.`); } continue; }
+    if (h.off) { if (yours && ++h.sore >= 3) { letGo(b, h.id); say.push(`${h.name} got tired of sitting at home and took another job.`); } continue; }
     if (!crew.some(m => m.id === h.id)) continue;
     h.jobs++; if (h.want > h.rate) { if (++h.sore >= 3) { letGo(b, h.id); say.push(`${h.name} never got that raise and quit.`); continue; } } else h.sore = 0;
     if (h.jobs % 4 === 0 && h.skill < 5) { h.skill++; h.want = h.rate + 2; say.push(`${h.name} is getting better: ${SKILLED[h.skill].toLowerCase()} now, and wants $${h.want} an hour.`); }

@@ -160,7 +160,12 @@ describe('running the company', () => {
     const wk = (w: number) => ({ ...books(), day: B.USED.first + w * B.USED.days }), ads = Array.from({ length: 60 }, (_, w) => B.usedAds(wk(w))); expect(ads.every(l => l.length >= 1 && l.length <= 2 && new Set(l.map(u => u.id)).size === l.length)).toBe(true); expect(new Set(ads.flat().map(u => u.id)).size).toBe(4);
     for (const u of ads.flat()) { const a = B.ASSETS.find(x => x.id === u.id)!; expect(u.price).toBeLessThan(a.price * 0.62); expect(u.price).toBeGreaterThan(a.price * 0.35); }
     const u = ads.flat().find(x => x.id === 'mammoth')!, b = books(); b.cash = 9000; B.buyUsed(b, u); expect(b.cash).toBe(9000 - u.price); expect(B.has(b, 'mammoth')).toBe(true); expect(B.condition(b, 'mammoth')).toBe(u.cond); B.wearOut(b, 'mammoth', 12); expect(B.condition(b, 'mammoth')).toBe(u.cond - 18); B.service(b, 'mammoth', 'it'); expect(B.condition(b, 'mammoth')).toBe(80);
-    const cash = b.cash; B.sell(b, 'mammoth'); expect(b.cash).toBe(cash + Math.round(u.price * 0.6)); expect(B.condition(b, 'mammoth')).toBe(100); expect(b.used).toEqual({}); b.used.build = 1500; b.assets.push('build'); expect(B.buildMult(b)).toBe(0.85);
+    const cash = b.cash; B.sell(b, 'mammoth'); expect(b.cash).toBe(cash + Math.round(u.price * 0.6 * (1 - 18 / 300))); expect(B.condition(b, 'mammoth')).toBe(100); expect(b.used).toEqual({}); b.used.build = 1500; b.assets.push('build'); expect(B.buildMult(b)).toBe(0.85);
+  });
+  it('worn gear sells for less, a service does not hide the age, and a beat compressor is slow', () => {
+    const b = books(); b.assets.push('mammoth', 'build'); const fresh = B.sellPrice(b, 'mammoth'); expect(fresh).toBe(Math.round(B.ASSETS[1].price * 0.6)); for (let i = 0; i < 8; i++) B.wearOut(b, 'mammoth', 12);
+    const beat = B.sellPrice(b, 'mammoth'); expect(beat).toBeLessThan(fresh * 0.7); B.service(b, 'mammoth', 'it'); expect(B.sellPrice(b, 'mammoth')).toBeLessThanOrEqual(beat + B.serviceCost('mammoth')); expect(B.sellPrice({ ...b, age: {}, wear: { mammoth: 4 } }, 'mammoth')).toBeLessThan(fresh * 0.7); // a company saved before this rule
+    expect(B.buildMult(b)).toBe(1); b.wear.build = 30; expect(B.buildMult(b)).toBe(0.8); b.lease.push('build'); expect(B.buildMult(b)).toBe(1);
   });
   it('a bigger outfit lends the gear and the lumber until you own your own, and pays less for it', () => {
     const on = (day: number, more: Partial<B.Books> = {}) => B.subJob({ ...books(), day, ...more }, makeBoard), days = Array.from({ length: 80 }, (_, d) => d), got = days.map(d => on(d)).filter(Boolean) as ReturnType<typeof makeBoard>;
