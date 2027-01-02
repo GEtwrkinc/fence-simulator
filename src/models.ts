@@ -139,7 +139,7 @@ export function makeDumpTrailer() {
   const L = 4.4, W = 1.9, t = trailerBase(L, W, '#26282b'), h = 0.75;
   for (const x of [-1, 1]) { t.deck.add(box(0.06, h, L, t.steel, x * W / 2, h / 2, L / 2)); for (let i = 0; i < 6; i++) t.deck.add(box(0.06, h, 0.08, t.steel, x * (W / 2 + 0.05), h / 2, 0.15 + i * (L - 0.3) / 5)); }
   t.deck.add(box(W, h, 0.06, t.steel, 0, h / 2, L));
-  const ramps = new THREE.Group(); for (const x of [-0.6, 0.6]) { const r = box(0.42, 0.06, 1.7, M.galv, x, -0.28, -0.8); r.rotation.x = -0.34; ramps.add(r); } t.deck.add(ramps);
+  const ramps = new THREE.Group(); for (const x of [-0.6, 0.6]) { ramps.add(box(0.42, 0.06, 1.7, M.galv, x, 0, -0.85)); } ramps.rotation.x = -0.34; t.deck.add(ramps); // hinged at the tail: down is -0.34, folded up is past vertical
   const dirt = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.dirt); dirt.position.set(0, 0.03, L * 0.8); dirt.castShadow = dirt.receiveShadow = true; t.deck.add(dirt);
   return { ...t, ramps, dirt };
 }

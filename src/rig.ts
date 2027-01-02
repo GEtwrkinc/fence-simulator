@@ -69,11 +69,13 @@ export class Rig {
   unloadMachine() { const m = this.mm, p = this.behind(4.6); m.from.copy(this.deckPose(0.35)); m.on = false; m.k = 0; m.pos.copy(p); m.yaw = this.tr.yaw; }
   private deckPose(o: number) { const p = dirOf(this.tr.yaw).multiplyScalar(o).add(this.tr.pos); p.y = 0.62; return p; }
 
+  /** Ramps fold up for the road and drop when you are out working. */
+  rampsUp = true;
   update(dt: number, j: Job, augerDepth: number, spinning: boolean) {
     const { tr, mm, wb, bt } = this; bt.root.position.copy(bt.pos); bt.root.rotation.y = bt.yaw; bt.wheels.forEach(w => (w.rotation.x = this.spin));
     if (j.comp) { const a = this.beside(0.9, 2.7), b = this.beside(-1.6, 3); this.comp.position.copy(a); this.saw.position.copy(b); this.comp.rotation.y = this.saw.rotation.y = bt.yaw; } else { this.comp.position.copy(dirOf(bt.yaw).multiplyScalar(0.9).add(bt.pos)).setY(0.62); this.saw.position.copy(dirOf(bt.yaw).multiplyScalar(-0.9).add(bt.pos)).setY(0.62); this.comp.rotation.y = bt.yaw; this.saw.rotation.y = bt.yaw + Math.PI / 2; this.saw.scale.setScalar(1); } this.saw.scale.y = j.comp ? 1 : 0.35;
     if (tr.tipping) tr.tilt = Math.min(0.85, tr.tilt + dt * 0.35); else tr.tilt = Math.max(0, tr.tilt - dt * 0.3);
-    tr.root.position.copy(tr.pos); tr.root.rotation.y = tr.yaw; tr.deck.rotation.x = -tr.tilt; tr.wheels.forEach(w => (w.rotation.x = this.spin)); tr.ramps.visible = tr.tilt === 0;
+    tr.root.position.copy(tr.pos); tr.root.rotation.y = tr.yaw; tr.deck.rotation.x = -tr.tilt; tr.wheels.forEach(w => (w.rotation.x = this.spin)); tr.ramps.visible = tr.tilt === 0; tr.ramps.rotation.x += ((this.rampsUp && mm.k >= 1 ? 1.5 : -0.34) - tr.ramps.rotation.x) * Math.min(1, dt * 5);
     const f = Math.min(1, j.trailerDirt / 10) * (tr.tipping ? Math.max(0, 1 - tr.tilt / 0.7) : 1); tr.dirt.visible = f > 0.01; tr.dirt.scale.set(0.9, 0.12 + 0.3 * f, 0.5 + 0.6 * f);
     this.plugs.forEach((p, i) => (p.visible = j.old[i]?.at === 'trailer')); this.scraps.visible = j.scraps === 'trailer';
     mm.k = Math.min(1, mm.k + dt * 0.9); const goal = mm.on ? this.deckPose(0.35) : mm.pos, k = mm.k * mm.k * (3 - 2 * mm.k);
