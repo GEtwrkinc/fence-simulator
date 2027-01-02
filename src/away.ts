@@ -37,8 +37,11 @@ export function material(s: B.Signed): number {
   });
 }
 const leaseOf = (id: string) => B.ASSETS.find(a => a.id === id)!;
-/** They lease what they need by the day, so your own gear stays with you. A bigger outfit lends theirs. */
-export const gearToday = (s: B.Signed) => s.spec.sub ? undefined : s.job ? leaseOf('build') : s.spec.oldPosts.length ? leaseOf('mammoth') : undefined;
+/** What they need today. A bigger outfit lends theirs. */
+const wants = (s: B.Signed) => s.spec.sub ? undefined : s.job ? leaseOf('build') : s.spec.oldPosts.length ? leaseOf('mammoth') : undefined;
+
+/** They lease it by the day, so your own gear stays with you. Tools for your crew in the shop cover the first job that needs any. */
+export const gearToday = (b: B.Books, s: B.Signed) => B.up(b, 'tools') && b.signed.find(x => (x.away || x === s) && wants(x)) === s ? undefined : wants(s);
 
 /** Off they go. The material is paid for now; wages and gear come out day by day. */
 export function sendOut(b: B.Books, s: B.Signed, ids: string[]): boolean {
@@ -75,12 +78,12 @@ export function scoreAway(s: B.Signed): { score: number; callback: boolean } {
 
 /** What everybody you sent out got done on the day that just ended. Call it with the day already moved on. Returns what there is to tell. */
 export function dayOut(b: B.Books): string[] {
-  const say: string[] = []; b.day--;
+  const say: string[] = [], gear = new Map(b.signed.map(s => [s.id, gearToday(b, s)])); b.day--;
   for (const s of [...b.signed]) { const a = s.away; if (!a) continue;
     const gang = b.staff.filter(h => a.crew.includes(h.id)); if (!gang.length) { delete s.away; say.push(`Nobody is left to work at ${s.spec.address}. It is yours to finish.`); continue; }
     const X = a.call && spot(b, s); if (X) say.push(`${s.spec.address}: ${P.guess(X)}`); delete a.call;
     const here = gang.filter(h => B.turnsUp(b, h)), out = gang.filter(h => !here.includes(h)); if (out.length) say.push(`${out.map(h => h.name).join(' and ')} did not show up at ${s.spec.address}.`); if (!here.length) continue;
-    const names = here.map(h => h.name).join(' and '), c = chore(s), slow = B.WEATHER[B.weatherOf(b.day)].hours, left = stageHours(s) - a.hours, p = pace(s, here), each = Math.min(B.TERMS.dayHours + (a.late ? P.RING.late : 0), left * slow / p), extra = Math.max(0, each - B.TERMS.dayHours) * (P.RING.half - 1), g = gearToday(s), digging = !s.job;
+    const names = here.map(h => h.name).join(' and '), c = chore(s), slow = B.WEATHER[B.weatherOf(b.day)].hours, left = stageHours(s) - a.hours, p = pace(s, here), each = Math.min(B.TERMS.dayHours + (a.late ? P.RING.late : 0), left * slow / p), extra = Math.max(0, each - B.TERMS.dayHours) * (P.RING.half - 1), g = gear.get(s.id), digging = !s.job;
     a.hours += each * p / slow; a.total += each * here.length; if (!a.mine || !digging) a.skill = a.skill ? (digging || a.half ? a.skill : (a.skill + lead(here, c)) / 2) : lead(here, c); if (!digging) a.half = true;
     B.post(b, `Wages, ${names}`, -Math.round((each + extra) * here.reduce((t, h) => t + h.rate, 0) * AWAY.lead), s.id); if (g) B.post(b, `Lease, ${g.the}, for ${names}`, -g.lease, s.id);
     delete a.late;

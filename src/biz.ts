@@ -22,7 +22,7 @@ export interface Books {
   cash: number; day: number; jobs: number;
   mode: 'test' | 'grind'; rep: number; ledger: Entry[]; invoices: Invoice[]; debt: number;
   staff: Hand[]; gone: string[]; goals: Record<string, number>; passed: string[]; bailed: boolean; assets: string[]; lease: string[]; lost: string[]; signed: Signed[];
-  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[]; age: Record<string, number>; shop?: boolean; news: { day: number; text: string }[]; pools?: number; acct?: Account;
+  skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number; fixes: number; used: Record<string, number>; loan: string[]; age: Record<string, number>; shop?: boolean; news: { day: number; text: string }[]; pools?: number; acct?: Account; ups?: string[];
 }
 export const START = { test: 25000, grind: 1200 };
 export const fresh = (mode: Books['mode']) => ({ mode, cash: START[mode], rep: 50, ledger: [] as Entry[], invoices: [] as Invoice[], debt: 0, staff: [] as Hand[], gone: [] as string[], goals: {} as Record<string, number>, passed: [] as string[], bailed: false, assets: [] as string[], lease: [] as string[], lost: [] as string[], signed: [] as Signed[], skills: { dig: 0, build: 0, sell: 0 } as Record<Skill, number>, wear: (mode === 'grind' ? { dino: 55 } : {}) as Record<string, number>, reviews: [] as Review[], garage: -1, fixes: 0, used: {} as Record<string, number>, loan: [] as string[], age: {} as Record<string, number>, news: [] as Books['news'] });
@@ -36,16 +36,29 @@ export const ASSETS = [
 ];
 /** The last big thing to save for. No more renting a yard. `keep` is what owned gear costs a day to insure, as a share of its price new. */
 export const SHOP = { price: 25000, saves: 75, keep: 0.003 };
+/** What you can add to the shop once you own one. Each costs a bit more a day to keep. They go with the shop if you sell it. */
+export const UPGRADES = [
+  { id: 'loaded', name: 'Loaded the night before', the: 'a loading bay', note: 'The sand, stone and everything the yard has for a customer\'s job is loaded when you start. You still pay for it. Go by the customer\'s number and it loads for that number.', price: 4000, keep: 10 },
+  { id: 'tools', name: 'Tools for your crew', the: 'tools for your crew', note: 'People working without you take your second set, not a lease. It covers one job a day.', price: 5000, keep: 15 },
+  { id: 'people', name: 'Room for more people', the: 'room for more people', note: 'A second labourer and a second carpenter. Only one of each works with you. Send the others out or they quit.', price: 6000, keep: 25 },
+];
+/** Testing has the people and the tools from the start. Loading stays by hand there, so there is something to test. */
+export const up = (b: Books, id: string) => !!b.ups?.includes(id) || (b.mode === 'test' && id !== 'loaded');
+export function buyUp(b: Books, id: string) { const u = UPGRADES.find(x => x.id === id)!; if (!b.shop || b.ups?.includes(id) || b.cash < u.price) return false; b.ups = [...(b.ups ?? []), id]; post(b, `Shop: ${u.name.toLowerCase()}`, -u.price); return true; }
+/** What the shop and everything in it sells for. */
+export const shopWorth = (b: Books) => Math.round((SHOP.price + UPGRADES.reduce((t, u) => t + (b.ups?.includes(u.id) ? u.price : 0), 0)) * TERMS.resale);
+/** Too many people to go back to the yard. Somebody has to go before the shop does. */
+export const crowded = (b: Books) => (Object.keys(ROLES) as J.Mate['role'][]).some(r => b.staff.filter(s => s.role === r).length > 1);
 /** What a day costs before you lift a tool. The more you own, the more there is to insure. */
-export const overhead = (b: Books) => TERMS.overhead - (b.shop ? SHOP.saves : 0) + (b.mode === 'grind' ? ASSETS.reduce((t, a) => t + (b.assets.includes(a.id) ? Math.round(a.price * SHOP.keep) : 0), 0) : 0);
+export const overhead = (b: Books) => TERMS.overhead - (b.shop ? SHOP.saves : 0) + UPGRADES.reduce((t, u) => t + (b.ups?.includes(u.id) ? u.keep : 0), 0) + (b.mode === 'grind' ? ASSETS.reduce((t, a) => t + (b.assets.includes(a.id) ? Math.round(a.price * SHOP.keep) : 0), 0) : 0);
 export function buyShop(b: Books) { if (b.shop || b.mode !== 'grind' || b.cash < SHOP.price) return false; b.shop = true; post(b, 'Bought a shop of your own', -SHOP.price); return true; }
-export function sellShop(b: Books) { if (!b.shop) return; delete b.shop; post(b, 'Sold the shop', Math.round(SHOP.price * TERMS.resale)); }
+export function sellShop(b: Books) { if (!b.shop || crowded(b)) return false; const n = shopWorth(b); delete b.shop; delete b.ups; post(b, 'Sold the shop', n); return true; }
 export const ROLES: Record<J.Mate['role'], { name: string; note: string; rate: number }> = {
   labourer: { name: 'Labourer', note: 'Best on dirt and feeding boards. Will dig, and can set posts or nail a step slower.', rate: 14 },
   carpenter: { name: 'Carpenter', note: 'Best on setting posts and nailing. Will dig and haul too.', rate: 21 },
 };
 /** One person on the payroll. `sure` is the chance they turn up in the morning, and nobody tells you that number. */
-export interface Hand extends J.Mate { rate: number; want: number; sure: number; jobs: number; missed: number; missDay?: number; sore: number; off?: boolean }
+export interface Hand extends J.Mate { rate: number; want: number; sure: number; jobs: number; missed: number; missDay?: number; sore: number; off?: boolean; went?: boolean } // `went` is out on a job without you since your last one
 export const BANK = { base: 3000, perJob: 500, max: 15000, rate: 0.01, overdraft: 0.03, chunk: 1000, odMax: 40, floor: 1500, bail: 3000 };
 export const TERMS = { deposit: 0.3, holdback: 0.2, late: 0.05, lateRush: 0.1, lateMax: 0.3, patience: 3, resale: 0.6, stone: 40, overhead: 150, upsell: 0.65, dayHours: 12, early: 0.2, builderNet: 3, builderCut: 0.92, subCut: 0.4, rock: 80, rockHours: 0.75, crewDate: 1.12 };
 
@@ -243,22 +256,30 @@ export function applicants(b: Books): Hand[] {
 }
 /** What their last boss says. A hint, not a promise. */
 export const reference = (h: Hand) => h.sure < 0.8 ? 'Three bosses this year.' : h.sure < 0.9 ? 'Sleeps in now and then.' : 'Last boss says never missed a day.';
-/** One of each trade. This is a small outfit. */
-export function hire(b: Books, h: Hand): boolean { if (b.staff.some(s => s.role === h.role)) return false; b.staff.push({ ...h }); return true; }
+/** One of each trade, or two once the shop has room. */
+export const roomFor = (b: Books, role: J.Mate['role']) => b.staff.filter(s => s.role === role).length < (up(b, 'people') ? 2 : 1);
+export function hire(b: Books, h: Hand): boolean { if (!roomFor(b, h.role) || b.staff.some(s => s.id === h.id)) return false; b.staff.push({ ...h }); return true; }
 export function letGo(b: Books, id: string) { b.staff = b.staff.filter(s => s.id !== id); b.gone.push(id); }
 export function raise(b: Books, id: string) { const h = b.staff.find(s => s.id === id); if (h) { h.rate = h.want; h.sore = 0; } }
 /** The job they are out running without you, if there is one. */
 export const outOn = (b: Books, id: string) => b.signed.find(s => s.away?.crew.includes(id));
-/** People on the payroll who can work with you: not told to stay home and not out on a job of their own. */
-export const handsFree = (b: Books) => b.staff.filter(h => !h.off && !outOn(b, h.id)).length;
+/** Not told to stay home and not out on a job of their own. */
+const idle = (b: Books) => b.staff.filter(h => !h.off && !outOn(b, h.id));
+/** Who works with you: one of each trade, whoever is first in line for it. */
+export const withYou = (b: Books) => idle(b).filter((h, i, l) => l.findIndex(x => x.role === h.role) === i);
+/** People you pay who have no spot on your site. Send them out. They cover if the first in line does not show. */
+export const spares = (b: Books) => { const w = withYou(b); return idle(b).filter(h => !w.includes(h)); };
+/** Puts somebody first in line for your site. */
+export function bring(b: Books, id: string) { const h = b.staff.find(s => s.id === id); if (h) b.staff = [h, ...b.staff.filter(s => s !== h)]; }
+export const handsFree = (b: Books) => withYou(b).length;
 /** Are they in today? Just looking, nothing goes on their record. */
 export const isIn = (b: Books, h: Hand) => hash(h.id + 'in' + b.day) < h.sure;
 /** Did they show up today? A miss goes on their record, once a day. */
 export function turnsUp(b: Books, h: Hand): boolean { if (isIn(b, h)) return true; if (h.missDay !== b.day) h.missed++; h.missDay = b.day; return false; }
 /** Who turns up this morning. Same day, same answer. */
 export function rollCall(b: Books): { here: J.Mate[]; missing: Hand[] } {
-  const due = b.staff.filter(h => !h.off && !outOn(b, h.id)), missing = due.filter(h => !turnsUp(b, h));
-  return { here: due.filter(h => !missing.includes(h)).map(({ id, name, role, skill }) => ({ id, name, role, skill })), missing };
+  const here: Hand[] = [], missing: Hand[] = []; for (const h of idle(b)) if (!here.some(x => x.role === h.role)) (turnsUp(b, h) ? here : missing).push(h);
+  return { here: here.map(({ id, name, role, skill }) => ({ id, name, role, skill })), missing };
 }
 /** Crew hours are everybody's hours added up, so each person is paid for their share of them. */
 export const wages = (b: Books, hours: number, crew: J.Mate[]) => Math.round(crew.reduce((t, m) => t + (b.staff.find(h => h.id === m.id)?.rate ?? 0), 0) * hours / (1 + crew.length));
@@ -267,9 +288,11 @@ export const extraDays = (hours: number, people: number) => Math.max(0, Math.cei
 /** A job is done. People get better with work, want paying for it, and walk if you do not. Anybody left at home twice running goes too, but only your own jobs count for that. */
 export function afterJob(b: Books, crew: J.Mate[], yours = true): string[] {
   const say: string[] = [];
+  const extra = yours ? spares(b).map(h => h.id) : [];
   for (const h of [...b.staff]) {
     if (h.off) { if (yours && ++h.sore >= 3) { letGo(b, h.id); say.push(`${h.name} got tired of sitting at home and took another job.`); } continue; }
-    if (!crew.some(m => m.id === h.id)) continue;
+    if (!crew.some(m => m.id === h.id)) { if (extra.includes(h.id) && !h.went && ++h.sore >= 3) { letGo(b, h.id); say.push(`${h.name} got tired of waiting for work and took another job.`); } if (yours) delete h.went; continue; }
+    if (!yours) h.went = true;
     h.jobs++; if (h.want > h.rate) { if (++h.sore >= 3) { letGo(b, h.id); say.push(`${h.name} never got that raise and quit.`); continue; } } else h.sore = 0;
     if (h.jobs % 4 === 0 && h.skill < 5) { h.skill++; h.want = h.rate + 2; say.push(`${h.name} is getting better: ${SKILLED[h.skill].toLowerCase()} now, and wants $${h.want} an hour.`); }
   }
