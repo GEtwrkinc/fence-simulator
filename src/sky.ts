@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import type { Sky } from './biz';
 
+import { photo } from './surface';
+
 /** The sky, and the light that comes off it. One picture does three jobs: it is the sky you see, it lights the shaded side of everything, and it shows in glass, paint and steel. */
 const W = 1024, H = 256; // the picture covers the whole way around and from the horizon to straight up
 /** Which way the sun is. The picture is turned so its bright spot sits here. */
-export const SUN = new THREE.Vector3(0.55, 0.6, 0.58).normalize();
+export const SUN = new THREE.Vector3(0.55, 0.85, 0.58).normalize();
 const LOOK: Record<Sky, { top: string; low: string; cloud: string; cover: number; ground: string; light: number; sun: number; sunColor: string; near: number; far: number }> = {
   sun: { top: '#3f78b5', low: '#c3d8e6', cloud: '#ffffff', cover: 0.4, ground: '#98916c', light: 1.6, sun: 3.3, sunColor: '#fff0d6', near: 120, far: 420 },
   heat: { top: '#6f97b5', low: '#e6dfc8', cloud: '#fff6e2', cover: 0.26, ground: '#98916c', light: 1.3, sun: 3.8, sunColor: '#ffe6bd', near: 90, far: 400 },
-  rain: { top: '#8a959d', low: '#b3bcc1', cloud: '#78838b', cover: 0.72, ground: '#5f6650', light: 2.1, sun: 0.6, sunColor: '#e6eef2', near: 30, far: 230 },
+  rain: { top: '#8a959d', low: '#b3bcc1', cloud: '#78838b', cover: 0.72, ground: '#5f6650', light: 1.3, sun: 0.6, sunColor: '#e6eef2', near: 30, far: 230 },
 };
 const hash = (x: number, y: number, z: number) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
 function noise(x: number, y: number, z: number) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), e = (t: number) => t * t * (3 - 2 * t), a = e(x - X), b = e(y - Y), c = e(z - Z), m = (p: number, q: number, t: number) => p + (q - p) * t, k = (i: number, j: number) => m(hash(X, Y + i, Z + j), hash(X + 1, Y + i, Z + j), a); return m(m(k(0, 0), k(1, 0), b), m(k(0, 1), k(1, 1), b), c); }
@@ -36,6 +38,7 @@ export class SkyView {
     for (let i = 0; i < p.count; i++) { const y = Math.asin(Math.max(-1, Math.min(1, p.getY(i) / 4000))); u.setY(i, Math.max(0.004, y / (Math.PI / 2))); u.setX(i, 1 - u.getX(i)); }
     this.root = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false })); this.root.renderOrder = -1; this.root.frustumCulled = false;
   }
+  private asked: Sky[] = [];
   private build(r: THREE.WebGLRenderer, k: Sky, pic: HTMLCanvasElement) {
     const L = LOOK[k], map = new THREE.CanvasTexture(pic); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping; map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
     // the whole ball for lighting: this sky on top, the lit ground under it
@@ -49,6 +52,8 @@ export class SkyView {
   /** Put this day's sky up. Everything that shines picks up the new reflection. */
   set(r: THREE.WebGLRenderer, k: Sky, sun: THREE.DirectionalLight, scene: THREE.Scene, extra: THREE.Material[]) {
     if (k === this.kind) return; this.kind = k; const L = LOOK[k], s = (this.made[k] ??= this.build(r, k, paint(k)));
+    // the real photo goes up over the painted one when it lands
+    if (!this.asked.includes(k)) { this.asked.push(k); photo(`sky-${k}`, i => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; c.getContext('2d')!.drawImage(i, 0, 0); const old = this.made[k], now = this.build(r, k, c); this.made[k] = now; if (this.kind === k) { this.kind = null; this.set(r, k, sun, scene, extra); } old?.map.dispose(); old?.shine.dispose(); }); }
     this.root.material.map = s.map; this.root.material.needsUpdate = true; const q = s.sh.coefficients; [3, 1, 2].forEach((c, i) => { const f = this.fill[i], a = q[0].clone().multiplyScalar(0.886227 / 3), b = q[c].clone().multiplyScalar(1.023328); f.intensity = L.light; const calm = (c: THREE.Color, v: THREE.Vector3) => { const g = v.x * 0.3 + v.y * 0.59 + v.z * 0.11; c.setRGB(v.x, v.y, v.z).lerp(new THREE.Color(g * 1.03, g, g * 0.95), 0.55); }; calm(f.color, a.clone().add(b)); calm(f.groundColor, a.clone().sub(b)); }); // shade is a little blue, not a lot this.fog.color.copy(s.edge); this.fog.near = L.near; this.fog.far = L.far; sun.intensity = L.sun; sun.color.set(L.sunColor);
     const shiny = (m: THREE.Material) => { if (m instanceof THREE.MeshStandardMaterial && (m.metalness > 0.15 || m.roughness < 0.5)) { if (!m.envMap) m.needsUpdate = true; m.envMap = s.shine; } };
     extra.forEach(shiny); scene.traverse(o => { const m = (o as THREE.Mesh).material; if (m) [m].flat().forEach(shiny); });
