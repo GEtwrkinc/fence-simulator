@@ -8,7 +8,7 @@ import { fencePrice, HOURS, JobSpec, makeBoard, pickJob, upgrade, CLASSIC } from
 import * as J from './job';
 
 // Plays whole companies through the money rules, no graphics, to keep the long grind honest. Hours come from what the bot needs to do the same work.
-interface Way { big?: boolean; crew?: boolean; used?: boolean; fixes?: boolean; sub?: boolean; stack?: boolean; greedy?: boolean; send?: boolean; quit?: number; upsell?: boolean; quote?: number; acct?: boolean; ups?: string[]; terms?: B.Term[]; score?: number; slow?: number; flop?: number }
+interface Way { big?: boolean; crew?: boolean; used?: boolean; fixes?: boolean; sub?: boolean; stack?: boolean; greedy?: boolean; send?: boolean; quit?: number; fast?: boolean; upsell?: boolean; quote?: number; acct?: boolean; ups?: string[]; terms?: B.Term[]; score?: number; slow?: number; flop?: number }
 interface Row { jobs: number; day: number; cash: number; debt: number; assets: string; rep: number }
 function career(w: Way, jobs = 30) {
   const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 0, ...(w.terms ? { terms: w.terms } : {}) }, rows: Row[] = [], got: Record<string, number> = {}, net: number[] = []; B.setTown(b); let low = 0, fixes = 0, subs = 0, end = '', idle = 0, turns = 0, late = 0, sent = 0;
@@ -25,7 +25,7 @@ function career(w: Way, jobs = 30) {
     if (w.acct && C.offer(b)) C.takeDeal(b);
     if (b.signed.length < room) {
       const bj = C.builderWork(b, makeBoard), sj = w.sub ? B.subJob(b, makeBoard) : null, pj = poolJob(b.day, b.rep, makeBoard), L = [...(pj ? [pj] : []), ...(sj && b.cash < 2600 ? [sj] : []), ...(bj ? [bj] : []), ...makeBoard(b.day).slice(0, B.leadCount(b.rep))]; if (w.big) L.sort((p, q) => q.payout - p.payout); if (w.acct && bj && (C.live(b) || C.acct(b).proven < 3)) { L.splice(L.indexOf(bj), 1); L.unshift(bj); }
-      for (const j0 of L) { if (b.signed.length >= room) break; if (b.lost.includes(j0.id) || !B.streetFree(b, j0)) continue; const need = load() + B.workDays(j0), date = (!w.stack && !w.greedy ? B.promises(j0, B.handsFree(b)).find(x => x.name === 'Crew') : undefined) ?? B.promises(j0).find(x => x.days >= need) ?? (w.greedy ? B.promises(j0)[0] : undefined); if (!date) continue; if (j0.acct) { B.sign(b, j0, j0.payout); if (j0.sub) subs++; continue; } const j = w.upsell && B.pitch(b, j0) ? upgrade(j0) : j0, rd = B.read(b, j), p = rd && w.quote ? Math.max(B.quotePrice(j, 0.9), Math.min(rd[0], B.quotePrice(j, 1.3))) : B.quotePrice(j, 1); B.quote(b, j, Math.floor(p * date.price / 10) * 10, date); }
+      for (const j0 of L) { if (b.signed.length >= room) break; if (b.lost.includes(j0.id) || !B.streetFree(b, j0)) continue; const home = w.quit !== undefined && b.jobs >= w.quit, need = home ? 0 : load() + B.workDays(j0), date = (home && w.fast ? B.promises(j0, 1).find(x => x.name === 'Crew') : undefined) ?? (!w.stack && !w.greedy ? B.promises(j0, B.handsFree(b)).find(x => x.name === 'Crew') : undefined) ?? B.promises(j0).find(x => x.days >= need) ?? (w.greedy ? B.promises(j0)[0] : undefined); if (!date) continue; if (j0.acct) { B.sign(b, j0, j0.payout); if (j0.sub) subs++; continue; } const j = w.upsell && B.pitch(b, j0) ? upgrade(j0) : j0, rd = B.read(b, j), p = rd && w.quote ? Math.max(B.quotePrice(j, 0.9), Math.min(rd[0], B.quotePrice(j, 1.3))) : B.quotePrice(j, 1); B.quote(b, j, Math.floor(p * date.price / 10) * 10, date); }
     }
     const mine = b.signed.filter(x => !x.away).sort((p, q) => p.due - q.due), s = mine.find(x => x.job) ?? mine[0];
     if (w.quit !== undefined && b.jobs >= w.quit && b.staff.length) { for (const x of mine) { const h = A.free(b).find(A.ready); if (h) A.sendOut(b, x, [h.id]); } idle++; night(); if (b.day > 200) break; continue; } // the owner sits at home and sends each of them to a job
@@ -54,8 +54,11 @@ describe('the long grind', () => {
   });
   it('a company does not run itself: nobody goes alone until they have worked with you, and sitting at home earns far less than working', () => {
     const w = { big: true, crew: true, stack: true }; expect(career({ ...w, quit: 0 }, 20).sent).toBe(0);
-    const at = career(w, 12).b, home = career({ ...w, quit: 12 }, 40), busy = career({ big: true, crew: true }, 40).b, worth = (b: B.Books) => b.cash - b.debt + (b.shop ? B.SHOP.price : 0) + b.assets.reduce((t, id) => t + B.ASSETS.find(a => a.id === id)!.price, 0);
-    expect(home.sent).toBeGreaterThan(20); const idle = (worth(home.b) - worth(at)) / (home.b.day - at.day); expect(idle).toBeGreaterThan(0); expect(idle).toBeLessThan(worth(busy) / busy.day * 0.5);
+    const at = career(w, 12).b, worth = (b: B.Books) => b.cash - b.debt + (b.shop ? B.SHOP.price : 0) + b.assets.reduce((t, id) => t + B.ASSETS.find(a => a.id === id)!.price, 0), a = (x: Way) => { const { b } = career(x, 40); return worth(b) / b.day; }, alone = a({ big: true }), crew = a({ big: true, crew: true });
+    for (const fast of [false, true]) { const home = career({ ...w, quit: 12, fast }, 45), idle = (worth(home.b) - worth(at)) / (home.b.day - at.day); expect(home.sent).toBeGreaterThan(20); expect(idle).toBeGreaterThan(0); expect(idle).toBeLessThan(alone * 0.9); expect(idle).toBeLessThan(crew * 0.5); }
+  });
+  it('reading every customer right and selling up gets you there sooner, but not in a dozen jobs', () => {
+    for (const crew of [false, true]) { const r = career({ big: true, upsell: true, quote: 1, used: true, crew }, 30); expect(before(r, 'shop')).toBeGreaterThan(14); expect(before(r, 'shop')).toBeLessThan(before(career({ big: true, crew }, 35), 'shop')); }
   });
   it('a mixed diary with used gear gets there too, and a slower, rougher hand still moves ahead', () => {
     expect(before(career({ ...MIX, crew: true }, 45), 'shop')).toBeLessThan(45); const h = career({ ...MIX, crew: true, slow: 1.25, score: 88 }, 30); expect(h.end).toBe(''); expect(before(h, 'mammoth')).toBeLessThan(15); expect(before(h, 'own')).toBeLessThan(30);
@@ -95,8 +98,8 @@ describe('a shop of your own', () => {
 });
 describe('a date only a crew can make', () => {
   it('needs somebody free to work, pays more and has no slack', () => {
-    const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 5 }, has = () => B.promises(CLASSIC, B.handsFree(b)).find(p => p.name === 'Crew'); expect(has()).toBeUndefined(); B.hire(b, B.applicants(b)[0]); expect(has()!.days).toBe(B.workDays(CLASSIC) - 1); expect(has()!.price).toBeGreaterThan(1.05);
-    b.staff[0].off = true; expect(has()).toBeUndefined(); expect(B.promises({ ...CLASSIC, rush: true }, 2).length).toBe(1);
+    const b: B.Books = { ...B.fresh('grind'), day: 0, jobs: 5 }, has = () => B.promises(CLASSIC, B.handsFree(b)).find(p => p.name === 'Crew'); expect(has()).toBeUndefined(); B.hire(b, B.applicants(b)[0]); expect(has()).toBeUndefined(); const long = { ...CLASSIC, budgetHours: 30 }, has3 = () => B.promises(long, B.handsFree(b)).find(p => p.name === 'Crew'); expect(has3()!.days).toBe(1); expect(has3()!.price).toBeGreaterThan(1.05);
+    b.staff[0].off = true; expect(has3()).toBeUndefined(); expect(B.promises({ ...CLASSIC, rush: true }, 2).length).toBe(1);
   });
 });
 describe('what the gear is worth', () => {

@@ -24,7 +24,7 @@ const WOOD = '6 ft wood privacy, board on board';
 export type Kind = 'board' | 'picket' | 'chain';
 /** What it is made of. Wood comes pressure treated or cedar; chain link comes galvanized or black. Cost and price factors are placeholders. */
 export type Grade = 'std' | 'cedar' | 'black';
-export const GRADES: Record<Grade, { name: string; cost: number; price: number }> = { std: { name: '', cost: 1, price: 1 }, cedar: { name: 'Cedar', cost: 1.8, price: 1.5 }, black: { name: 'Black', cost: 1.4, price: 1.25 } };
+export const GRADES: Record<Grade, { name: string; cost: number; price: number }> = { std: { name: '', cost: 1, price: 1 }, cedar: { name: 'Cedar', cost: 1.8, price: 1.38 }, black: { name: 'Black', cost: 1.4, price: 1.2 } };
 export const fenceName = (kind: Kind, grade: Grade = 'std') => grade === 'cedar' ? KINDS[kind].name.replace('wood', 'cedar') : grade === 'black' ? KINDS[kind].name.replace('galvanized', 'black vinyl coated') : KINDS[kind].name;
 /** The better material for this kind of fence, if the customer can be talked into it. */
 export const upgradeOf = (kind: Kind = 'board'): Grade => kind === 'chain' ? 'black' : 'cedar';

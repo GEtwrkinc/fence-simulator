@@ -12,7 +12,7 @@ export interface Invoice { id: string; customer: string; amt: number; sent: numb
 export interface Review { day: number; customer: string; stars: number; text: string }
 export type Skill = 'dig' | 'build' | 'sell';
 /** A job you have sold and still have to do. `job` is how it stood when you punched out on dig day; until then nothing is in the ground. */
-export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number }; kit?: boolean; away?: Away; asked?: Topic[]; dug?: Pick<Away, 'mine' | 'skill' | 'short' | 'adj' | 'flop' | 'add'> } // `dug` is how the job stood the last time a crew was on it
+export interface Signed { id: string; price: number; deposit: number; spec: JobSpec; due: number; co?: boolean; job?: J.Job; bought?: { mats: J.Bed; cost: number }; kit?: boolean; crew?: boolean; away?: Away; asked?: Topic[]; dug?: Pick<Away, 'mine' | 'skill' | 'short' | 'adj' | 'flop' | 'add'> } // `dug` is how the job stood the last time a crew was on it
 /** Employees running a job without you: who went, hours into the part they are on, and how good the work is so far. `mine` means you dug it. */
 export interface Away { crew: string[]; hours: number; total: number; skill: number; mine: boolean; half?: boolean; taped?: boolean; short?: boolean;
   call?: Topic; asked?: Topic[]; // on the phone now, and what they have already asked
@@ -114,8 +114,8 @@ export const jobNet = (b: Books, job: string) => b.ledger.filter(e => e.job === 
 
 /** Who is calling. Nobody tells you their budget, but how they found you is a hint. */
 export function lead(spec: JobSpec, rep: number) {
-  const h = hash(spec.id + 'who'), k = hash(spec.id + 'max'), lift = (rep - 50) / 250;
-  const who = h < 0.3 ? { tip: 'Getting three quotes. Price matters.', lo: 0.86, hi: 1.02, slow: 1 } : h < 0.75 ? { tip: 'Wants it done right.', lo: 1, hi: 1.2, slow: 0 } : { tip: 'A neighbour gave them your name.', lo: 1.12, hi: 1.38, slow: 0 };
+  const h = hash(spec.id + 'who'), k = hash(spec.id + 'max'), lift = (rep - 50) / 400;
+  const who = h < 0.3 ? { tip: 'Getting three quotes. Price matters.', lo: 0.86, hi: 1.02, slow: 1 } : h < 0.75 ? { tip: 'Wants it done right.', lo: 1, hi: 1.2, slow: 0 } : { tip: 'A neighbour gave them your name.', lo: 1.1, hi: 1.35, slow: 0 };
   return { fair: spec.payout, shopper: h < 0.3, tip: who.tip, max: round(spec.payout * (who.lo + (who.hi - who.lo) * k + lift)), slow: who.slow };
 }
 export const QUOTES: [string, number][] = [['Sharpen the pencil', 0.9], ['Fair price', 1], ['Good money', 1.15], ['Swing for it', 1.3]];
@@ -128,10 +128,10 @@ export function estimate(spec: JobSpec) { const t = J.takeoff(spec.actualFt); re
 export const workDays = (spec: JobSpec) => Math.max(2, Math.ceil(spec.budgetHours / TERMS.dayHours));
 export interface Promise { name: string; days: number; price: number }
 /** When you say it will be done. A tight date is worth a bit more to them, a loose one a bit less. A rush job and a builder do not give you a choice. */
-/** With people on the payroll you can also promise it a day sooner, and that is worth real money to them. No slack in it, so rain or a no-show can make you late. */
+/** With people on the payroll you can also promise a longer job for tomorrow: dig it today, build it when the concrete is hard. That is worth real money to them, and being late costs double. One person can do a two-day job that fast, so nobody pays extra for it there. */
 export function promises(spec: JobSpec, hands = 0): Promise[] {
   const w = workDays(spec); if (spec.acct) return [{ name: 'Their date', days: w + 5, price: 1 }]; if (spec.rush) return [{ name: 'Rush', days: w + 1, price: 1 }];
-  return [{ name: 'Normal', days: w + 3, price: 1 }, { name: 'Tight', days: w, price: 1.03 }, { name: 'Loose', days: w + 5, price: 0.95 }, ...(hands ? [{ name: 'Crew', days: w - 1, price: TERMS.crewDate }] : [])];
+  return [{ name: 'Normal', days: w + 3, price: 1 }, { name: 'Tight', days: w, price: 1.03 }, { name: 'Loose', days: w + 5, price: 0.95 }, ...(hands && w > 2 ? [{ name: 'Crew', days: 1, price: TERMS.crewDate }] : [])];
 }
 export const deal = (b: Books, id: string) => b.signed.find(s => s.id === id);
 /** One signed job to a street. There is only the one lot on each. */
@@ -147,10 +147,10 @@ export function quote(b: Books, spec: JobSpec, price: number, when = promises(sp
   sign(b, spec, price, when); return true;
 }
 /** The job is yours at this price, for this date. A builder on account pays nothing down. */
-export function sign(b: Books, spec: JobSpec, price: number, when = promises(spec)[0]): Signed { const deposit = spec.acct ? 0 : round(price * TERMS.deposit), s: Signed = { id: spec.id, price, deposit, due: b.day + when.days, spec: { ...spec } }; if (spec.sub) s.bought = { mats: J.lumberFor(spec.actualFt), cost: 0 }; b.signed.push(s); post(b, `Deposit, ${spec.customer}`, deposit, spec.id); return s; }
+export function sign(b: Books, spec: JobSpec, price: number, when = promises(spec)[0]): Signed { const deposit = spec.acct ? 0 : round(price * TERMS.deposit), s: Signed = { id: spec.id, price, deposit, due: b.day + when.days, spec: { ...spec }, ...(when.name === 'Crew' ? { crew: true } : {}) }; if (spec.sub) s.bought = { mats: J.lumberFor(spec.actualFt), cost: 0 }; b.signed.push(s); post(b, `Deposit, ${spec.customer}`, deposit, spec.id); return s; }
 /** Job is done: the balance becomes an invoice. Every day late comes off it. Nothing comes in until you send it. */
 export function bill(b: Books, spec: JobSpec, callback: boolean, late = 0) {
-  const s = deal(b, spec.id); if (!s) return null; const cb = callback ? round(s.price * TERMS.holdback) : 0, slow = round(s.price * Math.min(TERMS.lateMax, late * (spec.rush ? TERMS.lateRush : TERMS.late))), hold = cb + slow;
+  const s = deal(b, spec.id); if (!s) return null; const cb = callback ? round(s.price * TERMS.holdback) : 0, slow = round(s.price * Math.min(TERMS.lateMax, late * (spec.rush || s.crew ? TERMS.lateRush : TERMS.late))), hold = cb + slow;
   const inv: Invoice = { id: spec.id, customer: spec.customer, amt: s.price - s.deposit - hold, sent: -1, due: -1, paid: false, ...(spec.acct ? { net: TERMS.builderNet } : {}), ...(hold ? { note: `They held back $${hold} ${[cb && 'over the callback', slow && `for being ${late} day${late > 1 ? 's' : ''} late`].filter(Boolean).join(' and ')}.` } : {}) };
   b.invoices.push(inv); b.signed = b.signed.filter(x => x !== s); return inv;
 }
