@@ -205,4 +205,8 @@ describe('job', () => {
     j.old.forEach(o => (o.at = 'crate')); j.holes.forEach(h => { h.depth = 50; h.set = true; }); const p2 = J.progress(j); expect(p2).toBeGreaterThan(p1 + 30); expect(J.todo(j).find(x => x.text === 'sections to build')!.n).toBe(8);
     j.sections = j.sections.map(() => 1); j.gateGap = 0.75; j.walked = true; expect(J.progress(j)).toBeGreaterThan(90); expect(J.progress(j)).toBeLessThan(100); j.phase = 'done'; expect(J.progress(j)).toBe(100);
   });
+  it('wrong cuts never take more rails than there are', () => {
+    pickJob(CLASSIC); const j = J.newJob(); accept(j, true); J.layout(j, 8); j.bed.rails = 4; j.ground.rails = 0;
+    J.cutFirst(j, 1); J.cutFirst(j, 1); J.cutFirst(j, 1); expect(j.bed.rails).toBe(0); expect(j.badCuts).toBe(3);
+  });
 });

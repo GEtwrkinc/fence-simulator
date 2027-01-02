@@ -90,6 +90,7 @@ describe('running the company', () => {
   it('rock is extra if the customer agrees, and a price shopper does not', () => {
     const leads = Array.from({ length: 20 }, (_, d) => makeBoard(d)).flat(), cheap = leads.find(j => B.lead(j, 50).shopper)!, fair = leads.find(j => !B.lead(j, 50).shopper)!;
     const b = books(); B.quote(b, fair, 100); expect(B.changeOrder(b, fair, 2)).toBe(2 * B.TERMS.rock); expect(b.won!.price).toBe(100 + 2 * B.TERMS.rock);
+    expect(B.changeOrder(b, fair, 2)).toBe(0); expect(b.won!.price).toBe(100 + 2 * B.TERMS.rock); // one ask per signed job, even after starting it over
     const c = books(); B.quote(c, cheap, 100); expect(B.changeOrder(c, cheap, 2)).toBe(0); expect(c.won!.price).toBe(100);
   });
 });

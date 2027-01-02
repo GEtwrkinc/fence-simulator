@@ -140,8 +140,8 @@ export function pickUp(j: Job): Mat | null {
   const n = Math.min(MATS[m].step, j.ground[m]); j.ground[m] -= n; j.bed[m] += n;
   return m;
 }
-/** Use material: off the ground first, then off the truck. */
-function take(j: Job, m: Mat, n: number) { const g = Math.min(n, j.ground[m]); j.ground[m] -= g; j.bed[m] -= n - g; }
+/** Use material: off the ground first, then off the truck. Never more than there is. */
+function take(j: Job, m: Mat, n: number) { const g = Math.min(n, j.ground[m]); j.ground[m] -= g; j.bed[m] -= Math.min(n - g, j.bed[m]); }
 
 export const orderCost = (b: Bed) => MAT_KEYS.reduce((t, m) => t + b[m] * MATS[m].price, 0);
 export function order(j: Job, to: Order['to'], mats: Bed): boolean {

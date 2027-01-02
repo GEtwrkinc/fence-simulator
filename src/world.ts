@@ -19,9 +19,9 @@ export const SITE = new THREE.Vector3(177, 0, -24);
 export const CUSTOMER = new THREE.Vector3(181, 0, -11.5);
 export const SCRAP = new THREE.Vector3(180.5, 0, -25);
 export const DROP = new THREE.Vector3(171.5, 0, -9.8); // where material lands on site
-/** Moves the job site to one of the side streets. */
+/** Moves the job site to one of the side streets. Sets the whole spot, because a fence of your own may have left it anywhere. */
 export const lot = { dx: 0 };
-export function setLot(dx: number) { lot.dx = dx; SITE.x = 177 + dx; CUSTOMER.x = 181 + dx; SCRAP.x = 180.5 + dx; DROP.x = 171.5 + dx; }
+export function setLot(dx: number) { lot.dx = dx; SITE.set(177 + dx, 0, -24); CUSTOMER.set(181 + dx, 0, -11.5); SCRAP.set(180.5 + dx, 0, -25); DROP.set(171.5 + dx, 0, -9.8); }
 
 /** A fence line on the ground: the points it runs through and the feet in each straight run. */
 export interface Link { a: THREE.Vector3; b: THREE.Vector3; mid: THREE.Vector3; yaw: number; len: number; g: THREE.Group; gate: THREE.Group | null; leaf: THREE.Group | null; box: Box2; solid: Box2; state: 'up' | 'down' | 'gate'; open: number; want: number }

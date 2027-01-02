@@ -10,7 +10,7 @@ export type Skill = 'dig' | 'build' | 'sell';
 export interface Books {
   cash: number; day: number; jobs: number;
   mode: 'test' | 'grind'; rep: number; ledger: Entry[]; invoices: Invoice[]; debt: number;
-  staff: string[]; assets: string[]; lease: string[]; lost: string[]; won: { id: string; price: number; deposit: number; up?: boolean; spec?: JobSpec } | null;
+  staff: string[]; assets: string[]; lease: string[]; lost: string[]; won: { id: string; price: number; deposit: number; up?: boolean; spec?: JobSpec; co?: boolean } | null;
   skills: Record<Skill, number>; wear: Record<string, number>; reviews: Review[]; garage: number;
 }
 export const START = { test: 25000, grind: 1200 };
@@ -132,8 +132,8 @@ export function builderJob(day: number, rep: number, board: (seed: number) => Jo
   const j = board(day + 5000)[hash('bk' + day) < 0.5 ? 1 : 2], { rush: _r, ...rest } = j; void _r;
   return { ...rest, id: `${day}-b`, customer: BUILDER, acct: true, saidFt: j.actualFt, blurb: `New house, fence goes in before they move in. ${j.blurb.replace('Rush job: tight hours, and it pays for it. ', '')}`, payout: round(Math.round(j.actualFt * 0.5) * 100 * TERMS.builderCut + (j.runs.length - 1) * 200), budgetHours: Math.round(j.budgetHours / (j.rush ? 0.9 : 1)) };
 }
-/** Rock in the holes is extra. You get to ask once, so ask when you know how many. A price shopper says no. */
-export function changeOrder(b: Books, spec: JobSpec, holes: number) { if (!b.won || lead(spec, b.rep).shopper) return 0; const n = holes * TERMS.rock; b.won.price += n; return n; }
+/** Rock in the holes is extra. You get to ask once per signed job, even if you start it over, so ask when you know how many. A price shopper says no. */
+export function changeOrder(b: Books, spec: JobSpec, holes: number) { if (!b.won || b.won.co) return 0; b.won.co = true; if (lead(spec, b.rep).shopper) return 0; const n = holes * TERMS.rock; b.won.price += n; return n; }
 /** A bad name means the phone rings less. */
 export const leadCount = (rep: number) => rep < 30 ? 2 : 3;
 export const wages = (b: Books, hours: number) => Math.round(STAFF.filter(s => b.staff.includes(s.id)).reduce((t, s) => t + s.rate, 0) * hours);

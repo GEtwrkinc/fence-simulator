@@ -46,7 +46,7 @@ node e2e/play.cjs http://localhost:4173/ /tmp/shots ask report
 ```
 
 It should end with a score out of 100 and `page errors: []`. Environment switches pick the case:
-`JOB=0|1|2` (small, medium, long), `DAY=n` (which board and weather), `GRIND=1` (grind start, add `MM=1` to lease a Mammoth; without it the bot digs by hand), `HELPER=1`, `UP=1` (pitch the better material), `SHAPE=L|U`, `OWN=1|L` (a fence of your own), `SLOPPY=1`.
+`JOB=0|1|2` (small, medium, long), `DAY=n` (which board and weather), `GRIND=1` (grind start, add `MM=1` to lease a Mammoth; without it the bot digs by hand), `HELPER=1`, `UP=1` (pitch the better material), `SHAPE=L|U`, `OWN=1|L` (a fence of your own), `AFTEROWN=1` (start a fence of your own and drop it first), `SLOPPY=1`.
 
 Add `?debug` to the game's address to get `window.sim` for poking at state.
 
